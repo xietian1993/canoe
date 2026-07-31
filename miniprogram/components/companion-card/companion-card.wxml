@@ -1,0 +1,7 @@
+<view class="companion-card">
+  <image class="companion-card__image" src="{{assetPath}}" mode="aspectFit" />
+  <view class="companion-card__copy">
+    <text class="companion-card__title">{{title}}</text>
+    <text class="companion-card__description">{{description}}</text>
+  </view>
+</view>

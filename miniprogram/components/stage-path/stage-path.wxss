@@ -1,0 +1,13 @@
+.stage-path { position: relative; padding: 8rpx 0; }
+.stage-path__line { position: absolute; top: 54rpx; bottom: 54rpx; left: 43rpx; width: 4rpx; border-radius: 4rpx; background: #d9d6c4; }
+.stage-path__node { position: relative; z-index: 1; display: flex; width: 100%; min-height: 112rpx; padding: 12rpx 20rpx 12rpx 0; border: 0; background: transparent; text-align: left; }
+.stage-path__marker { display: flex; align-items: center; justify-content: center; width: 88rpx; height: 88rpx; flex: none; border: 4rpx solid #fffdf8; border-radius: 50%; background: #a9b7a0; box-shadow: 0 5rpx 14rpx rgba(85, 102, 79, 0.18); color: #fff; font-size: 33rpx; }
+.stage-path__content { flex: 1; min-width: 0; padding: 12rpx 0 8rpx 22rpx; }
+.stage-path__label, .stage-path__summary, .stage-path__optional { display: block; }
+.stage-path__label { color: #493d35; font-size: 29rpx; font-weight: 600; }
+.stage-path__summary { margin-top: 6rpx; color: #786d63; font-size: 23rpx; line-height: 1.45; }
+.stage-path__optional { display: inline-block; margin-top: 7rpx; padding: 4rpx 12rpx; border-radius: 14rpx; background: #fff2df; color: #ae7652; font-size: 21rpx; }
+.stage-path__node--optional { margin-left: 30rpx; width: calc(100% - 30rpx); }
+.stage-path__node--optional::before { position: absolute; top: 54rpx; left: -30rpx; width: 30rpx; height: 2rpx; background: #d9d6c4; content: ''; }
+.stage-path__node--optional .stage-path__marker { background: #e5b474; }
+.stage-path__node--current .stage-path__marker { background: #d77c69; box-shadow: 0 0 0 8rpx #fbe7df, 0 5rpx 14rpx rgba(215, 124, 105, 0.2); }

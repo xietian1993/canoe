@@ -1,0 +1,11 @@
+<view class="stage-path">
+  <view class="stage-path__line"></view>
+  <button wx:for="{{stages}}" wx:key="id" class="stage-path__node {{currentStageId === item.id ? 'stage-path__node--current' : ''}} {{item.optional ? 'stage-path__node--optional' : ''}}" data-stage="{{item}}" bindtap="onSelect" aria-label="{{item.label}}">
+    <view class="stage-path__marker">{{item.order}}</view>
+    <view class="stage-path__content">
+      <text class="stage-path__label">{{item.label}}</text>
+      <text wx:if="{{item.optional}}" class="stage-path__optional">可跳过的支路</text>
+      <text class="stage-path__summary">{{item.summary}}</text>
+    </view>
+  </button>
+</view>

@@ -1,0 +1,6 @@
+.companion-card { display: flex; align-items: center; min-height: 184rpx; padding: 22rpx 28rpx; border-radius: 32rpx; background: linear-gradient(135deg, #fbf5ed, #f1edf7); box-shadow: 0 12rpx 30rpx rgba(91, 75, 59, 0.08); }
+.companion-card__image { width: 148rpx; height: 148rpx; flex: none; }
+.companion-card__copy { flex: 1; padding-left: 16rpx; }
+.companion-card__title, .companion-card__description { display: block; }
+.companion-card__title { color: #504039; font-size: 31rpx; font-weight: 600; }
+.companion-card__description { margin-top: 10rpx; color: #71665e; font-size: 25rpx; line-height: 1.6; }
