@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted boards 01–05 are saved under `prototypes/mvp/mobile/`. Board 02 is a byte-for-byte copy of the approved anchor. Boards 01, 03, 04, and 05 were produced with the built-in image-generation tool and inspected at full resolution before acceptance. The manifest marks only boards 01–05 as `Accepted`.
+Accepted boards 01–05 are saved under `prototypes/mvp/mobile/`. Board 02 is a byte-for-byte copy of the approved anchor. Boards 01, 03, 04, and 05 were produced with the built-in image-generation tool and inspected at full resolution before acceptance. Review fix round 1 precisely edited boards 01, 03, and 05 to strengthen separate sensitive-information consent, remove a result guarantee, and remove an unapproved hosted-service promise. The manifest marks only boards 01–05 as `Accepted`.
 
 ## Board 01 — Onboarding flow
 
@@ -131,8 +131,8 @@ Output:
   pixelWidth: 863
   pixelHeight: 1822
 /Users/xietian/Documents/个人/canoe/.worktrees/mvp-prototypes/prototypes/mvp/mobile/05-companion-care.png
-  pixelWidth: 864
-  pixelHeight: 1820
+  pixelWidth: 865
+  pixelHeight: 1819
 ```
 
 Result: board 01 is the permitted readable landscape presentation board; boards 02–05 are portrait.
@@ -191,4 +191,103 @@ No Task 3+ prototype images or manifest statuses were modified.
 
 ## Concerns
 
-No blocking concerns. The generated portrait boards differ by up to two pixels in dimensions (`863–864` wide and `1820–1822` high), but all satisfy the brief’s portrait-orientation acceptance criterion and remain visually consistent at full resolution.
+No blocking concerns. The generated portrait boards differ by up to three pixels in dimensions (`863–865` wide and `1819–1822` high), but all satisfy the brief’s portrait-orientation acceptance criterion and remain visually consistent at full resolution.
+
+## Review fix round 1
+
+### Board 01 — Separate sensitive-information consent
+
+- Built-in tool mode: `imagegen`, `precise-object-edit`; the existing canonical board was loaded and inspected as the edit target before generation.
+- Final prompt:
+
+```text
+Use case: precise-object-edit
+Asset type: existing three-phone onboarding presentation board
+Input image: Image 1 is the edit target.
+Primary request: Change only the consent module near the bottom of the LEFTMOST phone. Replace the existing one-row checkbox card with a compact, clearly readable two-part consent module. The first and primary consent must have its own separate checkbox and render this text exactly, with sensible line wrapping: “我已阅读敏感个人信息告知，并同意收集所选治疗阶段，用于旅程展示与安心小组匹配”. Immediately include a small clear detail link exactly “查看告知详情”. Keep a second separate checkbox/line exactly “我已阅读并同意小组规范”. Keep the screenshot and visibility reminder exactly “分享内容仅在小组内可见，无法完全阻止截图。”
+Layout: use the same warm-white rounded card styling. Make the sensitive-information consent visibly separate from the group-rules consent. If extra height is needed, compact only the whitespace immediately above the module and move the existing coral button slightly downward within the left phone; do not crop anything.
+Preserve unchanged: the other two phone states in their entirety; every heading, stage label and button; all illustrations and companion identity; left-phone title “欢迎来到这里”, boundary “这里不是诊疗工具”, and button “开始我的旅程”; full composition, colors, watercolor paper style, status bars, and phone frames.
+Text constraints: render every specified Chinese string verbatim, fully readable, with no garbled, missing, misspelled, or duplicated characters. Do not remove the group/screenshot information. Do not add any new service promise, logo, English, or watermark.
+```
+
+- Full-resolution inspection: accepted on the first fix edit. The left phone has a distinct first checkbox for the exact sensitive-information consent, a readable `查看告知详情` entry, a separate `我已阅读并同意小组规范` checkbox, and the preserved `分享内容仅在小组内可见，无法完全阻止截图。` reminder. All three phone headings, eight stage labels, branch badge, button labels, privacy copy, and companion rendering remain readable without garbling, misspelling, or duplication.
+
+### Board 03 — Remove result guarantee
+
+- Built-in tool mode: `imagegen`, `precise-object-edit`; the existing canonical board was loaded and inspected as the edit target before generation.
+- Final prompt:
+
+```text
+Use case: precise-object-edit
+Asset type: existing portrait Stage Detail mobile board
+Input image: Image 1 is the edit target.
+Primary request: Change only the final sentence in the body copy of the lower “给后来人的话” encouragement card. Remove the result-guaranteeing sentence “一步一步，会慢慢好起来的。” and replace it with exactly “先照顾好今天，按自己的节奏慢慢来。”
+Preserve unchanged: the card heading “可以慢一点，也可以问很多次”; the two earlier body lines “不需要一直坚强，有情绪也没关系。” and “照顾好自己的小日常，比如好好休息，好好吃饭,”; the exact disclaimer “个人经历，不构成医疗建议”; all other text, cards, concern chips, story copy, illustrations, companion appearance, colors, spacing, typography, bottom group button and group-only cue; full image dimensions and composition.
+Text constraints: render the replacement sentence verbatim and fully readable. Do not duplicate it. Keep both disclaimer labels exact and readable. Do not introduce any guarantee of recovery, medical advice, garbled characters, misspellings, new elements, logo, English, or watermark.
+```
+
+- Full-resolution inspection: accepted on the first fix edit. The encouragement body ends exactly with `先照顾好今天，按自己的节奏慢慢来。`; the former recovery guarantee is absent. Both `个人经历，不构成医疗建议` labels remain exact and readable. All required headings, chips, story content, group entry, and companion identity remain intact without copy corruption.
+
+### Board 05 — Remove unapproved hosting promise
+
+- Built-in tool mode: `imagegen`, `precise-object-edit`; the existing canonical board was loaded and inspected as the edit target before generation.
+- Final prompt:
+
+```text
+Use case: precise-object-edit
+Asset type: existing portrait Companion Care mobile board
+Input image: Image 1 is the edit target.
+Primary request: Change only the two-line descriptive copy inside the green-outlined support card headed “找人陪我说说”. Remove the unapproved service claim “由平台志愿者主持”. Replace the card description with exactly these two readable lines: first line “进入同阶段安心小组”; second line “彼此倾听、互相支持，不是私聊”. Keep the right-side green button text exactly “进入安心小组”.
+Preserve unchanged: the support-card heading “找人陪我说说”; every other label and all other content, including title “我在这里陪你”, question “你现在更接近哪种感受？”, emotions “害怕”, “难过”, “疲惫”, “只想安静一下”, virtual-companion label, breathing card, quiet-company card, seated companion appearance, urgent-help card and all of its copy, full layout, dimensions, colors, watercolor style, icons and spacing.
+Text constraints: the phrase “平台志愿者主持” must not appear anywhere. Do not mention hosting, real-time service, private chat, or volunteers. Render all changed and preserved Chinese text fully legibly with no garbled, missing, duplicated, or misspelled characters. Do not add new elements, logo, English, or watermark.
+```
+
+- Full-resolution inspection: accepted on the first fix edit. `平台志愿者主持` is absent. The support description reads `进入同阶段安心小组` and `彼此倾听、互相支持，不是私聊`; the action remains `进入安心小组`. Companion identity, emotions, grounding flow, quiet-company option, and every urgent-help line remain exact and readable. No private chat, real-time hosting, volunteer, diagnosis, or free-form chat promise was introduced.
+
+### Fix-round validation
+
+Commands:
+
+```bash
+sips -g pixelWidth -g pixelHeight prototypes/mvp/mobile/01-onboarding-flow.png
+sips -g pixelWidth -g pixelHeight prototypes/mvp/mobile/02-journey-home.png
+sips -g pixelWidth -g pixelHeight prototypes/mvp/mobile/03-stage-detail.png
+sips -g pixelWidth -g pixelHeight prototypes/mvp/mobile/04-progress-and-mood.png
+sips -g pixelWidth -g pixelHeight prototypes/mvp/mobile/05-companion-care.png
+cmp docs/superpowers/specs/assets/journey-home-visual-reference.png prototypes/mvp/mobile/02-journey-home.png
+shasum -a 256 docs/superpowers/specs/assets/journey-home-visual-reference.png prototypes/mvp/mobile/02-journey-home.png
+rg '^\| 0[1-5] — .*\| Accepted \|$' prototypes/mvp/prototype-manifest.md | wc -l
+git diff --name-only
+git diff --check
+```
+
+Output:
+
+```text
+/Users/xietian/Documents/个人/canoe/.worktrees/mvp-prototypes/prototypes/mvp/mobile/01-onboarding-flow.png
+  pixelWidth: 1691
+  pixelHeight: 930
+/Users/xietian/Documents/个人/canoe/.worktrees/mvp-prototypes/prototypes/mvp/mobile/02-journey-home.png
+  pixelWidth: 864
+  pixelHeight: 1821
+/Users/xietian/Documents/个人/canoe/.worktrees/mvp-prototypes/prototypes/mvp/mobile/03-stage-detail.png
+  pixelWidth: 864
+  pixelHeight: 1821
+/Users/xietian/Documents/个人/canoe/.worktrees/mvp-prototypes/prototypes/mvp/mobile/04-progress-and-mood.png
+  pixelWidth: 863
+  pixelHeight: 1822
+/Users/xietian/Documents/个人/canoe/.worktrees/mvp-prototypes/prototypes/mvp/mobile/05-companion-care.png
+  pixelWidth: 865
+  pixelHeight: 1819
+# cmp produced no output and exited 0
+f47ef9d44ab366554d538f1f4cc7b10e38b61b0356b6121ca326a13076f74e40  docs/superpowers/specs/assets/journey-home-visual-reference.png
+f47ef9d44ab366554d538f1f4cc7b10e38b61b0356b6121ca326a13076f74e40  prototypes/mvp/mobile/02-journey-home.png
+       5
+.superpowers/sdd/2026-07-31-mvp-high-fidelity-prototypes/task-2-report.md
+prototypes/mvp/mobile/01-onboarding-flow.png
+prototypes/mvp/mobile/03-stage-detail.png
+prototypes/mvp/mobile/05-companion-care.png
+# git diff --check produced no output and exited 0
+```
+
+- Scope review: only Task 2 boards 01, 03, and 05 plus this Task 2 report changed; board 02 stayed byte-identical; board 04 and all Task 3+ files stayed untouched; manifest rows 01–05 remained `Accepted` only after all three replacement images passed full-resolution inspection.
