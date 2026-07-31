@@ -52,6 +52,134 @@ test('scanner reports an available forbidden control in a registered page fixtur
   }
 })
 
+test('scanner treats event-bound generic WXML elements as interactive controls', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const fixturePage = path.join(fixtureRoot, 'miniprogram/pages/journey/journey.wxml')
+    fs.appendFileSync(fixturePage, '\n<view bindtap="openChat">私聊</view>\n<view>不提供医院排名</view>\n')
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.forbiddenCopy, ['私聊'])
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner finds forbidden literals in registered component JavaScript but ignores comments', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const fixtureScript = path.join(fixtureRoot, 'miniprogram/components/bottom-nav/bottom-nav.js')
+    fs.appendFileSync(fixtureScript, "\n// 医院排名 is not a control here\nthis.setData({ label: '医生推荐' })\nwx.showActionSheet({ itemList: ['用药推荐'] })\n")
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.forbiddenCopy, ['医生推荐', '用药推荐'])
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner follows nested usingComponents before scanning component controls', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const onboardingConfigPath = path.join(fixtureRoot, 'miniprogram/pages/onboarding/onboarding.json')
+    const onboardingConfig = JSON.parse(fs.readFileSync(onboardingConfigPath, 'utf8'))
+    delete onboardingConfig.usingComponents['privacy-card']
+    fs.writeFileSync(onboardingConfigPath, JSON.stringify(onboardingConfig))
+    const stagePathConfig = path.join(fixtureRoot, 'miniprogram/components/stage-path/stage-path.json')
+    fs.writeFileSync(stagePathConfig, JSON.stringify({
+      component: true,
+      usingComponents: { 'privacy-card': '../privacy-card/privacy-card' }
+    }))
+    fs.appendFileSync(path.join(fixtureRoot, 'miniprogram/components/privacy-card/privacy-card.wxml'), '\n<view catch:tap="openChat">私聊</view>\n')
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.equal(result.registeredComponents.length, 5)
+    assert.deepEqual(result.forbiddenCopy, ['私聊'])
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner rejects symlinks in mini-program packages and prototype trees', (t) => {
+  const packageFixture = makeFixture()
+  const prototypeFixture = fs.mkdtempSync(path.join(os.tmpdir(), 'canoe-prototype-link-'))
+  const target = path.join(os.tmpdir(), `canoe-link-target-${process.pid}`)
+  try {
+    fs.writeFileSync(target, 'outside')
+    try {
+      fs.symlinkSync(target, path.join(packageFixture, 'miniprogram', 'outside-link'))
+      fs.mkdirSync(path.join(prototypeFixture, 'prototypes/mvp/mobile'), { recursive: true })
+      fs.symlinkSync(target, path.join(prototypeFixture, 'prototypes/mvp/mobile/outside.png'))
+    } catch (error) {
+      t.skip(`symlink fixture unsupported on this platform: ${error.code || error.message}`)
+      return
+    }
+
+    const packageResult = scanMiniProgram(packageFixture, { prototypeManifest: {} })
+    const prototypeResult = scanMiniProgram(prototypeFixture, { inspectMiniProgram: false, prototypeManifest: {} })
+    const expectedLinkResult = scanMiniProgram(prototypeFixture, {
+      inspectMiniProgram: false,
+      prototypeManifest: { 'prototypes/mvp/mobile/outside.png': 'a'.repeat(64) }
+    })
+
+    assert.match(packageResult.errors.join('\n'), /Symlink not allowed in mini-program package/)
+    assert.match(prototypeResult.errors.join('\n'), /Symlink not allowed in prototype assets/)
+    assert.match(expectedLinkResult.errors.join('\n'), /Symlink not allowed in prototype assets/)
+    assert.doesNotMatch(expectedLinkResult.errors.join('\n'), /Prototype SHA-256 mismatch/)
+  } finally {
+    removeFixture(packageFixture)
+    removeFixture(prototypeFixture)
+    fs.rmSync(target, { force: true })
+  }
+})
+
+test('scanner rejects unsafe and duplicate injected prototype manifest paths', () => {
+  const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'canoe-prototype-manifest-'))
+  try {
+    const result = scanMiniProgram(fixtureRoot, {
+      inspectMiniProgram: false,
+      prototypeManifest: [
+        ['prototypes/mvp/mobile/reference.png', 'a'.repeat(64)],
+        ['prototypes/mvp/mobile/reference.png', 'a'.repeat(64)],
+        ['prototypes/mvp/../escape.png', 'b'.repeat(64)],
+        ['/tmp/absolute.png', 'c'.repeat(64)]
+      ]
+    })
+
+    assert.match(result.errors.join('\n'), /Duplicate prototype manifest path/)
+    assert.match(result.errors.join('\n'), /Invalid prototype manifest path/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner does not read a symlinked registered component configuration', (t) => {
+  const fixtureRoot = makeFixture()
+  const target = path.join(os.tmpdir(), `canoe-component-json-${process.pid}`)
+  try {
+    fs.writeFileSync(target, '{ malformed external JSON')
+    const componentJson = path.join(fixtureRoot, 'miniprogram/components/stage-path/stage-path.json')
+    fs.rmSync(componentJson)
+    try {
+      fs.symlinkSync(target, componentJson)
+    } catch (error) {
+      t.skip(`symlink fixture unsupported on this platform: ${error.code || error.message}`)
+      return
+    }
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.match(result.errors.join('\n'), /Symlink not allowed/)
+    assert.doesNotMatch(result.errors.join('\n'), /Invalid or missing JSON/)
+  } finally {
+    removeFixture(fixtureRoot)
+    fs.rmSync(target, { force: true })
+  }
+})
+
 test('scanner rejects a component inventory that is not registered by the five pages', () => {
   const fixtureRoot = makeFixture()
   try {

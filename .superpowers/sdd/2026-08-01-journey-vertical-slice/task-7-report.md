@@ -135,3 +135,31 @@ c0e06cca501798242f778ce91de7f0e974d4426dc7f2d1e1549bc890f9d48a23  prototypes/mvp
 ## Concerns / follow-up
 
 No known automated failures. Remaining manual work is to import through the GUI or enable the developer-tools service port and execute the checklist on a simulator/device, especially narrow-screen and large-font rendering. Community, cloud sync and administration deliberately remain future scope.
+
+## Fix round 1 — reviewer hardening
+
+### RED
+
+Added five fixture behaviours before changing the verifier. `node --test tests/static/safety-boundaries.test.js` failed 5/10 as expected:
+
+- `<view bindtap="openChat">私聊</view>` was not reported.
+- `setData({ label: '医生推荐' })` and `showActionSheet({ itemList: ['用药推荐'] })` were not reported, while a `// 医院排名` comment was deliberately not UI.
+- A `privacy-card` reached only through `stage-path.json` was absent from the component closure.
+- Package and prototype symlinks were silently skipped.
+- Duplicate, traversal and absolute injected prototype manifest paths were not rejected.
+
+### GREEN
+
+The verifier now treats any WXML element with `bind*`, `catch*`, `bind:*`, `catch:*`, `capture-bind*` or `capture-catch*` attributes as interactive, in addition to native controls. It extracts actual JavaScript string literals while skipping comments. `usingComponents` is resolved recursively from pages through component JSON with safe root containment, exact local bundle paths, de-duplication and cycle protection. Package/prototype recursive walks reject every symlink, and prototype manifest entries must be normalized repo-relative `prototypes/mvp/*.png` paths with valid SHA-256 strings and no duplicates.
+
+Final fix-round commands passed:
+
+```text
+node --test tests/static/safety-boundaries.test.js  -> 11 passed, 0 failed
+npm test                                            -> 71 passed, 0 failed
+npm run verify                                      -> pages=5 components=5 assets=3 package_bytes=522632 prototype_assets=17 RESULT=PASS
+node --check (all miniprogram/scripts/tests JS)    -> exit 0
+git diff --check                                    -> exit 0
+```
+
+The manual checklist's idempotency item now verifies one record after a pending-save revisit, with `OPERATION_CONFLICT` correctly identified as repository-only automated coverage. Fault drills now use `mktemp` plus `git archive HEAD` and permit edits only in the disposable import copy; no production fault flag was introduced.

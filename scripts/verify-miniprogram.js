@@ -50,6 +50,10 @@ const ACCEPTED_PROTOTYPE_PNGS = {
 
 function readJson(filePath, errors) {
   try {
+    if (fs.lstatSync(filePath).isSymbolicLink()) {
+      errors.push(`Symlink not allowed: ${filePath}`)
+      return null
+    }
     return JSON.parse(fs.readFileSync(filePath, 'utf8'))
   } catch (error) {
     errors.push(`Invalid or missing JSON: ${filePath} (${error.message})`)
@@ -121,18 +125,26 @@ function verifyComponents(rootDir, componentNames) {
   return { ok: errors.length === 0, errors }
 }
 
-function listFiles(rootDir) {
+function listFiles(rootDir, errors = [], scope = 'files') {
   const files = []
   function visit(directory) {
     let entries
     try {
+      const stat = fs.lstatSync(directory)
+      if (stat.isSymbolicLink()) {
+        errors.push(`Symlink not allowed in ${scope}: ${directory}`)
+        return
+      }
       entries = fs.readdirSync(directory, { withFileTypes: true })
     } catch (error) {
+      errors.push(`Unable to inspect ${scope}: ${directory} (${error.message})`)
       return
     }
     for (const entry of entries) {
       const entryPath = path.join(directory, entry.name)
-      if (entry.isDirectory()) visit(entryPath)
+      if (entry.isSymbolicLink()) {
+        errors.push(`Symlink not allowed in ${scope}: ${entryPath}`)
+      } else if (entry.isDirectory()) visit(entryPath)
       else if (entry.isFile()) files.push(entryPath)
     }
   }
@@ -142,6 +154,10 @@ function listFiles(rootDir) {
 
 function readSource(filePath, errors) {
   try {
+    if (fs.lstatSync(filePath).isSymbolicLink()) {
+      errors.push(`Symlink not allowed: ${filePath}`)
+      return ''
+    }
     return fs.readFileSync(filePath, 'utf8')
   } catch (error) {
     errors.push(`Unable to inspect source: ${filePath} (${error.message})`)
@@ -152,48 +168,133 @@ function readSource(filePath, errors) {
 function detectForbiddenControlCopy(wxmlSource, jsSource) {
   const matches = new Set()
   const wxmlWithoutComments = wxmlSource.replace(/<!--[\s\S]*?-->/g, '')
-  const interactiveTag = /<(button|navigator|input|textarea|switch|form)\b([^>]*)>([\s\S]*?)<\/\1\s*>|<(input|textarea|switch)\b([^>]*)\/?\s*>/gi
+  const inherentInteractiveTags = new Set(['button', 'navigator', 'input', 'textarea', 'switch', 'form', 'checkbox', 'radio', 'picker', 'slider'])
+  const wxmlTag = /<([A-Za-z][\w-]*)\b([^>]*)>([\s\S]*?)<\/\1\s*>|<([A-Za-z][\w-]*)\b([^>]*)\/?\s*>/g
+  const eventAttribute = /(?:^|\s)(?:(?:capture-)?(?:bind|catch)(?::?[A-Za-z][\w-]*)?)(?=\s*=|\s|$)/i
   let tagMatch
-  while ((tagMatch = interactiveTag.exec(wxmlWithoutComments))) {
+  while ((tagMatch = wxmlTag.exec(wxmlWithoutComments))) {
+    const tagName = (tagMatch[1] || tagMatch[4]).toLowerCase()
+    const attributes = tagMatch[2] || tagMatch[5] || ''
+    if (!inherentInteractiveTags.has(tagName) && !eventAttribute.test(attributes)) continue
     const controlSource = tagMatch[0]
     for (const copy of FORBIDDEN_UI_CONTROL_COPY) {
       if (controlSource.includes(copy)) matches.add(copy)
     }
   }
-  const exposedApiCall = /wx\.(?:showToast|showModal|navigateTo|redirectTo|reLaunch|switchTab)\s*\(\s*\{[\s\S]{0,600}?\}\s*\)/g
-  let apiMatch
-  while ((apiMatch = exposedApiCall.exec(jsSource))) {
+  for (const literal of extractJsStringLiterals(jsSource)) {
     for (const copy of FORBIDDEN_UI_CONTROL_COPY) {
-      if (apiMatch[0].includes(copy)) matches.add(copy)
+      if (literal.includes(copy)) matches.add(copy)
     }
   }
   return [...matches].sort()
 }
 
-function collectRegisteredComponentNames(rootDir, registeredPages, errors) {
-  const miniprogramDir = path.join(rootDir, 'miniprogram')
-  const components = new Set()
-  for (const page of registeredPages) {
-    const pageConfig = readJson(path.join(miniprogramDir, `${page}.json`), errors)
-    if (!pageConfig || pageConfig.usingComponents === undefined) continue
-    if (!pageConfig.usingComponents || typeof pageConfig.usingComponents !== 'object' || Array.isArray(pageConfig.usingComponents)) {
-      errors.push(`Page usingComponents must be an object: ${page}`)
+function extractJsStringLiterals(source) {
+  const literals = []
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index]
+    const next = source[index + 1]
+    if (character === '/' && next === '/') {
+      index = source.indexOf('\n', index + 2)
+      if (index === -1) break
       continue
     }
-    for (const componentPath of Object.values(pageConfig.usingComponents)) {
-      if (typeof componentPath !== 'string') {
-        errors.push(`Component path must be a string: ${page}`)
-        continue
+    if (character === '/' && next === '*') {
+      const end = source.indexOf('*/', index + 2)
+      if (end === -1) break
+      index = end + 1
+      continue
+    }
+    if (character !== '\'' && character !== '"' && character !== '`') continue
+    const quote = character
+    let literal = ''
+    for (index += 1; index < source.length; index += 1) {
+      const value = source[index]
+      if (value === '\\' && index + 1 < source.length) {
+        literal += source[index + 1]
+        index += 1
+      } else if (value === quote) {
+        break
+      } else {
+        literal += value
       }
-      const match = componentPath.match(/^\/components\/([^/]+)\/\1$/)
-      if (!match) {
-        errors.push(`Component path must point to its local component bundle: ${componentPath}`)
-        continue
-      }
-      components.add(match[1])
+    }
+    literals.push(literal)
+  }
+  return literals
+}
+
+function isWithinDirectory(candidatePath, parentPath) {
+  const relative = path.relative(parentPath, candidatePath)
+  return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative))
+}
+
+function resolveComponentPath(miniprogramDir, ownerJsonPath, componentPath, errors) {
+  if (typeof componentPath !== 'string' || componentPath.length === 0 || componentPath.includes('\0')) {
+    errors.push(`Component path must be a non-empty string: ${ownerJsonPath}`)
+    return null
+  }
+  const basePath = componentPath.startsWith('/')
+    ? path.resolve(miniprogramDir, `.${componentPath}`)
+    : path.resolve(path.dirname(ownerJsonPath), componentPath)
+  if (!isWithinDirectory(basePath, miniprogramDir)) {
+    errors.push(`Component path escapes miniprogram root: ${componentPath}`)
+    return null
+  }
+  const relative = path.relative(miniprogramDir, basePath).split(path.sep).join('/')
+  const match = relative.match(/^components\/([^/]+)\/\1$/)
+  if (!match) {
+    errors.push(`Component path must point to its local component bundle: ${componentPath}`)
+    return null
+  }
+  return { basePath, name: match[1] }
+}
+
+function verifyComponentBundle(component, errors) {
+  for (const extension of COMPONENT_EXTENSIONS) {
+    const filePath = `${component.basePath}${extension}`
+    try {
+      const stat = fs.lstatSync(filePath)
+      if (stat.isSymbolicLink()) errors.push(`Symlink not allowed in mini-program package: ${filePath}`)
+    } catch (error) {
+      errors.push(`Missing component file: ${filePath}`)
     }
   }
-  return [...components].sort()
+}
+
+function collectRegisteredComponentClosure(rootDir, registeredPages, errors) {
+  const miniprogramDir = path.join(rootDir, 'miniprogram')
+  const components = new Map()
+  const pending = []
+
+  function enqueueComponent(componentPath, ownerJsonPath) {
+    const component = resolveComponentPath(miniprogramDir, ownerJsonPath, componentPath, errors)
+    if (!component || components.has(component.basePath)) return
+    components.set(component.basePath, component)
+    pending.push(component)
+  }
+
+  function enqueueDependencies(config, ownerJsonPath) {
+    if (!config || config.usingComponents === undefined) return
+    if (!config.usingComponents || typeof config.usingComponents !== 'object' || Array.isArray(config.usingComponents)) {
+      errors.push(`usingComponents must be an object: ${ownerJsonPath}`)
+      return
+    }
+    for (const componentPath of Object.values(config.usingComponents)) enqueueComponent(componentPath, ownerJsonPath)
+  }
+
+  for (const page of registeredPages) {
+    const pageJsonPath = path.join(miniprogramDir, `${page}.json`)
+    enqueueDependencies(readJson(pageJsonPath, errors), pageJsonPath)
+  }
+  for (let cursor = 0; cursor < pending.length; cursor += 1) {
+    const component = pending[cursor]
+    verifyComponentBundle(component, errors)
+    const config = readJson(`${component.basePath}.json`, errors)
+    if (config && config.component !== true) errors.push(`Component config must set component: true: ${component.name}`)
+    enqueueDependencies(config, `${component.basePath}.json`)
+  }
+  return [...components.values()].sort((left, right) => left.name.localeCompare(right.name))
 }
 
 function collectRegisteredSources(rootDir, registeredPages, registeredComponents, errors) {
@@ -203,20 +304,58 @@ function collectRegisteredSources(rootDir, registeredPages, registeredComponents
     files.push(path.join(miniprogramDir, `${page}.wxml`), path.join(miniprogramDir, `${page}.js`))
   }
   for (const component of registeredComponents) {
-    const componentBase = path.join(miniprogramDir, 'components', component, component)
-    files.push(`${componentBase}.wxml`, `${componentBase}.js`)
+    files.push(`${component.basePath}.wxml`, `${component.basePath}.js`)
   }
   return files.map((filePath) => ({ filePath, source: readSource(filePath, errors) }))
+}
+
+function normalizePrototypeManifest(rootDir, prototypeManifest, errors) {
+  let entries
+  if (Array.isArray(prototypeManifest)) {
+    entries = prototypeManifest.map((entry) => (Array.isArray(entry) ? entry : [entry && entry.file, entry && entry.sha256]))
+  } else if (prototypeManifest && typeof prototypeManifest === 'object') {
+    entries = Object.entries(prototypeManifest)
+  } else {
+    errors.push('Prototype manifest must be an object or an entry array')
+    return new Map()
+  }
+  const normalized = new Map()
+  const rootPath = path.resolve(rootDir)
+  const prototypeRoot = path.resolve(rootDir, 'prototypes', 'mvp')
+  for (const [file, sha256] of entries) {
+    const isNormalized = typeof file === 'string'
+      && file === path.posix.normalize(file)
+      && !path.posix.isAbsolute(file)
+      && !file.includes('\\')
+      && file.startsWith('prototypes/mvp/')
+      && file.endsWith('.png')
+    const resolved = isNormalized ? path.resolve(rootPath, file) : null
+    if (!isNormalized || !isWithinDirectory(resolved, rootPath) || !isWithinDirectory(resolved, prototypeRoot)) {
+      errors.push(`Invalid prototype manifest path: ${String(file)}`)
+      continue
+    }
+    if (!/^[a-f0-9]{64}$/i.test(sha256 || '')) {
+      errors.push(`Invalid prototype SHA-256: ${file}`)
+      continue
+    }
+    if (normalized.has(file)) {
+      errors.push(`Duplicate prototype manifest path: ${file}`)
+      continue
+    }
+    normalized.set(file, sha256.toLowerCase())
+  }
+  return normalized
 }
 
 function verifyPrototypeIntegrity(rootDir, prototypeManifest = ACCEPTED_PROTOTYPE_PNGS) {
   const errors = []
   const prototypeRoot = path.join(rootDir, 'prototypes', 'mvp')
-  const actualFiles = listFiles(prototypeRoot)
+  const expectedManifest = normalizePrototypeManifest(rootDir, prototypeManifest, errors)
+  const actualFiles = listFiles(prototypeRoot, errors, 'prototype assets')
     .filter((filePath) => path.extname(filePath).toLowerCase() === '.png')
     .map((filePath) => path.relative(rootDir, filePath).split(path.sep).join('/'))
     .sort()
-  const expectedFiles = Object.keys(prototypeManifest).sort()
+  const expectedFiles = [...expectedManifest.keys()].sort()
   const expectedSet = new Set(expectedFiles)
   const actualSet = new Set(actualFiles)
   for (const file of expectedFiles) {
@@ -228,13 +367,14 @@ function verifyPrototypeIntegrity(rootDir, prototypeManifest = ACCEPTED_PROTOTYP
   const assets = []
   for (const file of expectedFiles) {
     const filePath = path.join(rootDir, file)
-    if (!fs.existsSync(filePath)) continue
     try {
+      const stat = fs.lstatSync(filePath)
+      if (stat.isSymbolicLink()) continue
       const sha256 = crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex')
       assets.push({ file, sha256 })
-      if (sha256 !== prototypeManifest[file]) errors.push(`Prototype SHA-256 mismatch: ${file}`)
+      if (sha256 !== expectedManifest.get(file)) errors.push(`Prototype SHA-256 mismatch: ${file}`)
     } catch (error) {
-      errors.push(`Unable to hash prototype asset: ${file} (${error.message})`)
+      if (error.code !== 'ENOENT') errors.push(`Unable to hash prototype asset: ${file} (${error.message})`)
     }
   }
   return { ok: errors.length === 0, errors, assets, expectedFiles }
@@ -242,8 +382,8 @@ function verifyPrototypeIntegrity(rootDir, prototypeManifest = ACCEPTED_PROTOTYP
 
 function verifyPackageSize(rootDir) {
   const miniprogramDir = path.join(rootDir, 'miniprogram')
-  const files = listFiles(miniprogramDir)
   const errors = []
+  const files = listFiles(miniprogramDir, errors, 'mini-program package')
   let totalBytes = 0
   for (const filePath of files) {
     try {
@@ -293,17 +433,18 @@ function scanMiniProgram(rootDir, options = {}) {
   } catch (error) {
     errors.push(`Unable to inspect components directory: ${componentsDir} (${error.message})`)
   }
-  const registeredComponents = collectRegisteredComponentNames(rootDir, registeredPages, errors)
+  const registeredComponentBundles = collectRegisteredComponentClosure(rootDir, registeredPages, errors)
+  const registeredComponents = registeredComponentBundles.map((component) => component.name)
   const expectedComponents = [...EXPECTED_COMPONENTS].sort()
-  if (JSON.stringify(actualComponentNames) !== JSON.stringify(registeredComponents)) {
-    errors.push('Component directory inventory must match registered components')
+  if (JSON.stringify(actualComponentNames) !== JSON.stringify(expectedComponents)) {
+    errors.push('Component directory inventory must contain exactly the five MVP components')
   }
   if (JSON.stringify(registeredComponents) !== JSON.stringify(expectedComponents)) {
     errors.push('Registered components must be exactly the five MVP components')
   }
   const componentResult = verifyComponents(rootDir, expectedComponents)
   errors.push(...componentResult.errors)
-  const sources = collectRegisteredSources(rootDir, registeredPages, registeredComponents, errors)
+  const sources = collectRegisteredSources(rootDir, registeredPages, registeredComponentBundles, errors)
   const allSource = sources.map((entry) => entry.source).join('\n')
   const missingRequiredCopy = REQUIRED_BOUNDARY_COPY.filter((copy) => !allSource.includes(copy))
   for (const copy of missingRequiredCopy) errors.push(`Missing required boundary copy: ${copy}`)
@@ -314,7 +455,7 @@ function scanMiniProgram(rootDir, options = {}) {
   for (const copy of forbiddenCopy) errors.push(`Forbidden available UI control: ${copy}`)
   const assetResult = verifyVisualAssets(rootDir)
   errors.push(...assetResult.errors)
-  const assetFiles = listFiles(path.join(rootDir, 'miniprogram', 'assets'))
+  const assetFiles = listFiles(path.join(rootDir, 'miniprogram', 'assets'), errors, 'mini-program package')
     .filter((filePath) => path.extname(filePath).toLowerCase() === '.png')
     .map((filePath) => path.relative(rootDir, filePath).split(path.sep).join('/'))
     .sort()
@@ -495,11 +636,18 @@ function verifyVisualAssets(rootDir) {
   let totalBytes = 0
   for (const expectation of expectations) {
     const filePath = path.join(rootDir, expectation.file)
-    if (!fs.existsSync(filePath)) {
+    let stat
+    try {
+      stat = fs.lstatSync(filePath)
+    } catch (error) {
       errors.push(`Missing visual asset: ${filePath}`)
       continue
     }
-    const bytes = fs.statSync(filePath).size
+    if (stat.isSymbolicLink()) {
+      errors.push(`Symlink not allowed in mini-program package: ${filePath}`)
+      continue
+    }
+    const bytes = stat.size
     totalBytes += bytes
     if (bytes >= MAX_ASSET_BYTES) {
       errors.push(`Asset exceeds 300 KiB: ${expectation.file}`)
