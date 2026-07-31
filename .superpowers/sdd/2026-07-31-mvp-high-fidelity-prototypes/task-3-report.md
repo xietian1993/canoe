@@ -29,7 +29,7 @@ Create “公开互助广场” with a visible public-scope cue, stage filters, 
 
 - Full-resolution inspection: accepted without regeneration. All eight required labels were readable and correct. Three peer posts, stage labels, gentle response controls and the transparent platform-science identity were present. Public scope was clear; no ranking, private chat, contact data or medical advice appeared.
 - Dimensions/orientation: `864 × 1821`, portrait.
-- SHA-256: `66ef2ac1066a25f6f2c30cbb31cedbd613a4d074c32c889823234a9fe7c0df44`.
+- SHA-256 after review fix round 1: `58b20f93c9974d5167f0c1c8d32b8f51dcde36694f916ecfd361c604bedf62f9`.
 
 ## 07 — Post detail
 
@@ -51,7 +51,7 @@ Change only the second line of the first normal peer reply. Replace “准备好
 - Repair reason: the initial first reply contained forced-positive copy (“加油，你会做得很好的”).
 - Full-resolution inspection: all required labels and structured sections were readable; two safe replies remained; report entry was visible; pending-review content leaked no text; the dangerous-symptom cue directed users to qualified care without diagnosing.
 - Dimensions/orientation: `864 × 1821`, portrait.
-- SHA-256: `4bd55ce6853e2d426b3bbb4c89ad70dc60614b3b2381000f054aec9bc5bce76b`.
+- SHA-256 after review fix round 1: `6d808569adcff329b6335a3fbbfc1bc862970f0b94303cbaf2736110453fed52`.
 
 ## 08 — Create post
 
@@ -87,8 +87,8 @@ Change only the final sentence in the first group post by “风中的小草”.
 
 - Repair reason: the initial peer post used outcome-promising language (“都会好起来”).
 - Full-resolution inspection: all five required labels were correct; closed-group scope, lock chips, screenshot reminder and no-contact rule were clear; no member list or private-contact route appeared; companion appearance matched the anchor and Task 2.
-- Dimensions/orientation: `853 × 1844`, portrait.
-- SHA-256: `0cab52d60876a3773cbb5d2510a8e1a90b83eb018068f01b532d0d078bcf0458`.
+- Dimensions/orientation after review fix round 1: `852 × 1846`, portrait.
+- SHA-256 after review fix round 1: `a8adc95011ae242865c02b6271b501cc0aaf3a7e10c7e1218b08c0948af29d49`.
 
 ## 10 — Notifications
 
@@ -111,6 +111,41 @@ Move only the complete “木棉回复了你的阶段经历” card below the hu
 - Full-resolution inspection: hug and reply are grouped as companionship; approved and pending items are grouped as review notices; privacy reminder is grouped as a system notice. All four brief headings and five notification messages were readable. No private-chat path or blocked content appeared.
 - Dimensions/orientation: `853 × 1844`, portrait.
 - SHA-256: `17c1feacafc1ece603b747f1114203c2550e2fb751843132fde884f7f44e120b`.
+
+## Review fix round 1
+
+Review findings were verified against the committed full-resolution images before editing. Built-in `image_gen` `precise-object-edit` mode was used for all three affected boards; 08 and 10 were not edited.
+
+### 06 source metadata fix
+
+```text
+Edit only the bottom rounded card labeled “平台科普助手”. Replace the vague line “来源与审核状态公开” with the exact source field “来源：国家卫生健康委《乳腺癌诊疗指南（2022年版）》”. Keep “复诊前，可以先记下想问的问题”. Keep “已审核” and “更新于 2026.07” explicitly readable as separate metadata. Wrap the source naturally if needed, but preserve every character. Adjust only this card's internal spacing; preserve all other public-square content and do not turn the source into medical advice.
+```
+
+- Original-detail result: the source name is complete across two lines; `已审核` and `更新于 2026.07` are distinct, readable chips. All public-square key labels and three peer posts remain intact.
+
+### 07 punctuation and appeal fix
+
+```text
+Make exactly two changes. Replace the main-post ending “让我更从容一点。。” with “让我更从容一点。”. In the review-status card keep “此条回复正在审核中” and add the exact secondary entry “如对审核结果有疑问，可查看申诉说明”, styling “申诉说明” as a restrained text link rather than chat. Preserve “举报”, both replies, the no-medical-advice boundary, hidden risky-reply behavior, dangerous-symptom notice and all other pixels/text.
+```
+
+- Original-detail result: the sentence ends with one full stop; `举报` remains visible; the appeal-information entry is readable and does not imply private messaging; the pending reply still leaks no blocked text.
+
+### 09 current-user watermark fix
+
+```text
+Edit only the “小组约定” card. Preserve “小组内容请勿外传，无法完全阻止截图” and “不交换联系方式，不提供诊疗建议”. Add the exact low-contrast but legible line “截图将带当前昵称水印：木棉·37”. Make the wording unambiguously identify the current user's screenshot watermark, not either post author. Preserve all other group labels, posts, author names, companion identity, navigation and dimensions/orientation.
+```
+
+- Original-detail result: the current-user watermark disclosure is readable in restrained dusty lavender; `木棉·37` is not used as a post author; the screenshot limitation, both group-only chips and all five required group labels remain intact.
+
+### Fix-round verification
+
+- Opened the final 06, 07 and 09 at original detail after their last edit.
+- Re-opened final 08 and 10 during the five-board cross-screen check; they were unchanged.
+- Re-checked public/group-only boundaries, key labels, platform/peer/companion identity, pending-review text hiding and the absence of private chat, contact details and medical advice.
+- All five PNGs are non-empty portrait images. Manifest entries 06–10 remain `Accepted`; entries 11–16 remain `Not generated`.
 
 ## Cross-screen and manifest verification
 
