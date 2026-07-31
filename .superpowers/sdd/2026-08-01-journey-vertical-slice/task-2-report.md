@@ -107,3 +107,80 @@ RESULT=PASS
 ## Concerns
 
 - None for this task. The wx-backed repository is deliberately lazy; it becomes active only when first requested inside the mini-program runtime. Cloud persistence and community data remain out of scope for this cycle.
+
+## Fix round 1 — repository hardening
+
+### Changes delivered
+
+- Persisted records now require a valid private journey record, a safe non-negative integer timestamp, and an ID matching that timestamp plus a positive sequence number. A malformed record in an otherwise-array payload now returns `STORAGE_READ_FAILED`.
+- Repository reads and writes clone JSON data at the storage boundary. Mutating the result of `addJourneyRecord` or `listJourneyRecords` cannot mutate injected storage or later reads.
+- The injected clock is validated and protected in `saveConsent` and `addJourneyRecord`. A throwing or invalid clock resolves to `STORAGE_WRITE_FAILED`, never a synchronous throw.
+
+### RED
+
+Command:
+
+```text
+node --test tests/repositories/local-journey-repository.test.js
+```
+
+Observed before the fix:
+
+```text
+ℹ tests 9
+ℹ pass 6
+ℹ fail 3
+```
+
+Expected failures were observed:
+
+```text
+repository rejects a persisted record list containing a malformed entry
+  true !== false
+mutating list and add results cannot change persisted records
+  note: '列表改写'
+  + { id: '9999-2' }
+clock failures in consent and record writes resolve as controlled write errors
+  Error: clock failed
+```
+
+### GREEN
+
+Commands:
+
+```text
+node --test tests/repositories/local-journey-repository.test.js
+node --test tests/domain/*.test.js tests/repositories/*.test.js
+```
+
+Observed:
+
+```text
+ℹ tests 9
+ℹ pass 9
+ℹ fail 0
+
+ℹ tests 14
+ℹ pass 14
+ℹ fail 0
+```
+
+### Full verification
+
+Command:
+
+```text
+npm test && npm run verify && git diff --check
+```
+
+Observed:
+
+```text
+ℹ tests 15
+ℹ pass 15
+ℹ fail 0
+pages=1
+RESULT=PASS
+```
+
+`git diff --check` completed without output.

@@ -23,6 +23,25 @@ function isValidStageId(stageId) {
   return STAGES.some((stage) => stage.id === stageId)
 }
 
+function cloneValue(value) {
+  const serialized = JSON.stringify(value)
+  if (typeof serialized !== 'string') {
+    throw new Error('Value is not JSON serializable')
+  }
+  return JSON.parse(serialized)
+}
+
+function isValidStoredRecord(record) {
+  const recordValidation = validateJourneyRecord(record)
+  return isPlainObject(record)
+    && recordValidation.ok
+    && record.visibility === 'private'
+    && Number.isSafeInteger(record.createdAt)
+    && record.createdAt >= 0
+    && typeof record.id === 'string'
+    && new RegExp(`^${record.createdAt}-[1-9]\\d*$`).test(record.id)
+}
+
 /**
  * @param {{storage: {get: Function, set: Function, remove: Function}, now?: () => number}} options
  */
@@ -37,12 +56,12 @@ function createLocalJourneyRepository(options) {
       }
       const value = storage.get(key)
       if (value === undefined || value === null || value === '') {
-        return success(fallback)
+        return success(cloneValue(fallback))
       }
       if (!isValid(value)) {
         throw new Error('Stored value is malformed')
       }
-      return success(value)
+      return success(cloneValue(value))
     } catch (storageError) {
       return failure('STORAGE_READ_FAILED', '暂时没能读取记录，请重新加载。')
     }
@@ -53,9 +72,9 @@ function createLocalJourneyRepository(options) {
       if (!storage || typeof storage.set !== 'function') {
         throw new Error('Storage adapter is unavailable')
       }
-      JSON.stringify(value)
-      storage.set(key, value)
-      return success(value)
+      const storedValue = cloneValue(value)
+      storage.set(key, storedValue)
+      return success(cloneValue(storedValue))
     } catch (storageError) {
       return failure('STORAGE_WRITE_FAILED', '没有保存成功，请再试一次。')
     }
@@ -78,7 +97,17 @@ function createLocalJourneyRepository(options) {
   }
 
   function readRecords() {
-    return read(STORAGE_KEYS.journeyRecords, [], (value) => Array.isArray(value))
+    return read(STORAGE_KEYS.journeyRecords, [], (value) => (
+      Array.isArray(value) && value.every(isValidStoredRecord)
+    ))
+  }
+
+  function currentTimestamp() {
+    const timestamp = now()
+    if (!Number.isSafeInteger(timestamp) || timestamp < 0) {
+      throw new Error('Clock returned an invalid timestamp')
+    }
+    return timestamp
   }
 
   function hasAcceptedConsent() {
@@ -112,11 +141,15 @@ function createLocalJourneyRepository(options) {
       if (!isPlainObject(consent) || typeof consent.accepted !== 'boolean' || typeof consent.version !== 'string' || consent.version.trim() === '') {
         return Promise.resolve(failure('INVALID_CONSENT', '请确认隐私同意信息。'))
       }
-      return Promise.resolve(write(STORAGE_KEYS.consent, {
-        accepted: consent.accepted,
-        version: consent.version,
-        updatedAt: now()
-      }))
+      try {
+        return Promise.resolve(write(STORAGE_KEYS.consent, {
+          accepted: consent.accepted,
+          version: consent.version,
+          updatedAt: currentTimestamp()
+        }))
+      } catch (storageError) {
+        return Promise.resolve(failure('STORAGE_WRITE_FAILED', '没有保存成功，请再试一次。'))
+      }
     },
 
     saveStage(stageId) {
@@ -147,14 +180,18 @@ function createLocalJourneyRepository(options) {
       if (!recordsResult.ok) {
         return Promise.resolve(recordsResult)
       }
-      const createdAt = now()
-      const record = Object.assign({
-        id: `${createdAt}-${recordsResult.data.length + 1}`,
-        createdAt
-      }, validation.data)
-      const nextRecords = recordsResult.data.concat(record)
-      const writeResult = write(STORAGE_KEYS.journeyRecords, nextRecords)
-      return Promise.resolve(writeResult.ok ? success(record) : writeResult)
+      try {
+        const createdAt = currentTimestamp()
+        const record = Object.assign({
+          id: `${createdAt}-${recordsResult.data.length + 1}`,
+          createdAt
+        }, validation.data)
+        const nextRecords = recordsResult.data.concat(record)
+        const writeResult = write(STORAGE_KEYS.journeyRecords, nextRecords)
+        return Promise.resolve(writeResult.ok ? success(cloneValue(record)) : writeResult)
+      } catch (storageError) {
+        return Promise.resolve(failure('STORAGE_WRITE_FAILED', '没有保存成功，请再试一次。'))
+      }
     },
 
     clearLocalDemoData() {

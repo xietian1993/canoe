@@ -86,6 +86,68 @@ test('repository reports controlled errors for malformed data and storage read o
   assert.equal((await writeFailureRepo.saveConsent({ accepted: true, version: '2026-08-01' })).error.code, 'STORAGE_WRITE_FAILED')
 })
 
+test('repository rejects a persisted record list containing a malformed entry', async () => {
+  const repo = createLocalJourneyRepository({
+    storage: createMemoryStorage({
+      'canoe:v1:journey-records': [{
+        id: '1000-1',
+        createdAt: 1000,
+        stageId: 'surgery-recovery',
+        moodId: 'tired',
+        note: '今天慢一点',
+        visibility: 'public'
+      }]
+    }),
+    now: () => 1000
+  })
+
+  const result = await repo.listJourneyRecords()
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'STORAGE_READ_FAILED')
+})
+
+test('mutating list and add results cannot change persisted records', async () => {
+  const repo = createLocalJourneyRepository({ storage: createMemoryStorage(), now: () => 1000 })
+  await repo.saveConsent({ accepted: true, version: '2026-08-01' })
+
+  const added = await repo.addJourneyRecord({ stageId: 'surgery-recovery', moodId: 'calm', note: '保留原句' })
+  added.data.note = '外部改写'
+  const listed = await repo.listJourneyRecords()
+  listed.data[0].note = '列表改写'
+  listed.data.push({ id: '9999-2' })
+
+  const reread = await repo.listJourneyRecords()
+
+  assert.deepEqual(reread.data, [{
+    id: '1000-1',
+    createdAt: 1000,
+    stageId: 'surgery-recovery',
+    moodId: 'calm',
+    note: '保留原句',
+    visibility: 'private'
+  }])
+})
+
+test('clock failures in consent and record writes resolve as controlled write errors', async () => {
+  const clockFailure = () => { throw new Error('clock failed') }
+  const consentRepo = createLocalJourneyRepository({ storage: createMemoryStorage(), now: clockFailure })
+  const recordRepo = createLocalJourneyRepository({
+    storage: createMemoryStorage({
+      'canoe:v1:consent': { accepted: true, version: '2026-08-01', updatedAt: 1000 }
+    }),
+    now: clockFailure
+  })
+
+  const consentResult = await consentRepo.saveConsent({ accepted: true, version: '2026-08-01' })
+  const recordResult = await recordRepo.addJourneyRecord({ stageId: 'surgery-recovery', moodId: 'calm', note: '' })
+
+  assert.equal(consentResult.ok, false)
+  assert.equal(consentResult.error.code, 'STORAGE_WRITE_FAILED')
+  assert.equal(recordResult.ok, false)
+  assert.equal(recordResult.error.code, 'STORAGE_WRITE_FAILED')
+})
+
 test('clearing local demo data removes profile consent and records', async () => {
   const storage = createMemoryStorage()
   const repo = createLocalJourneyRepository({ storage, now: () => 1000 })
