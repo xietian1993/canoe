@@ -31,11 +31,11 @@ contact-sheet/mvp-prototype-contact-sheet.png
 
 | Board | Screen purpose | Required copy/state | Status |
 | --- | --- | --- | --- |
-| 01 — Onboarding flow | Welcome, privacy notice, current-stage selection, and group joining. | Explain sensitive-information consent and show treatment stages, including preoperative treatment as an optional branch. | Not generated |
-| 02 — Journey home | Garden-path journey home with current stage, companion, and shortcuts. | Use the confirmed visual anchor; include gentle forward-looking copy such as “慢慢走，也是在向前”. | Not generated |
-| 03 — Stage detail | Stage explanation, peer experiences, messages for later patients, and group entry. | Clearly distinguish peer experience from platform information and retain the no-medical-advice boundary. | Not generated |
-| 04 — Progress and mood | Update treatment stage, milestones, and a lightweight mood record. | Treat stage information as sensitive; make stage changes and mood selection low-pressure. | Not generated |
-| 05 — Companion care | Virtual companion emotional-care layer. | Identify the companion as a platform virtual companion; include emotion choices, quiet company, and an actionable help prompt without diagnosis. | Not generated |
+| 01 — Onboarding flow | Welcome, privacy notice, current-stage selection, and group joining. | Explain sensitive-information consent and show treatment stages, including preoperative treatment as an optional branch. | Accepted |
+| 02 — Journey home | Garden-path journey home with current stage, companion, and shortcuts. | Use the confirmed visual anchor; include gentle forward-looking copy such as “慢慢走，也是在向前”. | Accepted |
+| 03 — Stage detail | Stage explanation, peer experiences, messages for later patients, and group entry. | Clearly distinguish peer experience from platform information and retain the no-medical-advice boundary. | Accepted |
+| 04 — Progress and mood | Update treatment stage, milestones, and a lightweight mood record. | Treat stage information as sensitive; make stage changes and mood selection low-pressure. | Accepted |
+| 05 — Companion care | Virtual companion emotional-care layer. | Identify the companion as a platform virtual companion; include emotion choices, quiet company, and an actionable help prompt without diagnosis. | Accepted |
 | 06 — Public square | Public mutual-aid feed with stage filters, content types, and gentle responses. | Make public scope visible; use the four defined content types and responses such as “抱抱你” and “我在这里”. | Not generated |
 | 07 — Post detail | Post context, replies, reporting, and medical-boundary notice. | Include reporting/appeal access and a clear prompt to seek qualified medical care for dangerous symptoms. | Not generated |
 | 08 — Create post | Structured post creation with content type and visibility selection. | Make public-square versus group-only scope explicit; include privacy and pre-publication risk reminders. | Not generated |
