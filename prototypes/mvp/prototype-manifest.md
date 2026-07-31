@@ -57,4 +57,4 @@ contact-sheet/mvp-prototype-contact-sheet.png
 
 | Board | Screen purpose | Required copy/state | Status |
 | --- | --- | --- | --- |
-| MVP contact sheet | At-a-glance index of all 16 prototype boards. | Label every board with its canonical number/name and preserve readable thumbnail hierarchy. | Not generated |
+| MVP contact sheet | At-a-glance index of all 16 prototype boards. | Label every board with its canonical number/name and preserve readable thumbnail hierarchy. | Accepted |
