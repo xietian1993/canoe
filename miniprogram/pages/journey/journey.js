@@ -1,5 +1,6 @@
 const { STAGES } = require('../../domain/stages')
 const { buildJourneyViewModel, getCanonicalStage } = require('../../domain/journey-view-model')
+const { validateJourneyRecord } = require('../../domain/journey-record')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
 
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
@@ -19,7 +20,13 @@ function profileCanEnterJourney(profile) {
 function latestPrivateRecord(records) {
   if (!Array.isArray(records)) return null
   return records
-    .filter((record) => record && record.visibility === 'private' && typeof record.createdAt === 'number')
+    .filter((record) => (
+      record
+      && record.visibility === 'private'
+      && Number.isSafeInteger(record.createdAt)
+      && record.createdAt >= 0
+      && validateJourneyRecord(record).ok
+    ))
     .sort((left, right) => right.createdAt - left.createdAt)[0] || null
 }
 
