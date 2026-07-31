@@ -1,0 +1,5 @@
+<view class="onboarding">
+  <text>欢迎来到这里</text>
+  <text>这里不是诊疗工具</text>
+  <button>开始我的旅程</button>
+</view>

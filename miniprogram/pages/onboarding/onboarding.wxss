@@ -1,0 +1,9 @@
+.onboarding {
+  padding: 48rpx;
+}
+
+.onboarding text,
+.onboarding button {
+  display: block;
+  margin-bottom: 32rpx;
+}
