@@ -156,4 +156,18 @@ The three generated assets remain unchanged and total 435855 bytes, below the 90
 
 ## Concerns
 
-No code or automated-verification blockers remain. DevTools simulator compilation is still an explicitly unexecuted manual acceptance item, unchanged from the prior checklist evidence.
+No code or automated-verification blockers remain.
+
+## Round 4 — WeChat DevTools acceptance
+
+User approval was obtained before enabling the developer-tools service port. Stable 2.01.2510290 opened both the feature worktree and an isolated `/private/tmp` smoke copy through the official CLI. Because the real AppID's visitor token was expired, the isolated copy used `touristappid` only for local simulator execution; the tracked `project.config.json` remains on the real AppID. No upload or preview command was called.
+
+The iPhone 12/13 (Pro) 80% simulator, runtime base library 3.16.2, rendered all five pages. The observed flow covered separate stage/consent selection, journey home, stage detail, one private progress record, deterministic companion response, the urgent-support card with `12356`, one future-navigation toast, and cancellation of the unconditional local-clear action. Partial checklist items remain explicitly marked `未执行`; no full-manual claim is inferred from automated coverage.
+
+DevTools exposed one application warning on the empty onboarding state: the nullable initial stage was passed to the String `currentStageId` component property. TDD evidence:
+
+- RED: `node --test tests/static/onboarding-copy.test.js` — 8 tests, 7 pass, 1 expected failure.
+- GREEN: the same focused command — 8 tests, 8 pass, 0 fail.
+- Fresh isolated-project runtime: onboarding rendered without the `currentStageId` property warning.
+
+The remaining console messages are DevTools visitor-mode system messages (`wx.operateWXData` limitation and `webapi_getwxaasyncsecinfo` failure), not source-file stacks. Final pre-documentation verification at `40899a2` passed 107/107 tests, all JavaScript syntax checks, `git diff --check`, and the verifier with 5 pages, 5 components, 3 assets, 537004 package bytes, 17 prototype assets, and `RESULT=PASS`.
