@@ -187,3 +187,49 @@ test('runtime repository is import-safe in Node and reports unavailable wx only 
   assert.equal(result.ok, false)
   assert.equal(result.error.code, 'RUNTIME_UNAVAILABLE')
 })
+
+test('same operation ID deduplicates a canonical private record but rejects a changed payload', async () => {
+  const repo = createLocalJourneyRepository({ storage: createMemoryStorage(), now: () => 1000 })
+  const first = { stageId: 'surgery-recovery', moodId: 'calm', note: '一小步', operationId: 'op_abcdefghijklmnop' }
+  await repo.saveConsent({ accepted: true, version: 'v1' })
+
+  const added = await repo.addJourneyRecord(first)
+  const repeated = await repo.addJourneyRecord(first)
+  const conflict = await repo.addJourneyRecord(Object.assign({}, first, { note: '不同内容' }))
+
+  assert.equal(added.ok, true)
+  assert.deepEqual(repeated, added)
+  assert.equal(conflict.ok, false)
+  assert.equal(conflict.error.code, 'OPERATION_CONFLICT')
+  assert.equal((await repo.listJourneyRecords()).data.length, 1)
+})
+
+test('old records remain readable and a post-write failure is safe to retry with its operation ID', async () => {
+  const values = new Map([['canoe:v1:consent', { accepted: true, version: 'v1', updatedAt: 1 }]])
+  let failAfterWrite = true
+  const storage = {
+    get(key) { return values.get(key) },
+    set(key, value) {
+      values.set(key, value)
+      if (key === 'canoe:v1:journey-records' && failAfterWrite) {
+        failAfterWrite = false
+        throw new Error('write acknowledged too late')
+      }
+    },
+    remove(key) { values.delete(key) }
+  }
+  const repo = createLocalJourneyRepository({ storage, now: () => 1000 })
+  const input = { stageId: 'surgery-recovery', moodId: 'calm', note: '', operationId: 'op_qrstuvwxyzABCDEF' }
+
+  const ambiguous = await repo.addJourneyRecord(input)
+  const retry = await repo.addJourneyRecord(input)
+
+  assert.equal(ambiguous.ok, false)
+  assert.equal(retry.ok, true)
+  assert.equal((await repo.listJourneyRecords()).data.length, 1)
+
+  const legacyRepo = createLocalJourneyRepository({ storage: createMemoryStorage({
+    'canoe:v1:journey-records': [{ id: '1000-1', createdAt: 1000, stageId: 'surgery-recovery', moodId: 'calm', note: '', visibility: 'private' }]
+  }) })
+  assert.equal((await legacyRepo.listJourneyRecords()).ok, true)
+})

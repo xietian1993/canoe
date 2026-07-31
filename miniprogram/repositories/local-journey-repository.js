@@ -39,7 +39,15 @@ function isValidStoredRecord(record) {
     && Number.isSafeInteger(record.createdAt)
     && record.createdAt >= 0
     && typeof record.id === 'string'
+    && (record.operationId === undefined || (typeof record.operationId === 'string' && /^op_[A-Za-z0-9_-]{16,64}$/.test(record.operationId)))
     && new RegExp(`^${record.createdAt}-[1-9]\\d*$`).test(record.id)
+}
+
+function sameRecordPayload(record, input) {
+  return record.stageId === input.stageId
+    && record.moodId === input.moodId
+    && record.note === input.note
+    && record.visibility === input.visibility
 }
 
 /**
@@ -179,6 +187,14 @@ function createLocalJourneyRepository(options) {
       const recordsResult = readRecords()
       if (!recordsResult.ok) {
         return Promise.resolve(recordsResult)
+      }
+      if (validation.data.operationId) {
+        const existing = recordsResult.data.find((record) => record.operationId === validation.data.operationId)
+        if (existing) {
+          return Promise.resolve(sameRecordPayload(existing, validation.data)
+            ? success(cloneValue(existing))
+            : failure('OPERATION_CONFLICT', '这次记录与之前的保存内容不一致，请重新保存。'))
+        }
       }
       try {
         const createdAt = currentTimestamp()

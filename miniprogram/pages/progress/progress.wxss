@@ -2,7 +2,7 @@
 .progress__botanical { position: absolute; top: -70rpx; right: -86rpx; width: 270rpx; height: 270rpx; opacity: .3; pointer-events: none; }
 .progress__loading { display: flex; min-height: 78vh; align-items: center; justify-content: center; color: var(--muted-ink); font-size: 28rpx; }
 .progress__header { position: relative; z-index: 1; padding: 12rpx 12rpx 34rpx; }
-.progress__eyebrow, .progress__title, .progress__lead, .progress__section-title, .progress__count, .progress__private, .progress__error { display: block; }
+.progress__eyebrow, .progress__title, .progress__lead, .progress__section-title, .progress__count, .progress__private, .progress__error, .progress__save-detail { display: block; }
 .progress__eyebrow { color: #9b876c; font-size: 23rpx; letter-spacing: 5rpx; }
 .progress__title { margin-top: 14rpx; color: var(--ink); font-family: Georgia, "Songti SC", serif; font-size: 50rpx; font-weight: 600; line-height: 1.25; }
 .progress__lead { margin-top: 18rpx; color: var(--muted-ink); font-size: 26rpx; line-height: 1.7; }
@@ -15,5 +15,6 @@
 .progress__count { margin-top: 12rpx; color: #95897e; font-size: 23rpx; text-align: right; }
 .progress__private { margin-top: 8rpx; color: #68805f; font-size: 24rpx; }
 .progress__error { position: relative; z-index: 1; margin: 4rpx 4rpx 16rpx; color: #b45d50; font-size: 25rpx; line-height: 1.5; }
+.progress__save-detail { position: relative; z-index: 1; margin: -6rpx 4rpx 16rpx; color: #75695f; font-size: 23rpx; line-height: 1.55; }
 .progress__save { position: relative; z-index: 1; width: 100%; min-height: var(--touch-target); border-radius: var(--radius-control); background: #8d82b5; color: #fff; font-size: 29rpx; line-height: var(--touch-target); box-shadow: 0 12rpx 18rpx rgba(111, 93, 145, .18); }
 .progress__save[disabled] { opacity: .66; }

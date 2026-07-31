@@ -6,6 +6,7 @@ const { getJourneyRepository } = require('../../repositories/journey-repository'
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
 const JOURNEY_ROUTE = '/pages/journey/journey'
 const SAVE_ERROR = '没有保存成功，请再试一次'
+const PARTIAL_SAVE_DETAIL = '治疗阶段可能已经更新，但今天的记录尚未确认；再次保存可以安全重试，不会重复记录。'
 
 function getCanonicalStage(stageId) {
   return STAGES.find((stage) => stage.id === stageId) || null
@@ -35,7 +36,8 @@ function validateProgressInput(input) {
   return validateJourneyRecord({
     stageId: input && input.stageId,
     moodId: input && input.moodId,
-    note: noteResult.data
+    note: noteResult.data,
+    operationId: input && input.operationId
   })
 }
 
@@ -65,12 +67,13 @@ function createProgressController(options) {
       return { ok: true, data: { redirectToOnboarding: false, stageId: result.data.stageId } }
     },
 
-    async save(input) {
+    async save(input, operationId) {
       const form = {
         stageId: input && input.stageId,
         moodId: input && input.moodId,
         note: input && input.note
       }
+      if (operationId !== undefined) form.operationId = operationId
       const validation = validateProgressInput(form)
       if (!validation.ok) return failure(validation.error.message, form)
 
@@ -78,10 +81,19 @@ function createProgressController(options) {
       if (!stageResult.ok) return failure(SAVE_ERROR, form)
 
       const recordResult = await invoke(repository, 'addJourneyRecord', [validation.data], SAVE_ERROR)
-      if (!recordResult.ok) return failure(SAVE_ERROR, form)
+      if (!recordResult.ok) return { ok: false, error: { message: SAVE_ERROR, detail: PARTIAL_SAVE_DETAIL }, data: form }
       return { ok: true, data: recordResult.data }
     }
   }
+}
+
+function createOperationId() {
+  const random = Math.random().toString(36).slice(2, 18).padEnd(16, '0')
+  return `op_${Date.now().toString(36)}${random}`.slice(0, 67)
+}
+
+function formFingerprint(form) {
+  return [form.stageId, form.moodId, form.note].join('\u0000')
 }
 
 function callWx(method, options) {
@@ -109,12 +121,34 @@ function createProgressPageDefinition(options) {
   const navigateToJourney = options && typeof options.returnToJourney === 'function'
     ? options.returnToJourney
     : returnToJourney
+  const makeOperationId = options && typeof options.createOperationId === 'function'
+    ? options.createOperationId
+    : createOperationId
+
+  function invalidateSettledSubmission(page) {
+    if (page._submission && page._submission.settled && page._submission.fingerprint !== formFingerprint(page.data.form)) {
+      page._submission = null
+    }
+  }
+
+  function surfaceSettlement(page, submission) {
+    if (!submission.settled || page._visible === false) return
+    if (submission.result.ok) {
+      if (!submission.handled) {
+        submission.handled = true
+        navigateToJourney()
+      }
+      return
+    }
+    page.setData({ isSaving: false, inlineError: submission.result.error.message, saveDetail: submission.result.error.detail || '' })
+  }
 
   return {
     data: {
       viewState: 'loading',
       inlineError: '',
       isSaving: false,
+      saveDetail: '',
       stages: STAGES,
       moods: MOODS,
       form: { stageId: '', moodId: '', note: '' },
@@ -122,23 +156,25 @@ function createProgressPageDefinition(options) {
     },
 
     onShow() {
+      this._visible = true
       this.loadProgress()
+      if (this._submission) surfaceSettlement(this, this._submission)
     },
 
     onHide() {
       this._loadToken = (this._loadToken || 0) + 1
-      this._saveToken = (this._saveToken || 0) + 1
+      this._visible = false
     },
 
     onUnload() {
       this._loadToken = (this._loadToken || 0) + 1
-      this._saveToken = (this._saveToken || 0) + 1
+      this._visible = false
     },
 
     async loadProgress() {
       const token = (this._loadToken || 0) + 1
       this._loadToken = token
-      this.setData({ viewState: 'loading', inlineError: '', isSaving: false })
+      this.setData({ viewState: 'loading', inlineError: '', saveDetail: '', isSaving: Boolean(this._submission && !this._submission.settled) })
       const controller = createProgressController({ repository: getRepository() })
       const result = await controller.load()
       if (token !== this._loadToken) return
@@ -163,18 +199,23 @@ function createProgressPageDefinition(options) {
     },
 
     onStageSelect(event) {
+      if (this._submission && !this._submission.settled) return
       const stageId = event && event.detail && event.detail.stageId
       if (!getCanonicalStage(stageId)) return
       this.setData({ form: Object.assign({}, this.data.form, { stageId }), inlineError: '' })
+      invalidateSettledSubmission(this)
     },
 
     onMoodSelect(event) {
+      if (this._submission && !this._submission.settled) return
       const moodId = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.moodId
       if (!MOODS.some((mood) => mood.id === moodId)) return
       this.setData({ form: Object.assign({}, this.data.form, { moodId }), inlineError: '' })
+      invalidateSettledSubmission(this)
     },
 
     onNoteInput(event) {
+      if (this._submission && !this._submission.settled) return
       const rawNote = event && event.detail && event.detail.value
       const note = typeof rawNote === 'string' ? Array.from(rawNote).slice(0, MAX_NOTE_LENGTH).join('') : ''
       this.setData({
@@ -182,9 +223,11 @@ function createProgressPageDefinition(options) {
         noteCount: Array.from(note).length,
         inlineError: ''
       })
+      invalidateSettledSubmission(this)
     },
 
     async onSave() {
+      if (this._submission && !this._submission.settled) return this._submission.promise
       if (this.data.isSaving) return
       const form = Object.assign({}, this.data.form)
       const validation = validateProgressInput(form)
@@ -192,17 +235,21 @@ function createProgressPageDefinition(options) {
         this.setData({ inlineError: validation.error.message })
         return
       }
-      const token = (this._saveToken || 0) + 1
-      this._saveToken = token
-      this.setData({ isSaving: true, inlineError: '' })
+      const fingerprint = formFingerprint(form)
+      const operationId = this._submission && this._submission.settled && this._submission.fingerprint === fingerprint
+        ? this._submission.operationId
+        : makeOperationId()
+      const submission = { operationId, fingerprint, settled: false, handled: false, result: null, promise: null }
+      this._submission = submission
+      this.setData({ isSaving: true, inlineError: '', saveDetail: '' })
       const controller = createProgressController({ repository: getRepository() })
-      const result = await controller.save(form)
-      if (token !== this._saveToken) return
-      if (!result.ok) {
-        this.setData({ isSaving: false, inlineError: result.error.message })
-        return
-      }
-      navigateToJourney()
+      submission.promise = controller.save(form, operationId).then((result) => {
+        submission.settled = true
+        submission.result = result
+        surfaceSettlement(this, submission)
+        return result
+      })
+      return submission.promise
     }
   }
 }
@@ -213,6 +260,8 @@ module.exports = {
   JOURNEY_ROUTE,
   ONBOARDING_ROUTE,
   SAVE_ERROR,
+  PARTIAL_SAVE_DETAIL,
+  createOperationId,
   createProgressController,
   createProgressPageDefinition,
   isCompleteProfile,

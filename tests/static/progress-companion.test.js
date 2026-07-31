@@ -90,7 +90,14 @@ test('progress save persists stage before the private record and retains form da
     ['saveStage', 'surgery-recovery'],
     ['addJourneyRecord', { stageId: 'surgery-recovery', moodId: 'tired', note: '今天有点累。', visibility: 'private' }]
   ])
-  assert.deepEqual(result, { ok: false, error: { message: '没有保存成功，请再试一次' }, data: form })
+  assert.deepEqual(result, {
+    ok: false,
+    error: {
+      message: '没有保存成功，请再试一次',
+      detail: '治疗阶段可能已经更新，但今天的记录尚未确认；再次保存可以安全重试，不会重复记录。'
+    },
+    data: form
+  })
 })
 
 test('progress save keeps form data on a rejected persistence promise and never calls the repository for invalid data', async () => {
@@ -111,6 +118,72 @@ test('progress save keeps form data on a rejected persistence promise and never 
     error: { message: '请选择有效的治疗阶段。' },
     data: { stageId: 'bad', moodId: 'sad', note: '' }
   })
+})
+
+test('progress retains a stable operation ID after partial success so a retry is safe', async () => {
+  const form = { stageId: 'surgery-recovery', moodId: 'calm', note: '留给自己' }
+  const calls = []
+  let attempt = 0
+  const controller = createProgressController({
+    repository: repositoryWith({
+      saveStage: async () => { calls.push('stage'); return { ok: true, data: {} } },
+      addJourneyRecord: async (record) => {
+        calls.push(record.operationId)
+        attempt += 1
+        return attempt === 1 ? { ok: false, error: { message: 'ambiguous' } } : { ok: true, data: { id: 'one' } }
+      }
+    })
+  })
+
+  const first = await controller.save(form, 'op_abcdefghijklmnop')
+  const retry = await controller.save(form, 'op_abcdefghijklmnop')
+
+  assert.equal(first.ok, false)
+  assert.equal(first.error.message, '没有保存成功，请再试一次')
+  assert.match(first.error.detail, /治疗阶段可能已经更新/)
+  assert.equal(retry.ok, true)
+  assert.deepEqual(calls, ['stage', 'op_abcdefghijklmnop', 'stage', 'op_abcdefghijklmnop'])
+})
+
+test('progress keeps one in-flight transaction across hide and show and handles success once', async () => {
+  let resolveRecord
+  const calls = []
+  const definition = createProgressPageDefinition({
+    createOperationId: () => 'op_abcdefghijklmnop',
+    getRepository: () => repositoryWith({
+      saveStage: async () => { calls.push('stage'); return { ok: true, data: {} } },
+      addJourneyRecord: (record) => {
+        calls.push(record.operationId)
+        return new Promise((resolve) => { resolveRecord = resolve })
+      }
+    }),
+    returnToJourney: () => calls.push('return')
+  })
+  const page = { data: Object.assign({}, definition.data, { viewState: 'ready', form: { stageId: 'surgery-recovery', moodId: 'calm', note: '' } }), setData(patch) { Object.assign(this.data, patch) }, loadProgress: definition.loadProgress }
+
+  const first = definition.onSave.call(page)
+  await Promise.resolve(); await Promise.resolve()
+  definition.onHide.call(page)
+  await definition.onShow.call(page)
+  const second = definition.onSave.call(page)
+  resolveRecord({ ok: true, data: { id: '1-1' } })
+  await Promise.all([first, second])
+
+  assert.deepEqual(calls, ['stage', 'op_abcdefghijklmnop', 'return'])
+})
+
+test('progress ignores edits while an operation is in flight', () => {
+  const definition = createProgressPageDefinition()
+  const page = {
+    _submission: { settled: false },
+    data: Object.assign({}, definition.data, { form: { stageId: 'surgery-recovery', moodId: 'calm', note: '' } }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  definition.onMoodSelect.call(page, { currentTarget: { dataset: { moodId: 'sad' } } })
+  definition.onNoteInput.call(page, { detail: { value: 'edited' } })
+
+  assert.deepEqual(page.data.form, { stageId: 'surgery-recovery', moodId: 'calm', note: '' })
 })
 
 test('progress page prevents a duplicate save and returns only after the one successful private write', async () => {
