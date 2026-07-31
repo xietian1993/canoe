@@ -1,3 +1,7 @@
 {
-  "navigationBarTitleText": "我的旅程"
+  "navigationBarTitleText": "我的旅程",
+  "usingComponents": {
+    "privacy-card": "/components/privacy-card/privacy-card",
+    "stage-path": "/components/stage-path/stage-path"
+  }
 }
