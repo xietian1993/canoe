@@ -2,6 +2,8 @@
   "pages": [
     "pages/onboarding/onboarding",
     "pages/journey/journey",
-    "pages/stage-detail/stage-detail"
+    "pages/stage-detail/stage-detail",
+    "pages/progress/progress",
+    "pages/companion/companion"
   ]
 }

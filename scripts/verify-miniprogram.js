@@ -84,15 +84,19 @@ function verifyJourneyPages(rootDir) {
   const expectedPages = [
     'pages/onboarding/onboarding',
     'pages/journey/journey',
-    'pages/stage-detail/stage-detail'
+    'pages/stage-detail/stage-detail',
+    'pages/progress/progress',
+    'pages/companion/companion'
   ]
   const errors = [...projectResult.errors]
   if (JSON.stringify(projectResult.pages) !== JSON.stringify(expectedPages)) {
-    errors.push('miniprogram/app.json must register exactly the three MVP pages')
+    errors.push('miniprogram/app.json must register exactly the five MVP pages')
   }
 
   const journeyFile = path.join(rootDir, 'miniprogram/pages/journey/journey.wxml')
   const detailFile = path.join(rootDir, 'miniprogram/pages/stage-detail/stage-detail.wxml')
+  const progressFile = path.join(rootDir, 'miniprogram/pages/progress/progress.wxml')
+  const companionFile = path.join(rootDir, 'miniprogram/pages/companion/companion.wxml')
   const requiredJourneyCopy = ['慢慢走，也是在向前', '查看这个阶段', '记录今天的一小步', '我想被陪一会儿', '下一阶段开放']
   const requiredDetailCopy = ['平台阶段说明', '原型演示内容', '个人经历，不构成医疗建议', '安心小组将在下一阶段开放']
   for (const [filePath, requiredCopy] of [[journeyFile, requiredJourneyCopy], [detailFile, requiredDetailCopy]]) {
@@ -107,6 +111,28 @@ function verifyJourneyPages(rootDir) {
     } catch (error) {
       errors.push(`Unable to inspect journey page: ${filePath}`)
     }
+  }
+  try {
+    const progressSource = fs.readFileSync(progressFile, 'utf8')
+    for (const copy of ['只记录给自己', 'maxlength="200"']) {
+      if (!progressSource.includes(copy)) errors.push(`Missing private progress copy: ${copy}`)
+    }
+    if (/<(?:input|switch)\b|分享|公开/.test(progressSource)) {
+      errors.push('private progress includes an unavailable sharing control')
+    }
+  } catch (error) {
+    errors.push(`Unable to inspect progress page: ${error}`)
+  }
+  try {
+    const companionSource = fs.readFileSync(companionFile, 'utf8')
+    for (const copy of ['我在这里陪你', '先陪自己慢慢呼吸', '12356']) {
+      if (!companionSource.includes(copy)) errors.push(`Missing companion safety copy: ${copy}`)
+    }
+    if (/<(?:input|textarea|form)\b|治疗方案|医生排名|保证/.test(companionSource)) {
+      errors.push('companion includes unavailable input or medical promise content')
+    }
+  } catch (error) {
+    errors.push(`Unable to inspect companion page: ${error}`)
   }
   return { ok: errors.length === 0, errors, pages: projectResult.pages }
 }

@@ -1,0 +1,53 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+
+const { selectFeeling, SUPPORTED_FEELINGS } = require('../../miniprogram/domain/companion-state')
+
+test('each supported feeling maps to fixed non-medical grounding care', () => {
+  const expectedLabels = ['害怕', '难过', '疲惫', '只想安静一下']
+
+  assert.deepEqual(SUPPORTED_FEELINGS.map((feeling) => feeling.label), expectedLabels)
+  for (const feeling of SUPPORTED_FEELINGS) {
+    const result = selectFeeling(feeling.id)
+    assert.equal(result.ok, true)
+    assert.equal(result.data.includesDiagnosis, false)
+    assert.equal(result.data.pose === 'neutral' || result.data.pose === 'breathe', true)
+    assert.equal(result.data.copy.includes('诊断'), false)
+    assert.equal(result.data.copy.includes('治疗'), false)
+    assert.match(result.data.copy, /如果愿意|如果舒服/)
+  }
+})
+
+test('quiet feeling produces a genuinely quiet fixed response', () => {
+  const result = selectFeeling('quiet')
+
+  assert.deepEqual(result, {
+    ok: true,
+    data: {
+      id: 'quiet',
+      label: '只想安静一下',
+      pose: 'neutral',
+      includesDiagnosis: false,
+      copy: '我在这里陪你。如果舒服，我们可以先不说话，只安静待一会儿。'
+    }
+  })
+})
+
+test('unsupported feelings are rejected without a generated fallback', () => {
+  for (const value of ['', 'angry', null, undefined, {}]) {
+    assert.deepEqual(selectFeeling(value), {
+      ok: false,
+      error: { code: 'INVALID_FEELING', message: '请选择一种现在的感受。' }
+    })
+  }
+})
+
+test('returned care data cannot mutate the deterministic feeling map', () => {
+  const first = selectFeeling('afraid')
+  first.data.copy = 'changed'
+  const second = selectFeeling('afraid')
+
+  assert.notEqual(second.data.copy, 'changed')
+  assert.equal(Object.isFrozen(SUPPORTED_FEELINGS), true)
+  assert.equal(Object.isFrozen(SUPPORTED_FEELINGS[0]), true)
+})

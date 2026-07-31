@@ -1,0 +1,18 @@
+.companion { position: relative; min-height: 100vh; box-sizing: border-box; padding: 60rpx 34rpx 166rpx; overflow: hidden; background: linear-gradient(180deg, #f8f3e9 0%, #f4eff7 55%, #f8f3e9 100%); }
+.companion__botanical { position: absolute; top: -72rpx; right: -88rpx; width: 272rpx; height: 272rpx; opacity: .3; pointer-events: none; }
+.companion__header { position: relative; z-index: 1; padding: 12rpx 12rpx 36rpx; }
+.companion__eyebrow, .companion__title, .companion__lead, .companion__quiet-title, .companion__quiet-copy, .companion__urgent-title, .companion__urgent-copy { display: block; }
+.companion__eyebrow { color: #9b876c; font-size: 23rpx; letter-spacing: 5rpx; }
+.companion__title { margin-top: 14rpx; color: var(--ink); font-family: Georgia, "Songti SC", serif; font-size: 52rpx; font-weight: 600; line-height: 1.25; }
+.companion__lead { margin-top: 18rpx; color: var(--muted-ink); font-size: 27rpx; line-height: 1.7; }
+.companion__feelings { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(2, 1fr); gap: 16rpx; }
+.companion__feeling { min-height: var(--touch-target); padding: 0 16rpx; border: 1rpx solid #d3c9dd; border-radius: var(--radius-control); background: rgba(255, 253, 248, .92); color: #665b72; font-size: 27rpx; line-height: var(--touch-target); }
+.companion__feeling--active { border-color: #927fb4; background: #ebe5f3; color: #645079; box-shadow: 0 0 0 5rpx rgba(169, 154, 199, .16); }
+.companion__care-card, .companion__quiet-card, .companion__urgent-card { position: relative; z-index: 1; margin-top: 24rpx; border-radius: var(--radius-card); }
+.companion__care-card { overflow: hidden; box-shadow: 0 14rpx 34rpx rgba(102, 84, 64, .06); }
+.companion__quiet-card { padding: 28rpx 30rpx; border: 1rpx solid #d8d4d0; background: rgba(255, 253, 248, .76); }
+.companion__quiet-title { color: var(--ink); font-size: 30rpx; font-weight: 600; }
+.companion__quiet-copy { margin-top: 12rpx; color: var(--muted-ink); font-size: 25rpx; line-height: 1.65; }
+.companion__urgent-card { padding: 28rpx 30rpx; border: 2rpx solid #e2aa99; background: #fff3ee; box-shadow: 0 10rpx 24rpx rgba(171, 93, 75, .08); }
+.companion__urgent-title { color: #9c5146; font-size: 30rpx; font-weight: 600; }
+.companion__urgent-copy { margin-top: 12rpx; color: #775851; font-size: 25rpx; line-height: 1.68; }

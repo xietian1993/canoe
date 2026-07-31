@@ -1,0 +1,8 @@
+{
+  "usingComponents": {
+    "stage-path": "/components/stage-path/stage-path",
+    "state-panel": "/components/state-panel/state-panel",
+    "bottom-nav": "/components/bottom-nav/bottom-nav"
+  },
+  "navigationBarTitleText": "记录今天"
+}

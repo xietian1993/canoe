@@ -1,0 +1,7 @@
+{
+  "usingComponents": {
+    "companion-card": "/components/companion-card/companion-card",
+    "bottom-nav": "/components/bottom-nav/bottom-nav"
+  },
+  "navigationBarTitleText": "陪一会儿"
+}

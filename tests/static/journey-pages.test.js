@@ -9,14 +9,16 @@ const rootDir = path.resolve(__dirname, '../..')
 const journeyPage = path.join(rootDir, 'miniprogram/pages/journey/journey.wxml')
 const detailPage = path.join(rootDir, 'miniprogram/pages/stage-detail/stage-detail.wxml')
 
-test('journey verifier confirms all three registered pages have complete native bundles', () => {
+test('journey verifier confirms all five registered pages have complete native bundles', () => {
   const result = verifyJourneyPages(rootDir)
 
   assert.equal(result.ok, true, result.errors.join('\n'))
   assert.deepEqual(result.pages, [
     'pages/onboarding/onboarding',
     'pages/journey/journey',
-    'pages/stage-detail/stage-detail'
+    'pages/stage-detail/stage-detail',
+    'pages/progress/progress',
+    'pages/companion/companion'
   ])
 })
 

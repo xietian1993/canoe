@@ -1,0 +1,218 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+
+const { verifyJourneyPages } = require('../../scripts/verify-miniprogram')
+const {
+  createProgressController,
+  createProgressPageDefinition,
+  isCompleteProfile,
+  normalizeNote,
+  returnToJourney,
+  validateProgressInput
+} = require('../../miniprogram/pages/progress/progress')
+const { createCompanionPageDefinition } = require('../../miniprogram/pages/companion/companion')
+
+const rootDir = path.resolve(__dirname, '../..')
+const progressPage = path.join(rootDir, 'miniprogram/pages/progress/progress.wxml')
+const companionPage = path.join(rootDir, 'miniprogram/pages/companion/companion.wxml')
+
+function validProfile() {
+  return { stageId: 'surgery-recovery', consent: { accepted: true, version: 'v1', updatedAt: 1 } }
+}
+
+function repositoryWith(overrides = {}) {
+  return Object.assign({
+    getProfile: async () => ({ ok: true, data: validProfile() }),
+    saveStage: async () => ({ ok: true, data: { stageId: 'surgery-recovery' } }),
+    addJourneyRecord: async () => ({ ok: true, data: { id: '1-1' } })
+  }, overrides)
+}
+
+test('journey verifier confirms the five registered native page bundles', () => {
+  const result = verifyJourneyPages(rootDir)
+
+  assert.equal(result.ok, true, result.errors.join('\n'))
+  assert.deepEqual(result.pages, [
+    'pages/onboarding/onboarding',
+    'pages/journey/journey',
+    'pages/stage-detail/stage-detail',
+    'pages/progress/progress',
+    'pages/companion/companion'
+  ])
+})
+
+test('progress controller redirects incomplete profiles and loads a valid private form', async () => {
+  const incomplete = createProgressController({ repository: repositoryWith({ getProfile: async () => ({ ok: true, data: { stageId: null, consent: null } }) }) })
+  const valid = createProgressController({ repository: repositoryWith() })
+
+  assert.deepEqual(await incomplete.load(), { ok: true, data: { redirectToOnboarding: true } })
+  assert.deepEqual(await valid.load(), { ok: true, data: { redirectToOnboarding: false, stageId: 'surgery-recovery' } })
+  assert.equal(isCompleteProfile(validProfile()), true)
+  assert.equal(isCompleteProfile({ stageId: 'made-up', consent: { accepted: true } }), false)
+})
+
+test('progress validation accepts the canonical private form and counts Unicode characters', () => {
+  const result = validateProgressInput({
+    stageId: 'check-waiting',
+    moodId: 'calm',
+    note: '🙂'.repeat(200)
+  })
+
+  assert.deepEqual(result, {
+    ok: true,
+    data: { stageId: 'check-waiting', moodId: 'calm', note: '🙂'.repeat(200), visibility: 'private' }
+  })
+  assert.equal(normalizeNote('🙂'.repeat(201)).ok, false)
+  assert.equal(validateProgressInput({ stageId: 'wrong', moodId: 'calm', note: '' }).ok, false)
+  assert.equal(validateProgressInput({ stageId: 'check-waiting', moodId: 'wrong', note: '' }).ok, false)
+})
+
+test('progress save persists stage before the private record and retains form data after a result error', async () => {
+  const calls = []
+  const form = { stageId: 'surgery-recovery', moodId: 'tired', note: '今天有点累。' }
+  const controller = createProgressController({
+    repository: repositoryWith({
+      saveStage: async (stageId) => {
+        calls.push(['saveStage', stageId])
+        return { ok: true, data: { stageId } }
+      },
+      addJourneyRecord: async (record) => {
+        calls.push(['addJourneyRecord', record])
+        return { ok: false, error: { message: 'write failed' } }
+      }
+    })
+  })
+
+  const result = await controller.save(form)
+  assert.deepEqual(calls, [
+    ['saveStage', 'surgery-recovery'],
+    ['addJourneyRecord', { stageId: 'surgery-recovery', moodId: 'tired', note: '今天有点累。', visibility: 'private' }]
+  ])
+  assert.deepEqual(result, { ok: false, error: { message: '没有保存成功，请再试一次' }, data: form })
+})
+
+test('progress save keeps form data on a rejected persistence promise and never calls the repository for invalid data', async () => {
+  const form = { stageId: 'surgery-recovery', moodId: 'sad', note: '还在这里。' }
+  const rejected = createProgressController({
+    repository: repositoryWith({ saveStage: async () => { throw new Error('offline') } })
+  })
+  const unused = createProgressController({
+    repository: repositoryWith({
+      saveStage: async () => { throw new Error('should not call') },
+      addJourneyRecord: async () => { throw new Error('should not call') }
+    })
+  })
+
+  assert.deepEqual(await rejected.save(form), { ok: false, error: { message: '没有保存成功，请再试一次' }, data: form })
+  assert.deepEqual(await unused.save({ stageId: 'bad', moodId: 'sad', note: '' }), {
+    ok: false,
+    error: { message: '请选择有效的治疗阶段。' },
+    data: { stageId: 'bad', moodId: 'sad', note: '' }
+  })
+})
+
+test('progress page prevents a duplicate save and returns only after the one successful private write', async () => {
+  let resolveSave
+  const calls = []
+  const definition = createProgressPageDefinition({
+    getRepository: () => repositoryWith({
+      saveStage: async (stageId) => {
+        calls.push(['stage', stageId])
+        return { ok: true, data: { stageId } }
+      },
+      addJourneyRecord: () => new Promise((resolve) => { resolveSave = resolve })
+    }),
+    returnToJourney: () => calls.push(['return'])
+  })
+  const page = {
+    data: Object.assign({}, definition.data, { form: { stageId: 'surgery-recovery', moodId: 'calm', note: '' } }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  const first = definition.onSave.call(page)
+  const second = definition.onSave.call(page)
+  await Promise.resolve()
+  await Promise.resolve()
+  assert.equal(page.data.isSaving, true)
+  assert.deepEqual(calls, [['stage', 'surgery-recovery']])
+  resolveSave({ ok: true, data: { id: '1-1' } })
+  await Promise.all([first, second])
+
+  assert.deepEqual(calls, [['stage', 'surgery-recovery'], ['return']])
+})
+
+test('progress page ignores a profile response that arrives after the page is hidden', async () => {
+  let resolveProfile
+  const definition = createProgressPageDefinition({
+    getRepository: () => repositoryWith({
+      getProfile: () => new Promise((resolve) => { resolveProfile = resolve })
+    })
+  })
+  const page = {
+    data: Object.assign({}, definition.data),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  const pending = definition.loadProgress.call(page)
+  definition.onHide.call(page)
+  resolveProfile({ ok: true, data: validProfile() })
+  await pending
+
+  assert.equal(page.data.viewState, 'loading')
+  assert.equal(page.data.form.stageId, '')
+})
+
+test('progress page clears an abandoned saving state when it becomes visible again', async () => {
+  const definition = createProgressPageDefinition({ getRepository: () => repositoryWith() })
+  const page = {
+    data: Object.assign({}, definition.data, { isSaving: true }),
+    setData(patch) { Object.assign(this.data, patch) },
+    loadProgress: definition.loadProgress
+  }
+
+  await definition.loadProgress.call(page)
+
+  assert.equal(page.data.isSaving, false)
+  assert.equal(page.data.viewState, 'ready')
+})
+
+test('returnToJourney falls back to a journey relaunch when native back navigation fails', () => {
+  const previousWx = global.wx
+  const calls = []
+  global.wx = {
+    navigateBack(options) {
+      calls.push(['back', options.delta])
+      options.fail()
+    },
+    reLaunch(options) { calls.push(['relaunch', options.url]) }
+  }
+
+  try {
+    returnToJourney()
+    assert.deepEqual(calls, [['back', 1], ['relaunch', '/pages/journey/journey']])
+  } finally {
+    global.wx = previousWx
+  }
+})
+
+test('progress and companion markup make privacy, canonical choices, calm care, and urgent support observable', () => {
+  const progressSource = fs.readFileSync(progressPage, 'utf8')
+  const companionSource = fs.readFileSync(companionPage, 'utf8')
+  const companion = createCompanionPageDefinition()
+
+  assert.match(progressSource, /<stage-path[^>]*stages="{{stages}}"/)
+  assert.match(progressSource, /wx:for="{{moods}}"/)
+  assert.match(progressSource, /只记录给自己/)
+  assert.doesNotMatch(progressSource, /分享|公开|公开互助|switch/)
+  assert.match(progressSource, /maxlength="200"/)
+  assert.match(progressSource, /bindtap="onSave"/)
+
+  assert.deepEqual(companion.data.feelings.map((item) => item.label), ['害怕', '难过', '疲惫', '只想安静一下'])
+  for (const copy of ['我在这里陪你', '先陪自己慢慢呼吸', '如果此刻有立即危险，或有伤害自己/他人的想法', '12356']) {
+    assert.match(companionSource, new RegExp(copy))
+  }
+  assert.match(companionSource, /companion__urgent-card/)
+  assert.doesNotMatch(companionSource, /<input|<textarea|<form|治疗方案|诊断|保证|医生排名/)
+})

@@ -1,0 +1,27 @@
+<view class="companion">
+  <image class="companion__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
+  <view class="companion__header">
+    <text class="companion__eyebrow">不需要表现得很好</text>
+    <text class="companion__title">我在这里陪你</text>
+    <text class="companion__lead">先陪自己慢慢呼吸。你可以只选一种感受，不用解释。</text>
+  </view>
+
+  <view class="companion__feelings" role="radiogroup" aria-label="选择现在的感受">
+    <button wx:for="{{feelings}}" wx:key="id" class="companion__feeling {{selectedFeelingId === item.id ? 'companion__feeling--active' : ''}}" data-feeling-id="{{item.id}}" bindtap="onFeelingSelect" aria-checked="{{selectedFeelingId === item.id}}">{{item.label}}</button>
+  </view>
+
+  <view class="companion__care-card">
+    <companion-card pose="{{care.pose}}" title="{{care.label}}" description="{{care.copy}}" />
+  </view>
+
+  <view class="companion__quiet-card">
+    <text class="companion__quiet-title">如果舒服，就安静待一会儿</text>
+    <text class="companion__quiet-copy">不需要回复，也不用马上做任何决定。此刻先让身体有一个可以停靠的地方。</text>
+  </view>
+
+  <view class="companion__urgent-card">
+    <text class="companion__urgent-title">需要立刻多一份支持时</text>
+    <text class="companion__urgent-copy">如果此刻有立即危险，或有伤害自己/他人的想法，请联系身边信任的人、当地紧急援助、负责诊疗的医生或日常就诊医疗机构。12356 全国统一心理援助热线也可以作为额外的心理支持选择，但不能替代紧急援助。</text>
+  </view>
+  <bottom-nav active="journey" />
+</view>
