@@ -1,11 +1,23 @@
 <view class="stage-path">
-  <view class="stage-path__line"></view>
-  <button wx:for="{{stages}}" wx:key="id" class="stage-path__node {{currentStageId === item.id ? 'stage-path__node--current' : ''}} {{item.optional ? 'stage-path__node--optional' : ''}}" data-stage="{{item}}" bindtap="onSelect" aria-label="{{item.label}}">
-    <view class="stage-path__marker">{{item.order}}</view>
-    <view class="stage-path__content">
-      <text class="stage-path__label">{{item.label}}</text>
-      <text wx:if="{{item.optional}}" class="stage-path__optional">可跳过的支路</text>
-      <text class="stage-path__summary">{{item.summary}}</text>
+  <view class="stage-path__spine"></view>
+  <view wx:for="{{mainStages}}" wx:key="id" class="stage-path__main-row">
+    <button class="stage-path__node {{currentStageId === item.id ? 'stage-path__node--current' : ''}}" data-stage="{{item}}" bindtap="onSelect" aria-label="{{item.label}}">
+      <view class="stage-path__marker">{{item.order}}</view>
+      <view class="stage-path__content">
+        <text class="stage-path__label">{{item.label}}</text>
+        <text class="stage-path__summary">{{item.summary}}</text>
+      </view>
+    </button>
+    <view wx:if="{{item.branches.length}}" class="stage-path__branch-wrap">
+      <view class="stage-path__branch-connector"></view>
+      <button wx:for="{{item.branches}}" wx:for-item="branch" wx:key="id" class="stage-path__branch {{currentStageId === branch.id ? 'stage-path__branch--current' : ''}}" data-stage="{{branch}}" bindtap="onSelect" aria-label="{{branch.label}}">
+        <view class="stage-path__branch-marker">{{branch.order}}</view>
+        <view class="stage-path__content">
+          <text class="stage-path__label">{{branch.label}}</text>
+          <text class="stage-path__optional">可跳过的支路</text>
+          <text class="stage-path__summary">{{branch.summary}}</text>
+        </view>
+      </button>
     </view>
-  </button>
+  </view>
 </view>

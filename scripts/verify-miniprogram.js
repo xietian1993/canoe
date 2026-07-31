@@ -6,6 +6,9 @@ const APP_ID = 'wx1aae55cd7207f6fe'
 const PAGE_EXTENSIONS = ['.js', '.json', '.wxml', '.wxss']
 const COMPONENT_EXTENSIONS = ['.js', '.json', '.wxml', '.wxss']
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+const MAX_ASSET_BYTES = 300 * 1024
+const MAX_PNG_WIDTH = 640
+const MAX_PNG_HEIGHT = 512
 
 function readJson(filePath, errors) {
   try {
@@ -76,46 +79,60 @@ function verifyComponents(rootDir, componentNames) {
   return { ok: errors.length === 0, errors }
 }
 
-function parsePng(filePath) {
+function parsePng(filePath, limits = {}) {
+  const sourceBytes = fs.statSync(filePath).size
+  if (sourceBytes >= MAX_ASSET_BYTES) throw new Error('PNG source exceeds 300 KiB budget')
   const file = fs.readFileSync(filePath)
-  if (!file.subarray(0, 8).equals(PNG_SIGNATURE)) {
+  if (file.length < 33 || !file.subarray(0, 8).equals(PNG_SIGNATURE)) {
     throw new Error('not a PNG file')
   }
 
-  let offset = 8
-  let width = 0
-  let height = 0
-  let bitDepth = 0
-  let colorType = 0
-  let interlace = 0
+  const maxWidth = limits.maxWidth || MAX_PNG_WIDTH
+  const maxHeight = limits.maxHeight || MAX_PNG_HEIGHT
+  const ihdrLength = file.readUInt32BE(8)
+  const ihdrType = file.subarray(12, 16).toString('ascii')
+  if (ihdrLength !== 13 || ihdrType !== 'IHDR') throw new Error('invalid IHDR chunk')
+  const width = file.readUInt32BE(16)
+  const height = file.readUInt32BE(20)
+  const bitDepth = file[24]
+  const colorType = file[25]
+  const interlace = file[28]
+  if (!width || !height || width > maxWidth || height > maxHeight) {
+    throw new Error('PNG dimensions exceed safe bounds')
+  }
+  if (bitDepth !== 8 || colorType !== 6 || interlace !== 0) {
+    throw new Error('expected non-interlaced 8-bit RGBA PNG')
+  }
+  const stride = width * 4
+  const expectedRawBytes = height * (stride + 1)
+
+  let offset = 33
   const idat = []
+  let hasIend = false
 
   while (offset + 12 <= file.length) {
     const length = file.readUInt32BE(offset)
     const type = file.subarray(offset + 4, offset + 8).toString('ascii')
     const dataStart = offset + 8
     const dataEnd = dataStart + length
-    if (dataEnd + 4 > file.length) throw new Error('truncated PNG chunk')
+    if (dataEnd > file.length - 4) throw new Error('truncated PNG chunk')
     const data = file.subarray(dataStart, dataEnd)
-    if (type === 'IHDR') {
-      width = data.readUInt32BE(0)
-      height = data.readUInt32BE(4)
-      bitDepth = data[8]
-      colorType = data[9]
-      interlace = data[12]
-    }
     if (type === 'IDAT') idat.push(data)
-    if (type === 'IEND') break
+    if (type === 'IEND') {
+      hasIend = true
+      break
+    }
     offset = dataEnd + 4
   }
 
-  if (!width || !height || !idat.length) throw new Error('missing PNG image data')
-  if (bitDepth !== 8 || colorType !== 6 || interlace !== 0) {
-    throw new Error('expected non-interlaced 8-bit RGBA PNG')
+  if (!idat.length || !hasIend) throw new Error('missing PNG image data or IEND chunk')
+  let raw
+  try {
+    raw = zlib.inflateSync(Buffer.concat(idat), { maxOutputLength: expectedRawBytes })
+  } catch (error) {
+    throw new Error(`invalid PNG compressed data or output exceeds scanline limit: ${error.message}`)
   }
-  const raw = zlib.inflateSync(Buffer.concat(idat))
-  const stride = width * 4
-  if (raw.length !== height * (stride + 1)) throw new Error('unexpected PNG scanline length')
+  if (raw.length !== expectedRawBytes) throw new Error('unexpected PNG scanline length')
 
   let previous = Buffer.alloc(stride)
   const corners = []
@@ -168,8 +185,12 @@ function verifyVisualAssets(rootDir) {
     }
     const bytes = fs.statSync(filePath).size
     totalBytes += bytes
+    if (bytes >= MAX_ASSET_BYTES) {
+      errors.push(`Asset exceeds 300 KiB: ${expectation.file}`)
+      continue
+    }
     try {
-      const png = parsePng(filePath)
+      const png = parsePng(filePath, expectation)
       assets.push({ file: expectation.file, bytes, width: png.width, height: png.height })
       if (png.width > expectation.maxWidth || png.height > expectation.maxHeight) {
         errors.push(`Oversized dimensions: ${expectation.file} is ${png.width}x${png.height}`)
@@ -180,7 +201,6 @@ function verifyVisualAssets(rootDir) {
     } catch (error) {
       errors.push(`Invalid visual asset: ${expectation.file} (${error.message})`)
     }
-    if (bytes >= 300 * 1024) errors.push(`Asset exceeds 300 KiB: ${expectation.file}`)
   }
   if (totalBytes >= 900 * 1024) errors.push(`Visual asset total exceeds 900 KiB: ${totalBytes}`)
   return { ok: errors.length === 0, errors, assets, totalBytes }
@@ -201,4 +221,4 @@ if (require.main === module) {
   if (errors.length > 0) process.exitCode = 1
 }
 
-module.exports = { verifyComponents, verifyProject, verifyVisualAssets }
+module.exports = { parsePng, verifyComponents, verifyProject, verifyVisualAssets }

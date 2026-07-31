@@ -90,3 +90,32 @@ Combined: 435,855 bytes, within the 900 KiB budget.
 ## Concerns
 
 No known blockers. Native Mini Program DevTools visual preview remains the next integration step, where consuming pages will exercise the components with real stage data.
+
+## Fix round 1 — reviewer findings
+
+### RED
+
+Added three focused tests before the production fixes:
+
+1. `stage topology preserves the main treatment spine and attaches optional treatment as a branch` required a topology whose main route omits stage 4, places `preoperative-treatment` in stage 3's `branches`, and exposes the `stage-path__spine` and `stage-path__branch-connector` rendering contract. It initially failed because the component could not be imported in Node (`Component is not defined`) and had no topology function.
+2. `visual verifier rejects oversized source files before parsing their contents` required a 300 KiB invalid source to be rejected by size before `parsePng` reported it invalid. `PNG parser bounds source reads before loading oversized files` then required the parser itself to use the same bound before reading the whole source file.
+3. `PNG parser rejects malformed IHDR, unsafe dimensions and inflated payloads without allocating scanlines` supplied malformed IHDR, 32-bit-max dimensions, and a small compressed payload expanding to 1 MiB. It initially failed because `parsePng` was not exported; after the initial hardening it exposed Node's raw bounded-inflate exception, which was normalized into a controlled parser error.
+
+### GREEN
+
+- `stage-path` now derives `mainStages` with `buildStageTopology`. The normal 1→2→3→5→6→7→8 spine remains continuous; optional stage 4 is nested under stage 3 and rendered in a side card with a connector that starts at the same x-position as the spine and joins the optional card. Both main and optional controls retain at least `112rpx` height and emit the same `select` event.
+- `verifyVisualAssets` and `parsePng` both check each source byte size before deep parsing or full source reads. `parsePng` now validates signature, exact first IHDR chunk shape, safe positive bounded dimensions, supported pixel format, IEND presence, and the expected scanline length before bounded `inflateSync({ maxOutputLength })`; invalid compressed output is surfaced as a controlled parser error.
+
+```text
+node --test tests/static/components.test.js
+pass 6, fail 0
+
+npm test
+pass 22, fail 0
+
+npm run verify
+RESULT=PASS
+
+git diff --check
+(no output; pass)
+```
