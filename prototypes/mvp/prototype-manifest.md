@@ -49,9 +49,9 @@ contact-sheet/mvp-prototype-contact-sheet.png
 
 | Board | Screen purpose | Required copy/state | Status |
 | --- | --- | --- | --- |
-| 14 — Review dashboard | Risk-priority review queue, filters, and today’s workload. | Show risk level and workload without making AI the final clinical decision-maker. | Not generated |
-| 15 — Review detail | Source text/context, AI labels and confidence, disposition, and audit record. | Include pass, hide, warning, account restriction, and appeal handling; retain medical-risk and serious-emotion escalation cues. | Not generated |
-| 16 — Editorial content | Educational-content source, review date, status, and scheduled publication management. | Clearly identify platform science content and show source, update/review date, and approval status. | Not generated |
+| 14 — Review dashboard | Risk-priority review queue, filters, and today’s workload. | Show risk level and workload without making AI the final clinical decision-maker. | Accepted |
+| 15 — Review detail | Source text/context, AI labels and confidence, disposition, and audit record. | Include pass, hide, warning, account restriction, and appeal handling; retain medical-risk and serious-emotion escalation cues. | Accepted |
+| 16 — Editorial content | Educational-content source, review date, status, and scheduled publication management. | Clearly identify platform science content and show source, update/review date, and approval status. | Accepted |
 
 ## Contact sheet
 
