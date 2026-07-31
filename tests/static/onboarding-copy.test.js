@@ -62,6 +62,7 @@ test('onboarding renders the canonical shared treatment stages and excludes unne
     '随访生活'
   ])
   assert.match(source, /<stage-path[^>]*stages="\{\{stages\}\}"/)
+  assert.match(source, /current-stage-id="\{\{onboarding\.stageId \|\| ''\}\}"/)
   assert.match(source, /<privacy-card[^>]*bind:change="onConsentChange"/)
   assert.doesNotMatch(source, /手机号|位置授权|上传病历/)
 })

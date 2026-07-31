@@ -32,7 +32,7 @@
       <text class="onboarding__title onboarding__title--compact">你现在走到哪里了？</text>
       <text class="onboarding__body">选择最贴近你现在感受的一站，之后随时可以调整。术前治疗是一条可跳过的支路，不代表每个人都要经历。</text>
       <view class="onboarding__stage-card">
-        <stage-path stages="{{stages}}" current-stage-id="{{onboarding.stageId}}" bind:select="onStageSelect" />
+        <stage-path stages="{{stages}}" current-stage-id="{{onboarding.stageId || ''}}" bind:select="onStageSelect" />
       </view>
       <privacy-card checked="{{onboarding.consentAccepted}}" bind:change="onConsentChange" />
       <text class="onboarding__privacy-note">请单独勾选后再继续；你的阶段信息仅保存在这台设备上。</text>
