@@ -184,3 +184,49 @@ RESULT=PASS
 ```
 
 `git diff --check` completed without output.
+
+## Fix round 2 — invalid clock regression coverage
+
+### Coverage added
+
+- Added focused coverage for `Number.NaN` during `saveConsent` and a negative timestamp during `addJourneyRecord`.
+- The test proves each call resolves `STORAGE_WRITE_FAILED` and neither invalid timestamp is persisted: profile consent remains `null`, and the record list remains empty.
+
+### Characterization evidence
+
+This test was intentionally added after the clock validation from Fix round 1 already existed. It passed immediately, so it is documented as regression/characterization coverage rather than a fabricated RED failure.
+
+Command:
+
+```text
+node --test tests/repositories/local-journey-repository.test.js
+```
+
+Observed:
+
+```text
+✔ invalid clock values do not persist consent or journey records
+ℹ tests 10
+ℹ pass 10
+ℹ fail 0
+```
+
+### Full verification
+
+Command:
+
+```text
+npm test && npm run verify && git diff --check
+```
+
+Observed:
+
+```text
+ℹ tests 16
+ℹ pass 16
+ℹ fail 0
+pages=1
+RESULT=PASS
+```
+
+`git diff --check` completed without output.

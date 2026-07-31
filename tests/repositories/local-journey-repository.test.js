@@ -148,6 +148,26 @@ test('clock failures in consent and record writes resolve as controlled write er
   assert.equal(recordResult.error.code, 'STORAGE_WRITE_FAILED')
 })
 
+test('invalid clock values do not persist consent or journey records', async () => {
+  const consentRepo = createLocalJourneyRepository({ storage: createMemoryStorage(), now: () => Number.NaN })
+  const recordRepo = createLocalJourneyRepository({
+    storage: createMemoryStorage({
+      'canoe:v1:consent': { accepted: true, version: '2026-08-01', updatedAt: 1000 }
+    }),
+    now: () => -1
+  })
+
+  const consentResult = await consentRepo.saveConsent({ accepted: true, version: '2026-08-01' })
+  const recordResult = await recordRepo.addJourneyRecord({ stageId: 'surgery-recovery', moodId: 'calm', note: '' })
+
+  assert.equal(consentResult.ok, false)
+  assert.equal(consentResult.error.code, 'STORAGE_WRITE_FAILED')
+  assert.deepEqual((await consentRepo.getProfile()).data, { stageId: null, consent: null })
+  assert.equal(recordResult.ok, false)
+  assert.equal(recordResult.error.code, 'STORAGE_WRITE_FAILED')
+  assert.deepEqual((await recordRepo.listJourneyRecords()).data, [])
+})
+
 test('clearing local demo data removes profile consent and records', async () => {
   const storage = createMemoryStorage()
   const repo = createLocalJourneyRepository({ storage, now: () => 1000 })
