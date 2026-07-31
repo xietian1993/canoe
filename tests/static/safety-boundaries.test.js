@@ -205,6 +205,57 @@ test('scanner requires the user-facing local data clear entry on both recovery s
   }
 })
 
+test('scanner rejects an onboarding clear label whose tap binding was removed', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const onboardingPage = path.join(fixtureRoot, 'miniprogram/pages/onboarding/onboarding.wxml')
+    const source = fs.readFileSync(onboardingPage, 'utf8')
+    const mutated = source.replace('bindtap="onClearLocalData"', '')
+    assert.match(mutated, /清除本机数据/)
+    fs.writeFileSync(onboardingPage, mutated)
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.missingLocalClearPages, ['pages/onboarding/onboarding'])
+    assert.match(result.errors.join('\n'), /Missing local clear action: pages\/onboarding\/onboarding/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner rejects a progress clear label bound to the wrong tap handler', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const progressPage = path.join(fixtureRoot, 'miniprogram/pages/progress/progress.wxml')
+    const source = fs.readFileSync(progressPage, 'utf8')
+    const mutated = source.replace('bindtap="onClearLocalData"', 'bind:tap="onSomethingElse"')
+    assert.match(mutated, /清除本机数据/)
+    fs.writeFileSync(progressPage, mutated)
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.missingLocalClearPages, ['pages/progress/progress'])
+    assert.match(result.errors.join('\n'), /Missing local clear action: pages\/progress\/progress/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner accepts the colon-form tap binding for an actionable clear control', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const progressPage = path.join(fixtureRoot, 'miniprogram/pages/progress/progress.wxml')
+    const source = fs.readFileSync(progressPage, 'utf8')
+    fs.writeFileSync(progressPage, source.replace('bindtap="onClearLocalData"', 'bind:tap="onClearLocalData"'))
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.missingLocalClearPages, [])
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
 test('scanner follows nested usingComponents before scanning component controls', () => {
   const fixtureRoot = makeFixture()
   try {

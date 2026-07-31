@@ -21,6 +21,14 @@ const {
 const rootDir = path.resolve(__dirname, '../..')
 const progressPage = path.join(rootDir, 'miniprogram/pages/progress/progress.wxml')
 const companionPage = path.join(rootDir, 'miniprogram/pages/companion/companion.wxml')
+const PENDING_CONFIRMATION = Symbol('pending confirmation')
+
+function settleConfirmationWithoutHanging(promise) {
+  return Promise.race([
+    promise,
+    new Promise((resolve) => setImmediate(() => resolve(PENDING_CONFIRMATION)))
+  ])
+}
 
 function validProfile() {
   return { stageId: 'surgery-recovery', consent: { accepted: true, version: 'v1', updatedAt: 1 } }
@@ -315,6 +323,46 @@ test('local clear confirmation cancels safely when the native modal cannot be op
   ])
 
   assert.equal(outcome, false)
+})
+
+test('progress default modal boundary settles promise confirm, cancel and rejection', async (t) => {
+  const previousWx = global.wx
+  t.after(() => { global.wx = previousWx })
+  const calls = []
+  const repository = repositoryWith({
+    clearLocalDemoData: async () => { calls.push('clear'); return { ok: true, data: null } }
+  })
+  const cases = [
+    { label: 'confirm', modalResult: () => Promise.resolve({ confirm: true }), cancelled: false },
+    { label: 'cancel', modalResult: () => Promise.resolve({ confirm: false, cancel: true }), cancelled: true },
+    {
+      label: 'reject',
+      modalResult() {
+        const rejected = Promise.reject(new Error('modal rejected'))
+        rejected.catch(() => {})
+        return rejected
+      },
+      cancelled: true
+    }
+  ]
+
+  for (const scenario of cases) {
+    global.wx = { showModal: scenario.modalResult }
+    const definition = createProgressPageDefinition({
+      getRepository: () => repository,
+      reLaunchOnboarding: async () => { calls.push('relaunch'); return true }
+    })
+    const page = {
+      data: Object.assign({}, definition.data, { viewState: 'ready' }),
+      setData(patch) { Object.assign(this.data, patch) }
+    }
+
+    const result = await settleConfirmationWithoutHanging(definition.onClearLocalData.call(page))
+
+    assert.notEqual(result, PENDING_CONFIRMATION, `${scenario.label} did not settle`)
+    assert.equal(Boolean(result.data && result.data.cancelled), scenario.cancelled, scenario.label)
+  }
+  assert.deepEqual(calls, ['clear', 'relaunch'])
 })
 
 test('progress local clear cancel is a no-op while verified success relaunches onboarding once', async () => {

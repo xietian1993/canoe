@@ -30,6 +30,12 @@ function requestClearConfirmation(showModal) {
         fail: () => finish(false)
       })
       if (invocation === false) finish(false)
+      else if (invocation && typeof invocation.then === 'function') {
+        invocation.then(
+          (result) => finish(Boolean(result && result.confirm === true)),
+          () => finish(false)
+        )
+      }
     } catch (error) {
       finish(false)
     }

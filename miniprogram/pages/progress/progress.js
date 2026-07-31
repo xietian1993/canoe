@@ -134,7 +134,10 @@ function createProgressPageDefinition(options) {
     : createOperationId
   const confirmClearLocalData = options && typeof options.confirmClearLocalData === 'function'
     ? options.confirmClearLocalData
-    : () => requestClearConfirmation((modalOptions) => callWx('showModal', modalOptions))
+    : () => requestClearConfirmation((modalOptions) => {
+        if (typeof wx === 'undefined' || typeof wx.showModal !== 'function') return false
+        return wx.showModal(modalOptions)
+      })
   const reLaunchOnboarding = options && typeof options.reLaunchOnboarding === 'function'
     ? options.reLaunchOnboarding
     : () => requestReLaunch((navigationOptions) => {

@@ -9,6 +9,15 @@ const {
   requestReLaunch
 } = require('../../miniprogram/services/local-data-clear')
 
+const PENDING = Symbol('pending')
+
+function settleWithoutHanging(promise) {
+  return Promise.race([
+    promise,
+    new Promise((resolve) => setImmediate(() => resolve(PENDING)))
+  ])
+}
+
 test('shared local clear confirmation uses the calm explicit local-only contract', async () => {
   let modalOptions
   const confirmed = await requestClearConfirmation((options) => {
@@ -25,6 +34,54 @@ test('shared local clear confirmation uses the calm explicit local-only contract
   assert.match(modalOptions.content, /全部私密记录/)
   assert.match(modalOptions.content, /无法恢复/)
   assert.match(modalOptions.content, /只清除当前设备/)
+})
+
+test('shared confirmation observes promise results and keeps the first callback or promise settlement', async () => {
+  const rejected = Promise.reject(new Error('modal rejected'))
+  rejected.catch(() => {})
+  const cases = [
+    { label: 'promise confirm', showModal: () => Promise.resolve({ confirm: true }), expected: true },
+    { label: 'promise cancel', showModal: () => Promise.resolve({ confirm: false, cancel: true }), expected: false },
+    { label: 'promise rejection', showModal: () => rejected, expected: false },
+    {
+      label: 'generic thenable confirm',
+      showModal: () => ({ then(resolve) { resolve({ confirm: true }) } }),
+      expected: true
+    },
+    { label: 'malformed promise value', showModal: () => Promise.resolve(true), expected: false },
+    { label: 'explicit false', showModal: () => false, expected: false },
+    { label: 'synchronous throw', showModal: () => { throw new Error('modal throw') }, expected: false },
+    {
+      label: 'callback wins before promise',
+      showModal(options) {
+        options.success({ confirm: true })
+        return Promise.resolve({ confirm: false, cancel: true })
+      },
+      expected: true
+    },
+    {
+      label: 'callback cancellation wins before promise',
+      showModal(options) {
+        options.success({ confirm: false, cancel: true })
+        return Promise.resolve({ confirm: true })
+      },
+      expected: false
+    },
+    {
+      label: 'promise wins before later callback',
+      showModal(options) {
+        setImmediate(() => options.success({ confirm: false, cancel: true }))
+        return Promise.resolve({ confirm: true })
+      },
+      expected: true
+    }
+  ]
+
+  for (const scenario of cases) {
+    const outcome = await settleWithoutHanging(requestClearConfirmation(scenario.showModal))
+    assert.notEqual(outcome, PENDING, `${scenario.label} did not settle`)
+    assert.equal(outcome, scenario.expected, scenario.label)
+  }
 })
 
 test('shared clear controller cancels without touching storage and confirmed clear calls no profile writers', async () => {

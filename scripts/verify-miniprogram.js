@@ -192,6 +192,38 @@ function findWxmlTagEnd(source, startIndex) {
   return -1
 }
 
+function parseWxmlAttributes(source) {
+  const attributes = {}
+  let cursor = 0
+  while (cursor < source.length) {
+    while (/\s/.test(source[cursor] || '')) cursor += 1
+    if (cursor >= source.length) break
+    const nameStart = cursor
+    while (cursor < source.length && !/[\s=]/.test(source[cursor])) cursor += 1
+    const name = source.slice(nameStart, cursor).toLowerCase()
+    while (/\s/.test(source[cursor] || '')) cursor += 1
+    let value = ''
+    if (source[cursor] === '=') {
+      cursor += 1
+      while (/\s/.test(source[cursor] || '')) cursor += 1
+      const quote = source[cursor]
+      if (quote === '"' || quote === "'") {
+        cursor += 1
+        const valueStart = cursor
+        while (cursor < source.length && source[cursor] !== quote) cursor += 1
+        value = source.slice(valueStart, cursor)
+        if (source[cursor] === quote) cursor += 1
+      } else {
+        const valueStart = cursor
+        while (cursor < source.length && !/\s/.test(source[cursor])) cursor += 1
+        value = source.slice(valueStart, cursor)
+      }
+    }
+    if (name) attributes[name] = value
+  }
+  return attributes
+}
+
 function tokenizeWxmlElements(wxmlSource) {
   const source = wxmlSource.replace(/<!--[\s\S]*?-->/g, '')
   const nodes = []
@@ -241,6 +273,7 @@ function tokenizeWxmlElements(wxmlSource) {
     const node = {
       tagName: openMatch[1].toLowerCase(),
       attributes: openMatch[2] || '',
+      attributeMap: parseWxmlAttributes(openMatch[2] || ''),
       descendantText: ''
     }
     nodes.push(node)
@@ -248,6 +281,14 @@ function tokenizeWxmlElements(wxmlSource) {
   }
 
   return nodes
+}
+
+function hasLocalClearAction(wxmlSource) {
+  return tokenizeWxmlElements(wxmlSource).some((element) => {
+    if (!element.descendantText.includes('清除本机数据')) return false
+    const tapHandler = element.attributeMap.bindtap || element.attributeMap['bind:tap']
+    return tapHandler === 'onClearLocalData'
+  })
 }
 
 function detectForbiddenControlCopy(wxmlSource, jsSource) {
@@ -651,7 +692,7 @@ function scanMiniProgram(rootDir, options = {}) {
   const missingLocalClearPages = LOCAL_CLEAR_PAGES.filter((page) => {
     const suffix = path.join('miniprogram', `${page}.wxml`)
     const source = sources.find((entry) => entry.filePath.endsWith(suffix))
-    return !source || !source.source.replace(/<!--[\s\S]*?-->/g, '').includes('清除本机数据')
+    return !source || !hasLocalClearAction(source.source)
   })
   for (const page of missingLocalClearPages) errors.push(`Missing local clear action: ${page}`)
   const forbiddenCopy = [...new Set(sources.flatMap((entry) => {

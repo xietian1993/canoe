@@ -14,6 +14,14 @@ const { createLocalJourneyRepository } = require('../../miniprogram/repositories
 const { CLEAR_LOCAL_ERROR, CLEAR_SUCCESS_NOTICE } = require('../../miniprogram/services/local-data-clear')
 
 const pagePath = path.resolve(__dirname, '../../miniprogram/pages/onboarding/onboarding.wxml')
+const PENDING_CONFIRMATION = Symbol('pending confirmation')
+
+function settleConfirmationWithoutHanging(promise) {
+  return Promise.race([
+    promise,
+    new Promise((resolve) => setImmediate(() => resolve(PENDING_CONFIRMATION)))
+  ])
+}
 
 function successfulProfile(stageId, accepted) {
   return Promise.resolve({
@@ -126,6 +134,43 @@ test('onboarding entry gate rejects injected stale or malformed consent records'
   assert.equal(profileCanEnterJourney(profile({ accepted: true, version: 'v2', updatedAt: 1 })), false)
   assert.equal(profileCanEnterJourney(profile({ accepted: true, version: 'v1', updatedAt: -1 })), false)
   assert.equal(profileCanEnterJourney(profile({ accepted: 'true', version: 'v1', updatedAt: 1 })), false)
+})
+
+test('onboarding default modal boundary settles promise confirm, cancel and rejection', async (t) => {
+  const previousWx = global.wx
+  t.after(() => { global.wx = previousWx })
+  const calls = []
+  const repository = {
+    clearLocalDemoData: async () => { calls.push('clear'); return { ok: true, data: null } }
+  }
+  const cases = [
+    { label: 'confirm', modalResult: () => Promise.resolve({ confirm: true }), cancelled: false },
+    { label: 'cancel', modalResult: () => Promise.resolve({ confirm: false, cancel: true }), cancelled: true },
+    {
+      label: 'reject',
+      modalResult() {
+        const rejected = Promise.reject(new Error('modal rejected'))
+        rejected.catch(() => {})
+        return rejected
+      },
+      cancelled: true
+    }
+  ]
+
+  for (const scenario of cases) {
+    global.wx = { showModal: scenario.modalResult }
+    const definition = createOnboardingPageDefinition({ getRepository: () => repository })
+    const page = {
+      data: Object.assign({}, definition.data),
+      setData(patch) { Object.assign(this.data, patch) }
+    }
+
+    const result = await settleConfirmationWithoutHanging(definition.onClearLocalData.call(page))
+
+    assert.notEqual(result, PENDING_CONFIRMATION, `${scenario.label} did not settle`)
+    assert.equal(Boolean(result.data && result.data.cancelled), scenario.cancelled, scenario.label)
+  }
+  assert.deepEqual(calls, ['clear'])
 })
 
 test('partial progress clear can recover through ungated onboarding without consent or stage writes', async () => {

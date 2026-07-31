@@ -8,6 +8,8 @@ Scope: final whole-branch review fixes only; no DevTools simulator claim and no 
 
 Round 2 base: `099e290`
 
+Round 3 base: `77e6720`
+
 ## TDD evidence
 
 ### 1. Dirty progress form lifecycle
@@ -107,15 +109,35 @@ Round 2 base: `099e290`
   - 18 tests, 18 pass, 0 fail.
   - The scanner now independently requires `清除本机数据` on both onboarding and progress.
 
+## Round 3 TDD evidence
+
+### 11. Async native confirmation settlement
+
+- RED: `node --test tests/services/local-data-clear.test.js tests/static/onboarding-copy.test.js tests/static/progress-companion.test.js`
+  - 35 tests, 32 pass, 3 fail.
+  - Expected failures: a promise-confirming modal left the shared adapter, onboarding default boundary and progress default boundary pending.
+- GREEN: same focused command.
+  - 35 tests, 35 pass, 0 fail.
+  - Shared confirmation now observes native callback and thenable results with first-settlement-wins semantics. Promise confirm/cancel/rejection, malformed resolutions, explicit `false` and synchronous throw all settle safely. Both page defaults exercise the native promise boundary, and progress returns the original `wx.showModal` invocation instead of hiding it behind a boolean wrapper.
+
+### 12. Actionable page-specific clear controls
+
+- RED: `node --test tests/static/safety-boundaries.test.js`
+  - 20 tests, 18 pass, 2 fail.
+  - Expected failures: onboarding without its tap binding and progress with a wrong tap handler still passed because the scanner only found the label.
+- GREEN: same focused command.
+  - 20 tests, 20 pass, 0 fail.
+  - The nesting-aware WXML parser now retains structured attributes. Each recovery page must contain visible descendant text `清除本机数据` on a control bound to `onClearLocalData`; both `bindtap` and `bind:tap` are accepted. Independent page mutations produce page-specific errors.
+
 ## Final verification
 
 - `npm test`
-  - 101 tests, 101 pass, 0 fail, 0 skipped.
+  - 107 tests, 107 pass, 0 fail, 0 skipped.
 - `npm run verify`
   - `pages=5`
   - `components=5`
   - `assets=3`
-  - `package_bytes=536673`
+  - `package_bytes=536998`
   - `prototype_assets=17`
   - `RESULT=PASS`
 - `rg --files -g '*.js' -0 | xargs -0 -n 1 node --check`
@@ -130,6 +152,7 @@ The three generated assets remain unchanged and total 435855 bytes, below the 90
 - The implementation plan now includes the original privacy closure plus durable onboarding recovery and awaited navigation settlement.
 - README documents both clear entry points, partial-deletion recovery, verification semantics and the local-only boundary.
 - The checklist adds cancel/confirm, ungated recovery and post-clear navigation-failure verification while retaining the existing DevTools status: service port unavailable, simulator compilation and screenshots not claimed.
+- Round 3 changes are compatibility and static-verification hardening only, so the existing user-facing README and manual checklist remain accurate without new product instructions.
 
 ## Concerns
 
