@@ -24,7 +24,7 @@ npm test
 npm run verify
 ```
 
-自动验证会输出 `pages=5 components=5 assets=3 package_bytes=... prototype_assets=17 RESULT=PASS`。它只扫描从五个页面递归可达的组件，检查可交互控件/前端文字不会开放越界功能，并拒绝包体或原型目录中的符号链接。原型 PNG 会对照已接受的 `779aad8` 清单做 SHA-256 校验；不要重命名、替换或压缩 `prototypes/mvp/` 下的文件。
+自动验证会输出 `pages=5 components=5 assets=3 package_bytes=... prototype_assets=17 RESULT=PASS`。它只扫描从五个页面递归可达的组件，检查可交互控件/前端文字不会开放越界功能，并拒绝包体或原型目录中的符号链接；JS 检查只静态解码字面量，不会执行或推断运行时动态拼接。原型 PNG 会对照已接受的 `779aad8` 清单做 SHA-256 校验；不要重命名、替换或压缩 `prototypes/mvp/` 下的文件。
 
 ## 微信开发者工具导入
 

@@ -163,3 +163,25 @@ git diff --check                                    -> exit 0
 ```
 
 The manual checklist's idempotency item now verifies one record after a pending-save revisit, with `OPERATION_CONFLICT` correctly identified as repository-only automated coverage. Fault drills now use `mktemp` plus `git archive HEAD` and permit edits only in the disposable import copy; no production fault flag was introduced.
+
+## Fix round 2 — literal and acceptance clarity
+
+### RED
+
+New focused fixtures failed before implementation: escaped `\u533b\u751f\u63a8\u8350` / `\u{...}` JavaScript literals and a template-expression literal were not detected; a required phrase placed only inside `<!-- WXML comment -->` still satisfied the boundary check. A direct decoder test first failed because the decoder was not exported for observable testing.
+
+### GREEN
+
+The scanner now lexically decodes static JavaScript literals without `eval`: `\xNN`, `\uNNNN`, `\u{...}`, escaped quote/backslash, common escapes, and line continuations. It safely continues on malformed escapes; template static chunks and expression ranges are scanned without swallowing following code/comments, and adjacent `literal + template` static fragments are joined conservatively. It never executes source or infers arbitrary runtime string construction. Required boundary copy is now checked only in comment-stripped WXML of the registered page/component closure.
+
+The checklist now makes in-flight hide/show idempotency an explicit automated step (`node --test tests/static/progress-companion.test.js`), and states that the first-cycle UI has no manual pending fault hook. The disposable-copy commands now print `QA_ROOT` and instruct the tester to select that printed absolute path in the GUI.
+
+Final fix-round commands passed:
+
+```text
+node --test tests/static/safety-boundaries.test.js  -> 14 passed, 0 failed
+npm test                                            -> 74 passed, 0 failed
+npm run verify                                      -> pages=5 components=5 assets=3 package_bytes=522632 prototype_assets=17 RESULT=PASS
+node --check (all miniprogram/scripts/tests JS)    -> exit 0
+git diff --check                                    -> exit 0
+```

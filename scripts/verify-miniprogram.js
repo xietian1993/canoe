@@ -189,37 +189,153 @@ function detectForbiddenControlCopy(wxmlSource, jsSource) {
   return [...matches].sort()
 }
 
-function extractJsStringLiterals(source) {
-  const literals = []
-  for (let index = 0; index < source.length; index += 1) {
-    const character = source[index]
-    const next = source[index + 1]
-    if (character === '/' && next === '/') {
-      index = source.indexOf('\n', index + 2)
-      if (index === -1) break
-      continue
-    }
-    if (character === '/' && next === '*') {
-      const end = source.indexOf('*/', index + 2)
-      if (end === -1) break
-      index = end + 1
-      continue
-    }
-    if (character !== '\'' && character !== '"' && character !== '`') continue
-    const quote = character
-    let literal = ''
-    for (index += 1; index < source.length; index += 1) {
-      const value = source[index]
-      if (value === '\\' && index + 1 < source.length) {
-        literal += source[index + 1]
-        index += 1
-      } else if (value === quote) {
-        break
-      } else {
-        literal += value
+function decodeEscape(source, slashIndex, limit) {
+  const next = source[slashIndex + 1]
+  if (next === undefined || slashIndex + 1 >= limit) return { value: '', nextIndex: slashIndex + 1 }
+  if (next === '\n') return { value: '', nextIndex: slashIndex + 2 }
+  if (next === '\r') return { value: '', nextIndex: source[slashIndex + 2] === '\n' ? slashIndex + 3 : slashIndex + 2 }
+  const commonEscapes = { b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v', 0: '\0' }
+  if (Object.prototype.hasOwnProperty.call(commonEscapes, next)) return { value: commonEscapes[next], nextIndex: slashIndex + 2 }
+  if (next === 'x') {
+    const hex = source.slice(slashIndex + 2, slashIndex + 4)
+    if (/^[a-fA-F0-9]{2}$/.test(hex)) return { value: String.fromCharCode(parseInt(hex, 16)), nextIndex: slashIndex + 4 }
+    return { value: 'x', nextIndex: slashIndex + 2 }
+  }
+  if (next === 'u') {
+    if (source[slashIndex + 2] === '{') {
+      const closeIndex = source.indexOf('}', slashIndex + 3)
+      const codePoint = closeIndex === -1 ? '' : source.slice(slashIndex + 3, closeIndex)
+      if (/^[a-fA-F0-9]{1,6}$/.test(codePoint) && parseInt(codePoint, 16) <= 0x10ffff) {
+        return { value: String.fromCodePoint(parseInt(codePoint, 16)), nextIndex: closeIndex + 1 }
       }
+      return { value: 'u', nextIndex: slashIndex + 2 }
     }
-    literals.push(literal)
+    const hex = source.slice(slashIndex + 2, slashIndex + 6)
+    if (/^[a-fA-F0-9]{4}$/.test(hex)) return { value: String.fromCharCode(parseInt(hex, 16)), nextIndex: slashIndex + 6 }
+    return { value: 'u', nextIndex: slashIndex + 2 }
+  }
+  return { value: next, nextIndex: slashIndex + 2 }
+}
+
+function readQuotedLiteral(source, startIndex, limit) {
+  const quote = source[startIndex]
+  let value = ''
+  for (let index = startIndex + 1; index < limit; index += 1) {
+    const character = source[index]
+    if (character === '\\') {
+      const decoded = decodeEscape(source, index, limit)
+      value += decoded.value
+      index = decoded.nextIndex - 1
+    } else if (character === quote) {
+      return { value, endIndex: index + 1 }
+    } else {
+      value += character
+    }
+  }
+  return { value, endIndex: limit }
+}
+
+function skipLineComment(source, startIndex, limit) {
+  const newline = source.indexOf('\n', startIndex + 2)
+  return newline === -1 || newline >= limit ? limit : newline + 1
+}
+
+function skipBlockComment(source, startIndex, limit) {
+  const end = source.indexOf('*/', startIndex + 2)
+  return end === -1 || end >= limit ? limit : end + 2
+}
+
+function findTemplateExpressionEnd(source, startIndex, limit) {
+  let depth = 1
+  for (let index = startIndex; index < limit; index += 1) {
+    const character = source[index]
+    if (character === '/' && source[index + 1] === '/') {
+      index = skipLineComment(source, index, limit) - 1
+    } else if (character === '/' && source[index + 1] === '*') {
+      index = skipBlockComment(source, index, limit) - 1
+    } else if (character === '\'' || character === '"') {
+      index = readQuotedLiteral(source, index, limit).endIndex - 1
+    } else if (character === '`') {
+      index = skipTemplateLiteral(source, index, limit) - 1
+    } else if (character === '{') {
+      depth += 1
+    } else if (character === '}') {
+      depth -= 1
+      if (depth === 0) return index
+    }
+  }
+  return -1
+}
+
+function skipTemplateLiteral(source, startIndex, limit) {
+  for (let index = startIndex + 1; index < limit; index += 1) {
+    if (source[index] === '\\') {
+      index = decodeEscape(source, index, limit).nextIndex - 1
+    } else if (source[index] === '`') {
+      return index + 1
+    } else if (source[index] === '$' && source[index + 1] === '{') {
+      const end = findTemplateExpressionEnd(source, index + 2, limit)
+      if (end === -1) return limit
+      index = end
+    }
+  }
+  return limit
+}
+
+function collectJsLiteralFragments(source, startIndex = 0, limit = source.length, fragments = []) {
+  for (let index = startIndex; index < limit; index += 1) {
+    const character = source[index]
+    if (character === '/' && source[index + 1] === '/') {
+      index = skipLineComment(source, index, limit) - 1
+    } else if (character === '/' && source[index + 1] === '*') {
+      index = skipBlockComment(source, index, limit) - 1
+    } else if (character === '\'' || character === '"') {
+      const literal = readQuotedLiteral(source, index, limit)
+      fragments.push({ value: literal.value, startIndex: index, endIndex: literal.endIndex })
+      index = literal.endIndex - 1
+    } else if (character === '`') {
+      index = collectTemplateLiteralFragments(source, index, limit, fragments) - 1
+    }
+  }
+  return fragments
+}
+
+function collectTemplateLiteralFragments(source, startIndex, limit, fragments) {
+  let value = ''
+  let fragmentStart = startIndex + 1
+  for (let index = startIndex + 1; index < limit; index += 1) {
+    const character = source[index]
+    if (character === '\\') {
+      const decoded = decodeEscape(source, index, limit)
+      value += decoded.value
+      index = decoded.nextIndex - 1
+    } else if (character === '`') {
+      if (value) fragments.push({ value, startIndex: fragmentStart, endIndex: index })
+      return index + 1
+    } else if (character === '$' && source[index + 1] === '{') {
+      if (value) fragments.push({ value, startIndex: fragmentStart, endIndex: index })
+      const expressionEnd = findTemplateExpressionEnd(source, index + 2, limit)
+      if (expressionEnd === -1) return limit
+      collectJsLiteralFragments(source, index + 2, expressionEnd, fragments)
+      index = expressionEnd
+      fragmentStart = index + 1
+      value = ''
+    } else {
+      value += character
+    }
+  }
+  return limit
+}
+
+function extractJsStringLiterals(source) {
+  const fragments = collectJsLiteralFragments(source).sort((left, right) => left.startIndex - right.startIndex)
+  const literals = fragments.map((fragment) => fragment.value)
+  for (let index = 1; index < fragments.length; index += 1) {
+    const previous = fragments[index - 1]
+    const current = fragments[index]
+    if (/^\s*\+\s*$/.test(source.slice(previous.endIndex, current.startIndex))) {
+      literals.push(previous.value + current.value)
+    }
   }
   return literals
 }
@@ -445,8 +561,11 @@ function scanMiniProgram(rootDir, options = {}) {
   const componentResult = verifyComponents(rootDir, expectedComponents)
   errors.push(...componentResult.errors)
   const sources = collectRegisteredSources(rootDir, registeredPages, registeredComponentBundles, errors)
-  const allSource = sources.map((entry) => entry.source).join('\n')
-  const missingRequiredCopy = REQUIRED_BOUNDARY_COPY.filter((copy) => !allSource.includes(copy))
+  const renderedWxml = sources
+    .filter((entry) => entry.filePath.endsWith('.wxml'))
+    .map((entry) => entry.source.replace(/<!--[\s\S]*?-->/g, ''))
+    .join('\n')
+  const missingRequiredCopy = REQUIRED_BOUNDARY_COPY.filter((copy) => !renderedWxml.includes(copy))
   for (const copy of missingRequiredCopy) errors.push(`Missing required boundary copy: ${copy}`)
   const forbiddenCopy = [...new Set(sources.flatMap((entry) => {
     const isWxml = entry.filePath.endsWith('.wxml')
@@ -690,6 +809,7 @@ module.exports = {
   ACCEPTED_PROTOTYPE_PNGS,
   FORBIDDEN_UI_CONTROL_COPY,
   REQUIRED_BOUNDARY_COPY,
+  extractJsStringLiterals,
   parsePng,
   scanMiniProgram,
   verifyComponents,

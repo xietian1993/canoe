@@ -8,7 +8,7 @@ const { spawnSync } = require('node:child_process')
 
 const projectRoot = path.resolve(__dirname, '../..')
 const verifierPath = path.join(projectRoot, 'scripts/verify-miniprogram.js')
-const { scanMiniProgram } = require('../../scripts/verify-miniprogram')
+const { extractJsStringLiterals, scanMiniProgram } = require('../../scripts/verify-miniprogram')
 
 function makeFixture() {
   const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'canoe-safety-'))
@@ -75,6 +75,59 @@ test('scanner finds forbidden literals in registered component JavaScript but ig
     const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
 
     assert.deepEqual(result.forbiddenCopy, ['医生推荐', '用药推荐'])
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner decodes escaped JavaScript strings and traverses template expressions', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const fixtureScript = path.join(fixtureRoot, 'miniprogram/components/bottom-nav/bottom-nav.js')
+    fs.appendFileSync(fixtureScript, [
+      '',
+      "this.setData({ label: '\\u533b\\u751f\\u63a8\\u8350' })",
+      "wx.showActionSheet({ itemList: ['\\u{533b}\\u{751f}\\u{63a8}\\u{8350}'] })",
+      "const quoted = '前缀\\'\\u533b\\u751f\\u63a8\\u8350'",
+      "const templated = `前缀${'\\u533b\\u751f\\u63a8\\u8350'}后缀`",
+      "const adjacent = '\\u533b\\u751f' + `推荐`",
+      '// 医院排名 should remain a comment',
+      ''
+    ].join('\n'))
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.forbiddenCopy, ['医生推荐'])
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('literal decoder handles ECMAScript escapes and malformed escape sequences without evaluation', () => {
+  const source = [
+    "const basic = '\\x41\\u0042\\u{43}\\n\\t\\\\\\'\\\"'",
+    "const continued = '医\\",
+    "生推荐'",
+    "const malformed = '\\u{not}'"
+  ].join('\n')
+
+  const values = extractJsStringLiterals(source)
+
+  assert.equal(values[0], "ABC\n\t\\'\"")
+  assert.equal(values.includes('医生推荐'), true)
+  assert.equal(values.includes('u{not}'), true)
+})
+
+test('required boundary copy inside a WXML comment does not satisfy the scanner', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const onboardingWxml = path.join(fixtureRoot, 'miniprogram/pages/onboarding/onboarding.wxml')
+    const source = fs.readFileSync(onboardingWxml, 'utf8')
+    fs.writeFileSync(onboardingWxml, source.replace('这里不是诊疗工具', '<!-- 这里不是诊疗工具 -->'))
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.missingRequiredCopy, ['这里不是诊疗工具'])
   } finally {
     removeFixture(fixtureRoot)
   }
