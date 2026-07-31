@@ -3,13 +3,19 @@ const { MOODS } = require('../../domain/moods')
 const { validateJourneyRecord, MAX_NOTE_LENGTH } = require('../../domain/journey-record')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
 const { isAcceptedConsent } = require('../../domain/consent')
+const {
+  CLEAR_CONFIRM_CONTENT,
+  CLEAR_LOCAL_ERROR,
+  CLEAR_NAVIGATION_NOTICE,
+  createLocalDataClearController,
+  requestClearConfirmation,
+  requestReLaunch
+} = require('../../services/local-data-clear')
 
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
 const JOURNEY_ROUTE = '/pages/journey/journey'
 const SAVE_ERROR = '没有保存成功，请再试一次'
 const PARTIAL_SAVE_DETAIL = '治疗阶段可能已经更新，但今天的记录尚未确认；再次保存可以安全重试，不会重复记录。'
-const CLEAR_LOCAL_ERROR = '未能确认全部本机数据已清除；部分数据可能已经移除，你可以再试一次。'
-const CLEAR_CONFIRM_CONTENT = '这会删除当前设备上的治疗阶段、隐私同意和全部私密记录，删除后无法恢复。本版没有云同步，这里只清除当前设备。'
 
 function getCanonicalStage(stageId) {
   return STAGES.find((stage) => stage.id === stageId) || null
@@ -116,35 +122,6 @@ function returnToJourney() {
   if (!didRequestBack) reLaunch()
 }
 
-function requestClearConfirmation(showModal) {
-  return new Promise((resolve) => {
-    let settled = false
-    const finish = (confirmed) => {
-      if (settled) return
-      settled = true
-      resolve(confirmed)
-    }
-    if (typeof showModal !== 'function') {
-      finish(false)
-      return
-    }
-    try {
-      const invocation = showModal({
-        title: '清除本机数据？',
-        content: CLEAR_CONFIRM_CONTENT,
-        confirmText: '确认清除',
-        confirmColor: '#B45D50',
-        cancelText: '先保留',
-        success: (result) => finish(Boolean(result && result.confirm === true)),
-        fail: () => finish(false)
-      })
-      if (invocation === false) finish(false)
-    } catch (error) {
-      finish(false)
-    }
-  })
-}
-
 function createProgressPageDefinition(options) {
   const getRepository = options && typeof options.getRepository === 'function'
     ? options.getRepository
@@ -160,7 +137,10 @@ function createProgressPageDefinition(options) {
     : () => requestClearConfirmation((modalOptions) => callWx('showModal', modalOptions))
   const reLaunchOnboarding = options && typeof options.reLaunchOnboarding === 'function'
     ? options.reLaunchOnboarding
-    : () => callWx('reLaunch', { url: ONBOARDING_ROUTE })
+    : () => requestReLaunch((navigationOptions) => {
+        if (typeof wx === 'undefined' || typeof wx.reLaunch !== 'function') return false
+        return wx.reLaunch(navigationOptions)
+      }, ONBOARDING_ROUTE)
   const navigateFromBottomNav = options && typeof options.navigateFromBottomNav === 'function'
     ? options.navigateFromBottomNav
     : () => callWx('reLaunch', { url: JOURNEY_ROUTE })
@@ -193,6 +173,7 @@ function createProgressPageDefinition(options) {
       isSaving: false,
       isClearing: false,
       clearError: '',
+      clearNotice: '',
       saveDetail: '',
       stages: STAGES,
       moods: MOODS,
@@ -314,21 +295,30 @@ function createProgressPageDefinition(options) {
     async onClearLocalData() {
       if (this._clearPromise) return this._clearPromise
       const pending = (async () => {
-        let confirmed = false
-        try {
-          confirmed = await confirmClearLocalData()
-        } catch (error) {
-          confirmed = false
-        }
-        if (!confirmed) return { ok: true, data: { cancelled: true } }
-
-        this.setData({ isClearing: true, clearError: '' })
-        const result = await invoke(getRepository(), 'clearLocalDemoData', [], CLEAR_LOCAL_ERROR)
+        const controller = createLocalDataClearController({
+          repository: getRepository(),
+          confirm: async () => {
+            const confirmed = await confirmClearLocalData()
+            if (confirmed) this.setData({ isClearing: true, clearError: '', clearNotice: '' })
+            return confirmed
+          }
+        })
+        const result = await controller.run()
+        if (result.ok && result.data && result.data.cancelled) return result
         if (!result.ok) {
-          this.setData({ isClearing: false, clearError: CLEAR_LOCAL_ERROR })
+          this.setData({ isClearing: false, clearError: CLEAR_LOCAL_ERROR, clearNotice: '' })
           return result
         }
-        reLaunchOnboarding()
+        let navigated = false
+        try {
+          navigated = await reLaunchOnboarding() === true
+        } catch (error) {
+          navigated = false
+        }
+        if (!navigated) {
+          this.setData({ isClearing: false, clearError: '', clearNotice: CLEAR_NAVIGATION_NOTICE })
+          return { ok: false, error: { code: 'NAVIGATION_FAILED', message: CLEAR_NAVIGATION_NOTICE }, data: { cleared: true } }
+        }
         return result
       })()
       this._clearPromise = pending
@@ -350,12 +340,12 @@ module.exports = {
   PARTIAL_SAVE_DETAIL,
   CLEAR_CONFIRM_CONTENT,
   CLEAR_LOCAL_ERROR,
+  CLEAR_NAVIGATION_NOTICE,
   createOperationId,
   createProgressController,
   createProgressPageDefinition,
   isCompleteProfile,
   normalizeNote,
-  requestClearConfirmation,
   returnToJourney,
   validateProgressInput
 }

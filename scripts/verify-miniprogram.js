@@ -19,6 +19,7 @@ const EXPECTED_PAGES = [
   'pages/companion/companion'
 ]
 const EXPECTED_COMPONENTS = ['state-panel', 'privacy-card', 'bottom-nav', 'companion-card', 'stage-path']
+const LOCAL_CLEAR_PAGES = ['pages/onboarding/onboarding', 'pages/progress/progress']
 const REQUIRED_BOUNDARY_COPY = [
   '这里不是诊疗工具',
   '健康信息属于敏感个人信息',
@@ -605,6 +606,7 @@ function scanMiniProgram(rootDir, options = {}) {
       registeredPages: [],
       registeredComponents: [],
       missingRequiredCopy: [],
+      missingLocalClearPages: [],
       forbiddenCopy: [],
       assets: [],
       prototypeAssets: prototypeResult.assets,
@@ -646,6 +648,12 @@ function scanMiniProgram(rootDir, options = {}) {
     .join('\n')
   const missingRequiredCopy = REQUIRED_BOUNDARY_COPY.filter((copy) => !renderedWxml.includes(copy))
   for (const copy of missingRequiredCopy) errors.push(`Missing required boundary copy: ${copy}`)
+  const missingLocalClearPages = LOCAL_CLEAR_PAGES.filter((page) => {
+    const suffix = path.join('miniprogram', `${page}.wxml`)
+    const source = sources.find((entry) => entry.filePath.endsWith(suffix))
+    return !source || !source.source.replace(/<!--[\s\S]*?-->/g, '').includes('清除本机数据')
+  })
+  for (const page of missingLocalClearPages) errors.push(`Missing local clear action: ${page}`)
   const forbiddenCopy = [...new Set(sources.flatMap((entry) => {
     const isWxml = entry.filePath.endsWith('.wxml')
     return detectForbiddenControlCopy(isWxml ? entry.source : '', isWxml ? '' : entry.source)
@@ -669,6 +677,7 @@ function scanMiniProgram(rootDir, options = {}) {
     registeredPages,
     registeredComponents,
     missingRequiredCopy,
+    missingLocalClearPages,
     forbiddenCopy,
     assets: assetResult.assets,
     prototypeAssets: prototypeResult.assets,

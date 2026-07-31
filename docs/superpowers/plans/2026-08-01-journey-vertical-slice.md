@@ -596,3 +596,11 @@ Render the non-overridable label `平台虚拟陪伴员` inside every companion 
 - [ ] **Step 6: Update handoff documentation and run final verification**
 
 Document the working clear entry and its local-only semantics in README and the manual checklist while leaving the unexecuted DevTools evidence unchanged. Run focused RED/GREEN tests, then `npm test`, `npm run verify`, `node --check` for every JavaScript file and `git diff --check`. Confirm exactly five pages, five components and three generated assets remain within the package budget; do not claim a simulator pass.
+
+- [ ] **Step 7: Keep deletion recovery available before consent and after partial deletion**
+
+Extract the confirmation copy, retry error and clear-only controller into a neutral shared service. Render the same confirmed `清除本机数据` action unconditionally on the onboarding welcome/privacy route so it remains available while the profile is loading, incomplete or unreadable. A verified onboarding clear resets to step one with a visible success notice and must never call `saveConsent` or `saveStage`. Add an integration regression covering partial progress deletion, redirect to onboarding and a successful second clear that verifies every key absent.
+
+- [ ] **Step 8: Await navigation after verified deletion**
+
+Wrap `wx.reLaunch` as an awaitable adapter that observes callback success/failure, thrown errors, explicit `false` and rejected promises. After a verified clear, progress remains locked until the one navigation attempt settles. If navigation fails, unlock the page and show `本机数据已清除，请重新打开小程序返回欢迎页。`; do not show the partial-deletion error because the data is already verified absent. Duplicate taps share the same clear/navigation operation.

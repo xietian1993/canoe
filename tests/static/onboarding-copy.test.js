@@ -6,8 +6,12 @@ const path = require('node:path')
 const { STAGES } = require('../../miniprogram/domain/stages')
 const {
   createOnboardingController,
+  createOnboardingPageDefinition,
   profileCanEnterJourney
 } = require('../../miniprogram/pages/onboarding/onboarding')
+const { createProgressController, createProgressPageDefinition } = require('../../miniprogram/pages/progress/progress')
+const { createLocalJourneyRepository } = require('../../miniprogram/repositories/local-journey-repository')
+const { CLEAR_LOCAL_ERROR, CLEAR_SUCCESS_NOTICE } = require('../../miniprogram/services/local-data-clear')
 
 const pagePath = path.resolve(__dirname, '../../miniprogram/pages/onboarding/onboarding.wxml')
 
@@ -52,6 +56,17 @@ test('onboarding renders the canonical shared treatment stages and excludes unne
   assert.match(source, /<stage-path[^>]*stages="\{\{stages\}\}"/)
   assert.match(source, /<privacy-card[^>]*bind:change="onConsentChange"/)
   assert.doesNotMatch(source, /手机号|位置授权|上传病历/)
+})
+
+test('onboarding always renders a recoverable local clear action outside profile loading and error gates', () => {
+  const source = fs.readFileSync(pagePath, 'utf8')
+  const clearCard = source.match(/<view class="onboarding__clear-card"[^>]*>/)
+
+  assert.ok(clearCard)
+  assert.doesNotMatch(clearCard[0], /wx:if|wx:elif|wx:else/)
+  assert.match(source, /bindtap="onClearLocalData"[^>]*>清除本机数据/)
+  assert.match(source, /\{\{clearError\}\}/)
+  assert.match(source, /\{\{clearNotice\}\}/)
 })
 
 test('completion saves separate consent before stage and only then signals navigation', async () => {
@@ -111,4 +126,76 @@ test('onboarding entry gate rejects injected stale or malformed consent records'
   assert.equal(profileCanEnterJourney(profile({ accepted: true, version: 'v2', updatedAt: 1 })), false)
   assert.equal(profileCanEnterJourney(profile({ accepted: true, version: 'v1', updatedAt: -1 })), false)
   assert.equal(profileCanEnterJourney(profile({ accepted: 'true', version: 'v1', updatedAt: 1 })), false)
+})
+
+test('partial progress clear can recover through ungated onboarding without consent or stage writes', async () => {
+  const values = new Map([
+    ['canoe:v1:profile', { stageId: 'surgery-recovery' }],
+    ['canoe:v1:consent', { accepted: true, version: 'v1', updatedAt: 1 }],
+    ['canoe:v1:journey-records', [{
+      id: '1-1',
+      createdAt: 1,
+      stageId: 'surgery-recovery',
+      moodId: 'calm',
+      note: '留下的记录',
+      visibility: 'private'
+    }]]
+  ])
+  let clearAttempt = 0
+  const storage = {
+    get(key) { return values.get(key) },
+    set(key, value) { values.set(key, value) },
+    remove(key) {
+      if (clearAttempt === 0 && key === 'canoe:v1:profile') return
+      values.delete(key)
+    }
+  }
+  const localRepository = createLocalJourneyRepository({ storage })
+  const calls = []
+  const repository = {
+    getProfile: localRepository.getProfile,
+    clearLocalDemoData: async () => {
+      calls.push('clear')
+      const result = await localRepository.clearLocalDemoData()
+      clearAttempt += 1
+      return result
+    },
+    saveConsent: async () => { calls.push('consent'); throw new Error('must not write consent') },
+    saveStage: async () => { calls.push('stage'); throw new Error('must not write stage') }
+  }
+  const progressDefinition = createProgressPageDefinition({
+    confirmClearLocalData: async () => true,
+    getRepository: () => repository,
+    reLaunchOnboarding: async () => { calls.push('relaunch'); return true }
+  })
+  const progressPage = {
+    data: Object.assign({}, progressDefinition.data, { viewState: 'ready' }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  const partial = await progressDefinition.onClearLocalData.call(progressPage)
+  assert.equal(partial.ok, false)
+  assert.equal(progressPage.data.clearError, CLEAR_LOCAL_ERROR)
+  assert.deepEqual([...values.keys()], ['canoe:v1:profile'])
+  assert.deepEqual(await createProgressController({ repository }).load(), {
+    ok: true,
+    data: { redirectToOnboarding: true }
+  })
+
+  const onboardingDefinition = createOnboardingPageDefinition({
+    confirmClearLocalData: async () => true,
+    getRepository: () => repository
+  })
+  const onboardingPage = {
+    data: Object.assign({}, onboardingDefinition.data),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+  const recovered = await onboardingDefinition.onClearLocalData.call(onboardingPage)
+
+  assert.equal(recovered.ok, true)
+  assert.equal(values.size, 0)
+  assert.equal(onboardingPage.data.onboarding.step, 1)
+  assert.equal(onboardingPage.data.clearNotice, CLEAR_SUCCESS_NOTICE)
+  assert.equal(onboardingPage.data.clearError, '')
+  assert.deepEqual(calls, ['clear', 'clear'])
 })

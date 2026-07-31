@@ -62,4 +62,12 @@
       <button class="onboarding__retry" bindtap="onRetry" disabled="{{isSubmitting}}">重试</button>
     </view>
   </block>
+
+  <view class="onboarding__clear-card">
+    <text class="onboarding__clear-title">本机数据与隐私</text>
+    <text class="onboarding__clear-copy">无需同意或选择阶段，也可以随时清除当前设备上的阶段、隐私同意和私密记录。本版没有云同步。</text>
+    <text wx:if="{{clearError}}" class="onboarding__clear-error" role="alert">{{clearError}}</text>
+    <text wx:if="{{clearNotice}}" class="onboarding__clear-notice" role="status">{{clearNotice}}</text>
+    <button class="onboarding__clear" loading="{{isClearing}}" disabled="{{isClearing || isSubmitting}}" bindtap="onClearLocalData">清除本机数据</button>
+  </view>
 </view>

@@ -1,0 +1,105 @@
+const CLEAR_LOCAL_ERROR = '未能确认全部本机数据已清除；部分数据可能已经移除，你可以再试一次。'
+const CLEAR_CONFIRM_CONTENT = '这会删除当前设备上的治疗阶段、隐私同意和全部私密记录，删除后无法恢复。本版没有云同步，这里只清除当前设备。'
+const CLEAR_NAVIGATION_NOTICE = '本机数据已清除，请重新打开小程序返回欢迎页。'
+const CLEAR_SUCCESS_NOTICE = '本机数据已清除，你可以从欢迎页重新开始。'
+
+function failure(code, message) {
+  return { ok: false, error: { code, message } }
+}
+
+function requestClearConfirmation(showModal) {
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (confirmed) => {
+      if (settled) return
+      settled = true
+      resolve(confirmed)
+    }
+    if (typeof showModal !== 'function') {
+      finish(false)
+      return
+    }
+    try {
+      const invocation = showModal({
+        title: '清除本机数据？',
+        content: CLEAR_CONFIRM_CONTENT,
+        confirmText: '确认清除',
+        confirmColor: '#B45D50',
+        cancelText: '先保留',
+        success: (result) => finish(Boolean(result && result.confirm === true)),
+        fail: () => finish(false)
+      })
+      if (invocation === false) finish(false)
+    } catch (error) {
+      finish(false)
+    }
+  })
+}
+
+function createLocalDataClearController(options) {
+  const repository = options && options.repository
+  const confirm = options && typeof options.confirm === 'function'
+    ? options.confirm
+    : async () => false
+
+  return {
+    async run() {
+      let confirmed = false
+      try {
+        confirmed = await confirm()
+      } catch (error) {
+        confirmed = false
+      }
+      if (!confirmed) return { ok: true, data: { cancelled: true } }
+      try {
+        if (!repository || typeof repository.clearLocalDemoData !== 'function') {
+          return failure('STORAGE_WRITE_FAILED', CLEAR_LOCAL_ERROR)
+        }
+        const result = await repository.clearLocalDemoData()
+        if (result && result.ok === true) return result
+        return failure('STORAGE_WRITE_FAILED', CLEAR_LOCAL_ERROR)
+      } catch (error) {
+        return failure('STORAGE_WRITE_FAILED', CLEAR_LOCAL_ERROR)
+      }
+    }
+  }
+}
+
+function requestReLaunch(reLaunch, url) {
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (succeeded) => {
+      if (settled) return
+      settled = true
+      resolve(succeeded)
+    }
+    if (typeof reLaunch !== 'function') {
+      finish(false)
+      return
+    }
+    try {
+      const invocation = reLaunch({
+        url,
+        success: () => finish(true),
+        fail: () => finish(false)
+      })
+      if (invocation === false) finish(false)
+      else if (invocation === true) finish(true)
+      else if (invocation && typeof invocation.then === 'function') {
+        invocation.then((result) => finish(result !== false), () => finish(false))
+      }
+    } catch (error) {
+      finish(false)
+    }
+  })
+}
+
+module.exports = {
+  CLEAR_CONFIRM_CONTENT,
+  CLEAR_LOCAL_ERROR,
+  CLEAR_NAVIGATION_NOTICE,
+  CLEAR_SUCCESS_NOTICE,
+  createLocalDataClearController,
+  requestClearConfirmation,
+  requestReLaunch
+}

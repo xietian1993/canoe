@@ -9,11 +9,14 @@ const {
   createProgressPageDefinition,
   isCompleteProfile,
   normalizeNote,
-  requestClearConfirmation,
   returnToJourney,
   validateProgressInput
 } = require('../../miniprogram/pages/progress/progress')
 const { createCompanionPageDefinition } = require('../../miniprogram/pages/companion/companion')
+const {
+  CLEAR_NAVIGATION_NOTICE,
+  requestClearConfirmation
+} = require('../../miniprogram/services/local-data-clear')
 
 const rootDir = path.resolve(__dirname, '../..')
 const progressPage = path.join(rootDir, 'miniprogram/pages/progress/progress.wxml')
@@ -322,7 +325,7 @@ test('progress local clear cancel is a no-op while verified success relaunches o
     getRepository: () => repositoryWith({
       clearLocalDemoData: async () => { calls.push('clear'); return { ok: true, data: null } }
     }),
-    reLaunchOnboarding: () => calls.push('relaunch')
+    reLaunchOnboarding: async () => { calls.push('relaunch'); return true }
   })
   const page = {
     data: Object.assign({}, definition.data, {
@@ -354,7 +357,7 @@ test('progress keeps the page and form after a partial clear failure, then allow
           : { ok: true, data: null }
       }
     }),
-    reLaunchOnboarding: () => calls.push('relaunch')
+    reLaunchOnboarding: async () => { calls.push('relaunch'); return true }
   })
   const form = { stageId: 'surgery-recovery', moodId: 'sad', note: '这一页先保留' }
   const page = {
@@ -371,6 +374,66 @@ test('progress keeps the page and form after a partial clear failure, then allow
   const retry = await definition.onClearLocalData.call(page)
   assert.equal(retry.ok, true)
   assert.deepEqual(calls, ['relaunch'])
+})
+
+test('progress reports cleared data calmly when onboarding relaunch fails', async () => {
+  const calls = []
+  const definition = createProgressPageDefinition({
+    confirmClearLocalData: async () => true,
+    getRepository: () => repositoryWith({
+      clearLocalDemoData: async () => { calls.push('clear'); return { ok: true, data: null } }
+    }),
+    reLaunchOnboarding: async () => { calls.push('relaunch'); return false }
+  })
+  const page = {
+    data: Object.assign({}, definition.data, { viewState: 'ready' }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  const result = await definition.onClearLocalData.call(page)
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'NAVIGATION_FAILED')
+  assert.equal(page.data.isClearing, false)
+  assert.equal(page.data.clearError, '')
+  assert.equal(page.data.clearNotice, CLEAR_NAVIGATION_NOTICE)
+  assert.deepEqual(calls, ['clear', 'relaunch'])
+})
+
+test('progress duplicate clear taps share one verified clear and one awaited relaunch', async () => {
+  let resolveNavigation
+  let markNavigationStarted
+  const navigationStarted = new Promise((resolve) => { markNavigationStarted = resolve })
+  const calls = []
+  const definition = createProgressPageDefinition({
+    confirmClearLocalData: async () => true,
+    getRepository: () => repositoryWith({
+      clearLocalDemoData: async () => { calls.push('clear'); return { ok: true, data: null } }
+    }),
+    reLaunchOnboarding: () => {
+      calls.push('relaunch')
+      markNavigationStarted()
+      return new Promise((resolve) => { resolveNavigation = resolve })
+    }
+  })
+  const page = {
+    data: Object.assign({}, definition.data, { viewState: 'ready' }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  const first = definition.onClearLocalData.call(page)
+  const duplicate = definition.onClearLocalData.call(page)
+  await navigationStarted
+
+  assert.equal(page.data.isClearing, true)
+  assert.deepEqual(calls, ['clear', 'relaunch'])
+  resolveNavigation(false)
+  const [firstResult, duplicateResult] = await Promise.all([first, duplicate])
+
+  assert.deepEqual(duplicateResult, firstResult)
+  assert.equal(page.data.isClearing, false)
+  assert.equal(page.data.clearNotice, CLEAR_NAVIGATION_NOTICE)
+  assert.deepEqual(calls, ['clear', 'relaunch'])
 })
 
 test('progress and companion bottom navigation route journey once and show the exact future toast', () => {
@@ -431,6 +494,7 @@ test('progress and companion markup make privacy, canonical choices, calm care, 
   assert.match(progressSource, /bindtap="onSave"/)
   assert.match(progressSource, /本机数据与隐私/)
   assert.match(progressSource, /bindtap="onClearLocalData"[^>]*>清除本机数据/)
+  assert.match(progressSource, /\{\{clearNotice\}\}/)
   assert.match(progressSource, /<bottom-nav[^>]*bind:select="onNavSelect"[^>]*bind:future="onFuture"/)
 
   assert.deepEqual(companion.data.feelings.map((item) => item.label), ['害怕', '难过', '疲惫', '只想安静一下'])

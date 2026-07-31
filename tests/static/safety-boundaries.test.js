@@ -25,6 +25,7 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
   const result = scanMiniProgram(projectRoot)
 
   assert.deepEqual(result.missingRequiredCopy, [])
+  assert.deepEqual(result.missingLocalClearPages, [])
   assert.deepEqual(result.forbiddenCopy, [])
   assert.deepEqual(result.registeredPages, [
     'pages/onboarding/onboarding',
@@ -187,16 +188,18 @@ test('scanner requires the registered companion component to disclose its platfo
   }
 })
 
-test('scanner requires the user-facing local data clear entry', () => {
+test('scanner requires the user-facing local data clear entry on both recovery surfaces', () => {
   const fixtureRoot = makeFixture()
   try {
-    const progressPage = path.join(fixtureRoot, 'miniprogram/pages/progress/progress.wxml')
-    const source = fs.readFileSync(progressPage, 'utf8')
-    fs.writeFileSync(progressPage, source.replaceAll('清除本机数据', ''))
+    const onboardingPage = path.join(fixtureRoot, 'miniprogram/pages/onboarding/onboarding.wxml')
+    const source = fs.readFileSync(onboardingPage, 'utf8')
+    fs.writeFileSync(onboardingPage, source.replaceAll('清除本机数据', ''))
 
     const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
 
-    assert.deepEqual(result.missingRequiredCopy, ['清除本机数据'])
+    assert.deepEqual(result.missingRequiredCopy, [])
+    assert.deepEqual(result.missingLocalClearPages, ['pages/onboarding/onboarding'])
+    assert.match(result.errors.join('\n'), /Missing local clear action: pages\/onboarding\/onboarding/)
   } finally {
     removeFixture(fixtureRoot)
   }

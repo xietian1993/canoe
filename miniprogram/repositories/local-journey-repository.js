@@ -1,13 +1,13 @@
 const { STAGES } = require('../domain/stages')
 const { validateJourneyRecord } = require('../domain/journey-record')
 const { isAcceptedConsent, isSupportedConsentInput, isValidConsent } = require('../domain/consent')
+const { CLEAR_LOCAL_ERROR } = require('../services/local-data-clear')
 
 const STORAGE_KEYS = Object.freeze({
   profile: 'canoe:v1:profile',
   consent: 'canoe:v1:consent',
   journeyRecords: 'canoe:v1:journey-records'
 })
-const CLEAR_LOCAL_ERROR = '未能确认全部本机数据已清除；部分数据可能已经移除，你可以再试一次。'
 
 function success(data) {
   return { ok: true, data }

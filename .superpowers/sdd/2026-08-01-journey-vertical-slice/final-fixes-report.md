@@ -6,6 +6,8 @@ Base: `bcb8e14`
 
 Scope: final whole-branch review fixes only; no DevTools simulator claim and no prototype/generated-asset edits.
 
+Round 2 base: `099e290`
+
 ## TDD evidence
 
 ### 1. Dirty progress form lifecycle
@@ -77,15 +79,43 @@ Scope: final whole-branch review fixes only; no DevTools simulator claim and no 
   - 18 tests, 18 pass, 0 fail.
   - The runtime scanner now requires the user-facing local clear entry.
 
+## Round 2 TDD evidence
+
+### 8. Shared clear-only recovery service
+
+- RED: `node --test tests/services/local-data-clear.test.js`
+  - 1 test file failure because `miniprogram/services/local-data-clear` did not exist.
+- GREEN: same focused command.
+  - 4 tests, 4 pass, 0 fail.
+  - Confirmation copy, controlled retry errors and repository invocation now have one neutral implementation. The controller calls only `clearLocalDemoData`; cancellation never touches storage and confirmed clearing cannot call consent/stage writers. The awaitable re-launch adapter observes callback success/failure, throw, explicit `false`, rejected promises and resolved promises.
+
+### 9. Ungated onboarding recovery and progress navigation settlement
+
+- RED: `node --test tests/static/onboarding-copy.test.js tests/static/progress-companion.test.js tests/services/local-data-clear.test.js`
+  - 32 tests, 27 pass, 5 fail.
+  - Expected failures: onboarding lacked the unconditional action/page factory, partial deletion could not recover there, progress treated failed navigation as success, duplicate taps did not await navigation, and cleared-data notice markup was absent.
+- GREEN: same focused command.
+  - 32 tests, 32 pass, 0 fail.
+  - Onboarding now exposes the action during loading, incomplete and read-error states. A real-repository integration test covers partial progress deletion, redirect eligibility, onboarding retry, verified absence and zero consent/stage writes. Verified progress deletion waits for one navigation result; failure unlocks the page with `本机数据已清除，请重新打开小程序返回欢迎页。`.
+
+### 10. Page-specific recovery inventory
+
+- RED: `node --test tests/static/safety-boundaries.test.js`
+  - 18 tests, 17 pass, 1 fail.
+  - Expected failure: the original global-copy rule was satisfied by progress even when onboarding lost its recovery action.
+- GREEN: same focused command.
+  - 18 tests, 18 pass, 0 fail.
+  - The scanner now independently requires `清除本机数据` on both onboarding and progress.
+
 ## Final verification
 
 - `npm test`
-  - 93 tests, 93 pass, 0 fail, 0 skipped.
+  - 101 tests, 101 pass, 0 fail, 0 skipped.
 - `npm run verify`
   - `pages=5`
   - `components=5`
   - `assets=3`
-  - `package_bytes=529323`
+  - `package_bytes=536673`
   - `prototype_assets=17`
   - `RESULT=PASS`
 - `rg --files -g '*.js' -0 | xargs -0 -n 1 node --check`
@@ -97,9 +127,9 @@ The three generated assets remain unchanged and total 435855 bytes, below the 90
 
 ## Documentation and manual evidence
 
-- The implementation plan now contains a scoped final privacy closure task.
-- README documents the working in-app clear entry, verification semantics and local-only boundary.
-- The checklist adds cancel/confirm clear verification and retains the existing DevTools status: service port unavailable, simulator compilation and screenshots not claimed.
+- The implementation plan now includes the original privacy closure plus durable onboarding recovery and awaited navigation settlement.
+- README documents both clear entry points, partial-deletion recovery, verification semantics and the local-only boundary.
+- The checklist adds cancel/confirm, ungated recovery and post-clear navigation-failure verification while retaining the existing DevTools status: service port unavailable, simulator compilation and screenshots not claimed.
 
 ## Concerns
 

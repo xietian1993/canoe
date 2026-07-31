@@ -8,6 +8,12 @@ const {
 } = require('../../domain/onboarding-state')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
 const { CONSENT_VERSION, isAcceptedConsent } = require('../../domain/consent')
+const {
+  CLEAR_LOCAL_ERROR,
+  CLEAR_SUCCESS_NOTICE,
+  createLocalDataClearController,
+  requestClearConfirmation
+} = require('../../services/local-data-clear')
 
 const JOURNEY_ROUTE = '/pages/journey/journey'
 
@@ -119,14 +125,33 @@ function pageState(state) {
   }
 }
 
-if (typeof Page === 'function') {
-  Page({
+function createOnboardingPageDefinition(options) {
+  const getRepository = options && typeof options.getRepository === 'function'
+    ? options.getRepository
+    : getJourneyRepository
+  const reLaunch = options && typeof options.reLaunch === 'function'
+    ? options.reLaunch
+    : (navigationOptions) => {
+        if (typeof wx === 'undefined' || typeof wx.reLaunch !== 'function') throw new Error('Navigation unavailable')
+        return wx.reLaunch(navigationOptions)
+      }
+  const confirmClearLocalData = options && typeof options.confirmClearLocalData === 'function'
+    ? options.confirmClearLocalData
+    : () => requestClearConfirmation((modalOptions) => {
+        if (typeof wx === 'undefined' || typeof wx.showModal !== 'function') return false
+        return wx.showModal(modalOptions)
+      })
+
+  return {
     data: Object.assign({
       stages: STAGES,
       inlineError: '',
       isSubmitting: false,
       isLoadingProfile: true,
-      loadFailed: false
+      loadFailed: false,
+      isClearing: false,
+      clearError: '',
+      clearNotice: ''
     }, pageState(createOnboardingState())),
 
     async onLoad() {
@@ -134,11 +159,14 @@ if (typeof Page === 'function') {
     },
 
     async loadExistingProfile() {
+      const token = (this._loadToken || 0) + 1
+      this._loadToken = token
       const controller = createOnboardingController({
-        repository: getJourneyRepository(),
-        reLaunch: wx.reLaunch
+        repository: getRepository(),
+        reLaunch
       })
       const result = await controller.loadExistingProfile()
+      if (token !== this._loadToken) return
       if (result.shouldReLaunch) return
       this.setData({
         isLoadingProfile: false,
@@ -185,8 +213,8 @@ if (typeof Page === 'function') {
 
       this.setData({ isSubmitting: true, inlineError: '' })
       const controller = createOnboardingController({
-        repository: getJourneyRepository(),
-        reLaunch: wx.reLaunch
+        repository: getRepository(),
+        reLaunch
       })
       const result = await controller.finish(this.data.onboarding)
       if (!result.ok) {
@@ -201,13 +229,54 @@ if (typeof Page === 'function') {
         return
       }
       this.onFinish()
+    },
+
+    async onClearLocalData() {
+      if (this._clearPromise) return this._clearPromise
+      const pending = (async () => {
+        const controller = createLocalDataClearController({
+          repository: getRepository(),
+          confirm: async () => {
+            const confirmed = await confirmClearLocalData()
+            if (confirmed) this.setData({ isClearing: true, clearError: '', clearNotice: '' })
+            return confirmed
+          }
+        })
+        const result = await controller.run()
+        if (result.ok && result.data && result.data.cancelled) return result
+        if (!result.ok) {
+          this.setData({ isClearing: false, clearError: CLEAR_LOCAL_ERROR, clearNotice: '' })
+          return result
+        }
+
+        this._loadToken = (this._loadToken || 0) + 1
+        this.setData(Object.assign({
+          inlineError: '',
+          isSubmitting: false,
+          isLoadingProfile: false,
+          loadFailed: false,
+          isClearing: false,
+          clearError: '',
+          clearNotice: CLEAR_SUCCESS_NOTICE
+        }, pageState(createOnboardingState())))
+        return result
+      })()
+      this._clearPromise = pending
+      try {
+        return await pending
+      } finally {
+        this._clearPromise = null
+      }
     }
-  })
+  }
 }
+
+if (typeof Page === 'function') Page(createOnboardingPageDefinition())
 
 module.exports = {
   CONSENT_VERSION,
   JOURNEY_ROUTE,
   createOnboardingController,
+  createOnboardingPageDefinition,
   profileCanEnterJourney
 }
