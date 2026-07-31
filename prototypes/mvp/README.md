@@ -8,7 +8,8 @@ For every artifact in the manifest:
 
 1. Generate the image with the built-in image-generation tool.
 2. Inspect the generated image at full resolution.
-3. Copy the approved image to its exact canonical path in this directory.
-4. Check the image against both the approved product specification and the approved visual anchor before marking its manifest status as complete.
+3. Verify every required Chinese label at full resolution. Reject and regenerate the image if any required Chinese label is garbled, incorrect, or unreadable.
+4. Copy the approved image to its exact canonical path in this directory.
+5. Check the image against both the approved product specification and the approved visual anchor before marking its manifest status as complete.
 
 Do not add, rename, or substitute prototype artifacts outside the manifest without updating the inventory first.

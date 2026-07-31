@@ -4,7 +4,7 @@
 
 - **Approved product specification:** `docs/superpowers/specs/2026-07-31-breast-cancer-peer-support-mvp-design.md`
 - **Approved visual anchor:** `docs/superpowers/specs/assets/journey-home-visual-reference.png`
-- **Initial status:** every artifact below is `Not generated` until it has been generated, inspected at full resolution, copied to its canonical path, and checked against both inputs.
+- **Initial status:** every artifact below is `Not generated` until it has been generated, inspected at full resolution, copied to its canonical path, and checked against both inputs. Before completion, reject and regenerate the image if any required Chinese label is garbled, incorrect, or unreadable.
 - **Shared copy rule:** use short, low-pressure Chinese copy; do not promise outcomes, diagnose, recommend treatment, or use forced-positive language. Keep platform science content, peer stories, and the virtual companion clearly identified.
 
 ## Canonical artifact inventory
