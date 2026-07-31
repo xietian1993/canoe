@@ -1,0 +1,176 @@
+const { STAGES } = require('../domain/stages')
+const { validateJourneyRecord } = require('../domain/journey-record')
+
+const STORAGE_KEYS = Object.freeze({
+  profile: 'canoe:v1:profile',
+  consent: 'canoe:v1:consent',
+  journeyRecords: 'canoe:v1:journey-records'
+})
+
+function success(data) {
+  return { ok: true, data }
+}
+
+function failure(code, message) {
+  return { ok: false, error: { code, message } }
+}
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isValidStageId(stageId) {
+  return STAGES.some((stage) => stage.id === stageId)
+}
+
+/**
+ * @param {{storage: {get: Function, set: Function, remove: Function}, now?: () => number}} options
+ */
+function createLocalJourneyRepository(options) {
+  const storage = options && options.storage
+  const now = options && typeof options.now === 'function' ? options.now : Date.now
+
+  function read(key, fallback, isValid) {
+    try {
+      if (!storage || typeof storage.get !== 'function') {
+        throw new Error('Storage adapter is unavailable')
+      }
+      const value = storage.get(key)
+      if (value === undefined || value === null || value === '') {
+        return success(fallback)
+      }
+      if (!isValid(value)) {
+        throw new Error('Stored value is malformed')
+      }
+      return success(value)
+    } catch (storageError) {
+      return failure('STORAGE_READ_FAILED', '暂时没能读取记录，请重新加载。')
+    }
+  }
+
+  function write(key, value) {
+    try {
+      if (!storage || typeof storage.set !== 'function') {
+        throw new Error('Storage adapter is unavailable')
+      }
+      JSON.stringify(value)
+      storage.set(key, value)
+      return success(value)
+    } catch (storageError) {
+      return failure('STORAGE_WRITE_FAILED', '没有保存成功，请再试一次。')
+    }
+  }
+
+  function readConsent() {
+    return read(STORAGE_KEYS.consent, null, (value) => (
+      isPlainObject(value)
+      && typeof value.accepted === 'boolean'
+      && typeof value.version === 'string'
+      && typeof value.updatedAt === 'number'
+    ))
+  }
+
+  function readProfile() {
+    return read(STORAGE_KEYS.profile, { stageId: null }, (value) => (
+      isPlainObject(value)
+      && (value.stageId === null || isValidStageId(value.stageId))
+    ))
+  }
+
+  function readRecords() {
+    return read(STORAGE_KEYS.journeyRecords, [], (value) => Array.isArray(value))
+  }
+
+  function hasAcceptedConsent() {
+    const consentResult = readConsent()
+    if (!consentResult.ok) {
+      return consentResult
+    }
+    if (!consentResult.data || consentResult.data.accepted !== true) {
+      return failure('CONSENT_REQUIRED', '请先单独同意敏感信息处理说明。')
+    }
+    return success(consentResult.data)
+  }
+
+  return {
+    getProfile() {
+      const profileResult = readProfile()
+      if (!profileResult.ok) {
+        return Promise.resolve(profileResult)
+      }
+      const consentResult = readConsent()
+      if (!consentResult.ok) {
+        return Promise.resolve(consentResult)
+      }
+      return Promise.resolve(success({
+        stageId: profileResult.data.stageId,
+        consent: consentResult.data
+      }))
+    },
+
+    saveConsent(consent) {
+      if (!isPlainObject(consent) || typeof consent.accepted !== 'boolean' || typeof consent.version !== 'string' || consent.version.trim() === '') {
+        return Promise.resolve(failure('INVALID_CONSENT', '请确认隐私同意信息。'))
+      }
+      return Promise.resolve(write(STORAGE_KEYS.consent, {
+        accepted: consent.accepted,
+        version: consent.version,
+        updatedAt: now()
+      }))
+    },
+
+    saveStage(stageId) {
+      const consentResult = hasAcceptedConsent()
+      if (!consentResult.ok) {
+        return Promise.resolve(consentResult)
+      }
+      if (!isValidStageId(stageId)) {
+        return Promise.resolve(failure('INVALID_STAGE', '请选择有效的治疗阶段。'))
+      }
+      return Promise.resolve(write(STORAGE_KEYS.profile, { stageId }))
+    },
+
+    listJourneyRecords() {
+      return Promise.resolve(readRecords())
+    },
+
+    addJourneyRecord(input) {
+      const consentResult = hasAcceptedConsent()
+      if (!consentResult.ok) {
+        return Promise.resolve(consentResult)
+      }
+      const validation = validateJourneyRecord(input)
+      if (!validation.ok) {
+        return Promise.resolve(validation)
+      }
+      const recordsResult = readRecords()
+      if (!recordsResult.ok) {
+        return Promise.resolve(recordsResult)
+      }
+      const createdAt = now()
+      const record = Object.assign({
+        id: `${createdAt}-${recordsResult.data.length + 1}`,
+        createdAt
+      }, validation.data)
+      const nextRecords = recordsResult.data.concat(record)
+      const writeResult = write(STORAGE_KEYS.journeyRecords, nextRecords)
+      return Promise.resolve(writeResult.ok ? success(record) : writeResult)
+    },
+
+    clearLocalDemoData() {
+      try {
+        if (!storage || typeof storage.remove !== 'function') {
+          throw new Error('Storage adapter is unavailable')
+        }
+        storage.remove(STORAGE_KEYS.profile)
+        storage.remove(STORAGE_KEYS.consent)
+        storage.remove(STORAGE_KEYS.journeyRecords)
+        return Promise.resolve(success(null))
+      } catch (storageError) {
+        return Promise.resolve(failure('STORAGE_WRITE_FAILED', '没有清除成功，请再试一次。'))
+      }
+    }
+  }
+}
+
+module.exports = { STORAGE_KEYS, createLocalJourneyRepository }

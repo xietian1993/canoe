@@ -1,0 +1,107 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+
+const { createLocalJourneyRepository } = require('../../miniprogram/repositories/local-journey-repository')
+const { getJourneyRepository } = require('../../miniprogram/repositories/journey-repository')
+
+function createMemoryStorage(initialValues) {
+  const values = new Map(Object.entries(initialValues || {}))
+  return {
+    get(key) {
+      return values.has(key) ? values.get(key) : undefined
+    },
+    set(key, value) {
+      values.set(key, value)
+    },
+    remove(key) {
+      values.delete(key)
+    }
+  }
+}
+
+test('stage and records cannot be saved before separate consent is accepted', async () => {
+  const repo = createLocalJourneyRepository({ storage: createMemoryStorage(), now: () => 1000 })
+
+  const stageResult = await repo.saveStage('surgery-recovery')
+  const recordResult = await repo.addJourneyRecord({ stageId: 'surgery-recovery', moodId: 'tired', note: '' })
+
+  assert.equal(stageResult.ok, false)
+  assert.equal(stageResult.error.code, 'CONSENT_REQUIRED')
+  assert.equal(recordResult.ok, false)
+  assert.equal(recordResult.error.code, 'CONSENT_REQUIRED')
+})
+
+test('accepted consent persists stage and private records in the profile and record list', async () => {
+  const storage = createMemoryStorage()
+  const repo = createLocalJourneyRepository({ storage, now: () => 1000 })
+
+  assert.equal((await repo.saveConsent({ accepted: true, version: '2026-08-01' })).ok, true)
+  assert.equal((await repo.saveStage('surgery-recovery')).ok, true)
+  const record = await repo.addJourneyRecord({ stageId: 'surgery-recovery', moodId: 'tired', note: '今天慢一点' })
+  const profile = await repo.getProfile()
+  const records = await repo.listJourneyRecords()
+
+  assert.deepEqual(record, {
+    ok: true,
+    data: {
+      id: '1000-1',
+      stageId: 'surgery-recovery',
+      moodId: 'tired',
+      note: '今天慢一点',
+      visibility: 'private',
+      createdAt: 1000
+    }
+  })
+  assert.equal(profile.ok, true)
+  assert.equal(profile.data.stageId, 'surgery-recovery')
+  assert.equal(profile.data.consent.accepted, true)
+  assert.deepEqual(records.data, [record.data])
+})
+
+test('declining consent keeps sensitive data gated and malformed consent is rejected', async () => {
+  const repo = createLocalJourneyRepository({ storage: createMemoryStorage(), now: () => 1000 })
+
+  assert.equal((await repo.saveConsent({ accepted: false, version: '2026-08-01' })).ok, true)
+  assert.equal((await repo.saveStage('surgery-recovery')).error.code, 'CONSENT_REQUIRED')
+  assert.equal((await repo.saveConsent({ accepted: true, version: '' })).error.code, 'INVALID_CONSENT')
+})
+
+test('repository reports controlled errors for malformed data and storage read or write failures', async () => {
+  const invalidDataRepo = createLocalJourneyRepository({
+    storage: createMemoryStorage({ 'canoe:v1:journey-records': { unexpected: true } }),
+    now: () => 1000
+  })
+  assert.equal((await invalidDataRepo.listJourneyRecords()).error.code, 'STORAGE_READ_FAILED')
+
+  const readFailureRepo = createLocalJourneyRepository({
+    storage: { get() { throw new Error('read failed') }, set() {}, remove() {} },
+    now: () => 1000
+  })
+  assert.equal((await readFailureRepo.getProfile()).error.code, 'STORAGE_READ_FAILED')
+
+  const writeFailureRepo = createLocalJourneyRepository({
+    storage: { get() { return undefined }, set() { throw new Error('write failed') }, remove() {} },
+    now: () => 1000
+  })
+  assert.equal((await writeFailureRepo.saveConsent({ accepted: true, version: '2026-08-01' })).error.code, 'STORAGE_WRITE_FAILED')
+})
+
+test('clearing local demo data removes profile consent and records', async () => {
+  const storage = createMemoryStorage()
+  const repo = createLocalJourneyRepository({ storage, now: () => 1000 })
+  await repo.saveConsent({ accepted: true, version: '2026-08-01' })
+  await repo.saveStage('surgery-recovery')
+  await repo.addJourneyRecord({ stageId: 'surgery-recovery', moodId: 'calm', note: '' })
+
+  assert.deepEqual(await repo.clearLocalDemoData(), { ok: true, data: null })
+  assert.deepEqual((await repo.getProfile()).data, { stageId: null, consent: null })
+  assert.deepEqual((await repo.listJourneyRecords()).data, [])
+})
+
+test('runtime repository is import-safe in Node and reports unavailable wx only on use', async () => {
+  const repo = getJourneyRepository()
+  const result = await repo.getProfile()
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'RUNTIME_UNAVAILABLE')
+})
