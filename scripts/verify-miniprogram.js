@@ -79,6 +79,38 @@ function verifyComponents(rootDir, componentNames) {
   return { ok: errors.length === 0, errors }
 }
 
+function verifyJourneyPages(rootDir) {
+  const projectResult = verifyProject(rootDir)
+  const expectedPages = [
+    'pages/onboarding/onboarding',
+    'pages/journey/journey',
+    'pages/stage-detail/stage-detail'
+  ]
+  const errors = [...projectResult.errors]
+  if (JSON.stringify(projectResult.pages) !== JSON.stringify(expectedPages)) {
+    errors.push('miniprogram/app.json must register exactly the three MVP pages')
+  }
+
+  const journeyFile = path.join(rootDir, 'miniprogram/pages/journey/journey.wxml')
+  const detailFile = path.join(rootDir, 'miniprogram/pages/stage-detail/stage-detail.wxml')
+  const requiredJourneyCopy = ['慢慢走，也是在向前', '查看这个阶段', '记录今天的一小步', '我想被陪一会儿', '下一阶段开放']
+  const requiredDetailCopy = ['平台阶段说明', '原型演示内容', '个人经历，不构成医疗建议', '安心小组将在下一阶段开放']
+  for (const [filePath, requiredCopy] of [[journeyFile, requiredJourneyCopy], [detailFile, requiredDetailCopy]]) {
+    try {
+      const source = fs.readFileSync(filePath, 'utf8')
+      for (const copy of requiredCopy) {
+        if (!source.includes(copy)) errors.push(`Missing required journey copy: ${copy}`)
+      }
+      if (filePath === detailFile && /加入小组|立即进群|医生排名|用药剂量|治疗方案推荐/.test(source)) {
+        errors.push('stage detail includes unavailable group or medical recommendation copy')
+      }
+    } catch (error) {
+      errors.push(`Unable to inspect journey page: ${filePath}`)
+    }
+  }
+  return { ok: errors.length === 0, errors, pages: projectResult.pages }
+}
+
 function parsePng(filePath, limits = {}) {
   const sourceBytes = fs.statSync(filePath).size
   if (sourceBytes >= MAX_ASSET_BYTES) throw new Error('PNG source exceeds 300 KiB budget')
@@ -209,9 +241,10 @@ function verifyVisualAssets(rootDir) {
 if (require.main === module) {
   const rootDir = path.resolve(__dirname, '..')
   const projectResult = verifyProject(rootDir)
+  const journeyResult = verifyJourneyPages(rootDir)
   const componentResult = verifyComponents(rootDir, ['state-panel', 'privacy-card', 'bottom-nav', 'companion-card', 'stage-path'])
   const assetResult = verifyVisualAssets(rootDir)
-  const errors = [...projectResult.errors, ...componentResult.errors, ...assetResult.errors]
+  const errors = [...journeyResult.errors, ...componentResult.errors, ...assetResult.errors]
   console.log(`pages=${projectResult.pages.length}`)
   for (const asset of assetResult.assets) {
     console.log(`asset=${asset.file} bytes=${asset.bytes} dimensions=${asset.width}x${asset.height}`)
@@ -221,4 +254,4 @@ if (require.main === module) {
   if (errors.length > 0) process.exitCode = 1
 }
 
-module.exports = { parsePng, verifyComponents, verifyProject, verifyVisualAssets }
+module.exports = { parsePng, verifyComponents, verifyJourneyPages, verifyProject, verifyVisualAssets }

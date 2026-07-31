@@ -1,5 +1,7 @@
 {
   "pages": [
-    "pages/onboarding/onboarding"
+    "pages/onboarding/onboarding",
+    "pages/journey/journey",
+    "pages/stage-detail/stage-detail"
   ]
 }

@@ -1,0 +1,35 @@
+<view wx:if="{{viewState === 'success'}}" class="stage-detail">
+  <image class="stage-detail__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
+  <view class="stage-detail__header">
+    <text class="stage-detail__eyebrow">你的旅程 · 第 {{stage.order}} 站</text>
+    <text class="stage-detail__title">{{stage.label}}</text>
+    <text class="stage-detail__summary">{{stage.summary}}</text>
+  </view>
+
+  <view class="stage-detail__explanation">
+    <text class="stage-detail__section-title">平台阶段说明</text>
+    <text class="stage-detail__body">{{content.explanation}}</text>
+  </view>
+
+  <view class="stage-detail__concerns">
+    <text class="stage-detail__section-title">可以先关照这些小事</text>
+    <view class="stage-detail__chips">
+      <text wx:for="{{content.concerns}}" wx:key="*this" class="stage-detail__chip">{{item}}</text>
+    </view>
+  </view>
+
+  <view class="stage-detail__demo-section">
+    <text class="stage-detail__section-title">这里以后会有什么</text>
+    <view wx:for="{{content.demos}}" wx:key="title" class="stage-detail__demo-card">
+      <text class="stage-detail__demo-label">原型演示内容</text>
+      <text class="stage-detail__demo-title">{{item.title}}</text>
+      <text class="stage-detail__demo-body">{{item.body}}</text>
+      <text class="stage-detail__disclaimer">个人经历，不构成医疗建议</text>
+    </view>
+  </view>
+
+  <view class="stage-detail__future-card">
+    <text class="stage-detail__future-title">安心小组将在下一阶段开放</text>
+    <text class="stage-detail__future-body">届时会以清楚的规则说明如何进入、分享与保护隐私；现在先把这段旅程留给自己。</text>
+  </view>
+</view>

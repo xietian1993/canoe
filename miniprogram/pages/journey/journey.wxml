@@ -1,0 +1,46 @@
+<view class="journey">
+  <image class="journey__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
+
+  <view wx:if="{{viewState === 'loading'}}" class="journey__loading" role="status">
+    <view class="journey__loading-dot"></view>
+    <text>正在打开你的旅程…</text>
+  </view>
+
+  <state-panel wx:elif="{{viewState === 'error'}}" mode="error" title="旅程暂时没有打开" description="{{errorMessage}}" bind:retry="onRetry" />
+
+  <block wx:else>
+    <view class="journey__header">
+      <text class="journey__eyebrow">陪你慢慢走</text>
+      <text class="journey__title">慢慢走，也是在向前</text>
+      <text class="journey__lead">你现在在「{{currentStage.label}}」。这条路可以按自己的速度走。</text>
+    </view>
+
+    <view class="journey__current-card">
+      <text class="journey__section-kicker">现在这一站</text>
+      <text class="journey__current-title">{{currentStage.label}}</text>
+      <text class="journey__current-summary">{{currentStage.summary}}</text>
+      <button class="journey__primary" bindtap="onViewCurrentStage">查看这个阶段</button>
+    </view>
+
+    <view class="journey__path-card">
+      <text class="journey__section-title">我的治疗旅程</text>
+      <text class="journey__section-note">术前治疗是一条可跳过的支路，是否经历它取决于个人情况。</text>
+      <stage-path stages="{{stages}}" current-stage-id="{{currentStage.id}}" bind:select="onStageSelect" />
+    </view>
+
+    <view class="journey__record-card">
+      <text class="journey__section-title">最新一条仅自己可见的记录</text>
+      <block wx:if="{{latestRecord}}">
+        <text class="journey__record-note">{{latestRecord.note || '你为自己留下一次安静的记录。'}}</text>
+      </block>
+      <text wx:else class="journey__record-empty">还没有记录也没关系，想说的时候再写下第一句。</text>
+      <button class="journey__secondary" bindtap="onRecordProgress">记录今天的一小步</button>
+    </view>
+
+    <companion-card pose="breathe" title="想先安静一会儿吗？" description="不用解释得很完整，陪伴会在这里等你。" />
+    <button class="journey__companion-action" bindtap="onOpenCompanion">我想被陪一会儿</button>
+  </block>
+
+  <text class="journey__future-note">其他入口将在下一阶段开放</text>
+  <bottom-nav active="journey" bind:future="onFuture" />
+</view>

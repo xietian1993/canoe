@@ -1,0 +1,9 @@
+{
+  "usingComponents": {
+    "stage-path": "/components/stage-path/stage-path",
+    "state-panel": "/components/state-panel/state-panel",
+    "companion-card": "/components/companion-card/companion-card",
+    "bottom-nav": "/components/bottom-nav/bottom-nav"
+  },
+  "navigationBarTitleText": "我的旅程"
+}

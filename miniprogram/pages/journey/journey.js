@@ -1,0 +1,156 @@
+const { STAGES } = require('../../domain/stages')
+const { buildJourneyViewModel, getCanonicalStage } = require('../../domain/journey-view-model')
+const { getJourneyRepository } = require('../../repositories/journey-repository')
+
+const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
+const DETAIL_ROUTE = '/pages/stage-detail/stage-detail'
+
+function failure(message) {
+  return { ok: false, error: { message } }
+}
+
+function profileCanEnterJourney(profile) {
+  return Boolean(profile)
+    && Boolean(getCanonicalStage(profile.stageId))
+    && Boolean(profile.consent)
+    && profile.consent.accepted === true
+}
+
+function latestPrivateRecord(records) {
+  if (!Array.isArray(records)) return null
+  return records
+    .filter((record) => record && record.visibility === 'private' && typeof record.createdAt === 'number')
+    .sort((left, right) => right.createdAt - left.createdAt)[0] || null
+}
+
+async function safelyCall(repository, method, fallbackMessage) {
+  try {
+    if (!repository || typeof repository[method] !== 'function') return failure(fallbackMessage)
+    const result = await repository[method]()
+    if (result && result.ok === true) return result
+    if (result && result.ok === false && result.error && typeof result.error.message === 'string') return result
+    return failure(fallbackMessage)
+  } catch (error) {
+    return failure(fallbackMessage)
+  }
+}
+
+function createJourneyController(options) {
+  const repository = options && options.repository
+
+  return {
+    async load() {
+      const profileResult = await safelyCall(repository, 'getProfile', '暂时没能读取你的旅程，请重新加载。')
+      if (!profileResult.ok) return profileResult
+      if (!profileCanEnterJourney(profileResult.data)) {
+        return { ok: true, data: { redirectToOnboarding: true } }
+      }
+
+      const recordsResult = await safelyCall(repository, 'listJourneyRecords', '暂时没能读取你的记录，请重新加载。')
+      if (!recordsResult.ok) return recordsResult
+
+      const currentStage = getCanonicalStage(profileResult.data.stageId)
+      return {
+        ok: true,
+        data: {
+          redirectToOnboarding: false,
+          currentStage,
+          stages: buildJourneyViewModel(STAGES, currentStage.id),
+          latestRecord: latestPrivateRecord(recordsResult.data)
+        }
+      }
+    }
+  }
+}
+
+function callWx(method, options) {
+  try {
+    if (typeof wx !== 'undefined' && typeof wx[method] === 'function') wx[method](options)
+  } catch (error) {
+    // A native navigation failure should never leave the page in a broken state.
+  }
+}
+
+if (typeof Page === 'function') {
+  Page({
+    data: {
+      viewState: 'loading',
+      errorMessage: '',
+      stages: [],
+      currentStage: null,
+      latestRecord: null
+    },
+
+    onShow() {
+      this.loadJourney()
+    },
+
+    onHide() {
+      this._loadToken = (this._loadToken || 0) + 1
+    },
+
+    onUnload() {
+      this._loadToken = (this._loadToken || 0) + 1
+    },
+
+    async loadJourney() {
+      const token = (this._loadToken || 0) + 1
+      this._loadToken = token
+      this.setData({ viewState: 'loading', errorMessage: '' })
+      const result = await createJourneyController({ repository: getJourneyRepository() }).load()
+      if (token !== this._loadToken) return
+
+      if (!result.ok) {
+        this.setData({ viewState: 'error', errorMessage: result.error.message })
+        return
+      }
+      if (result.data.redirectToOnboarding) {
+        callWx('reLaunch', { url: ONBOARDING_ROUTE })
+        return
+      }
+      this.setData({
+        viewState: result.data.latestRecord ? 'success' : 'empty',
+        stages: result.data.stages,
+        currentStage: result.data.currentStage,
+        latestRecord: result.data.latestRecord
+      })
+    },
+
+    onRetry() {
+      this.loadJourney()
+    },
+
+    openStage(stageId) {
+      if (!getCanonicalStage(stageId)) return
+      callWx('navigateTo', { url: `${DETAIL_ROUTE}?stageId=${encodeURIComponent(stageId)}` })
+    },
+
+    onStageSelect(event) {
+      this.openStage(event && event.detail && event.detail.stageId)
+    },
+
+    onViewCurrentStage() {
+      this.openStage(this.data.currentStage && this.data.currentStage.id)
+    },
+
+    onRecordProgress() {
+      callWx('navigateTo', { url: '/pages/progress/progress' })
+    },
+
+    onOpenCompanion() {
+      callWx('navigateTo', { url: '/pages/companion/companion' })
+    },
+
+    onFuture() {
+      callWx('showToast', { title: '下一阶段开放', icon: 'none' })
+    }
+  })
+}
+
+module.exports = {
+  DETAIL_ROUTE,
+  ONBOARDING_ROUTE,
+  createJourneyController,
+  latestPrivateRecord,
+  profileCanEnterJourney
+}
