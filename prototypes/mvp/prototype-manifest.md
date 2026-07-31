@@ -41,9 +41,9 @@ contact-sheet/mvp-prototype-contact-sheet.png
 | 08 — Create post | Structured post creation with content type and visibility selection. | Make public-square versus group-only scope explicit; include privacy and pre-publication risk reminders. | Accepted |
 | 09 — Stage group | Same-stage group home, rules, activity, and group-only posting. | Label group-only content and include group rules, nickname watermark/screenshot reminder, and no-contact-exchange boundary. | Accepted |
 | 10 — Notifications | Interactions, review outcomes, and system reminders. | Include a pending-review state and clearly worded review-result notifications. | Accepted |
-| 11 — Profile | Personal profile with stage identity, content, saved items, and privacy entry. | Use custom nickname and avatar only; do not show WeChat identity, phone, location, or real name. | Not generated |
-| 12 — Journey history | Historical stages, moods, and milestones. | Present history as a flexible personal journey, not a required linear treatment path. | Not generated |
-| 13 — Privacy settings | Nickname/avatar, authorization management, group exit, and account deletion. | Provide clear consent, sensitive-information controls, group-exit, and account-cancellation copy. | Not generated |
+| 11 — Profile | Personal profile with stage identity, content, saved items, and privacy entry. | Use custom nickname and avatar only; do not show WeChat identity, phone, location, or real name. | Accepted |
+| 12 — Journey history | Historical stages, moods, and milestones. | Present history as a flexible personal journey, not a required linear treatment path. | Accepted |
+| 13 — Privacy settings | Nickname/avatar, authorization management, group exit, and account deletion. | Provide clear consent, sensitive-information controls, group-exit, and account-cancellation copy. | Accepted |
 
 ## Admin prototype boards
 
