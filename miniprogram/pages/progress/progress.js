@@ -2,11 +2,14 @@ const { STAGES } = require('../../domain/stages')
 const { MOODS } = require('../../domain/moods')
 const { validateJourneyRecord, MAX_NOTE_LENGTH } = require('../../domain/journey-record')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
+const { isAcceptedConsent } = require('../../domain/consent')
 
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
 const JOURNEY_ROUTE = '/pages/journey/journey'
 const SAVE_ERROR = '没有保存成功，请再试一次'
 const PARTIAL_SAVE_DETAIL = '治疗阶段可能已经更新，但今天的记录尚未确认；再次保存可以安全重试，不会重复记录。'
+const CLEAR_LOCAL_ERROR = '未能确认全部本机数据已清除；部分数据可能已经移除，你可以再试一次。'
+const CLEAR_CONFIRM_CONTENT = '这会删除当前设备上的治疗阶段、隐私同意和全部私密记录，删除后无法恢复。本版没有云同步，这里只清除当前设备。'
 
 function getCanonicalStage(stageId) {
   return STAGES.find((stage) => stage.id === stageId) || null
@@ -15,8 +18,7 @@ function getCanonicalStage(stageId) {
 function isCompleteProfile(profile) {
   return Boolean(profile)
     && Boolean(getCanonicalStage(profile.stageId))
-    && Boolean(profile.consent)
-    && profile.consent.accepted === true
+    && isAcceptedConsent(profile.consent)
 }
 
 function normalizeNote(value) {
@@ -114,6 +116,35 @@ function returnToJourney() {
   if (!didRequestBack) reLaunch()
 }
 
+function requestClearConfirmation(showModal) {
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (confirmed) => {
+      if (settled) return
+      settled = true
+      resolve(confirmed)
+    }
+    if (typeof showModal !== 'function') {
+      finish(false)
+      return
+    }
+    try {
+      const invocation = showModal({
+        title: '清除本机数据？',
+        content: CLEAR_CONFIRM_CONTENT,
+        confirmText: '确认清除',
+        confirmColor: '#B45D50',
+        cancelText: '先保留',
+        success: (result) => finish(Boolean(result && result.confirm === true)),
+        fail: () => finish(false)
+      })
+      if (invocation === false) finish(false)
+    } catch (error) {
+      finish(false)
+    }
+  })
+}
+
 function createProgressPageDefinition(options) {
   const getRepository = options && typeof options.getRepository === 'function'
     ? options.getRepository
@@ -124,6 +155,18 @@ function createProgressPageDefinition(options) {
   const makeOperationId = options && typeof options.createOperationId === 'function'
     ? options.createOperationId
     : createOperationId
+  const confirmClearLocalData = options && typeof options.confirmClearLocalData === 'function'
+    ? options.confirmClearLocalData
+    : () => requestClearConfirmation((modalOptions) => callWx('showModal', modalOptions))
+  const reLaunchOnboarding = options && typeof options.reLaunchOnboarding === 'function'
+    ? options.reLaunchOnboarding
+    : () => callWx('reLaunch', { url: ONBOARDING_ROUTE })
+  const navigateFromBottomNav = options && typeof options.navigateFromBottomNav === 'function'
+    ? options.navigateFromBottomNav
+    : () => callWx('reLaunch', { url: JOURNEY_ROUTE })
+  const showFutureToast = options && typeof options.showFutureToast === 'function'
+    ? options.showFutureToast
+    : (title) => callWx('showToast', { title, icon: 'none' })
 
   function invalidateSettledSubmission(page) {
     if (page._submission && page._submission.settled && page._submission.fingerprint !== formFingerprint(page.data.form)) {
@@ -148,6 +191,8 @@ function createProgressPageDefinition(options) {
       viewState: 'loading',
       inlineError: '',
       isSaving: false,
+      isClearing: false,
+      clearError: '',
       saveDetail: '',
       stages: STAGES,
       moods: MOODS,
@@ -187,10 +232,13 @@ function createProgressPageDefinition(options) {
         return
       }
       const stageId = result.data.stageId
+      const form = this._formDirty
+        ? this.data.form
+        : Object.assign({}, this.data.form, { stageId })
       this.setData({
         viewState: 'ready',
-        form: Object.assign({}, this.data.form, { stageId }),
-        noteCount: Array.from(this.data.form.note || '').length
+        form,
+        noteCount: Array.from(form.note || '').length
       })
     },
 
@@ -198,10 +246,19 @@ function createProgressPageDefinition(options) {
       this.loadProgress()
     },
 
+    onNavSelect(event) {
+      if (event && event.detail && event.detail.id === 'journey') navigateFromBottomNav()
+    },
+
+    onFuture() {
+      showFutureToast('下一阶段开放')
+    },
+
     onStageSelect(event) {
       if (this._submission && !this._submission.settled) return
       const stageId = event && event.detail && event.detail.stageId
       if (!getCanonicalStage(stageId)) return
+      this._formDirty = true
       this.setData({ form: Object.assign({}, this.data.form, { stageId }), inlineError: '' })
       invalidateSettledSubmission(this)
     },
@@ -210,6 +267,7 @@ function createProgressPageDefinition(options) {
       if (this._submission && !this._submission.settled) return
       const moodId = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.moodId
       if (!MOODS.some((mood) => mood.id === moodId)) return
+      this._formDirty = true
       this.setData({ form: Object.assign({}, this.data.form, { moodId }), inlineError: '' })
       invalidateSettledSubmission(this)
     },
@@ -218,6 +276,7 @@ function createProgressPageDefinition(options) {
       if (this._submission && !this._submission.settled) return
       const rawNote = event && event.detail && event.detail.value
       const note = typeof rawNote === 'string' ? Array.from(rawNote).slice(0, MAX_NOTE_LENGTH).join('') : ''
+      this._formDirty = true
       this.setData({
         form: Object.assign({}, this.data.form, { note }),
         noteCount: Array.from(note).length,
@@ -250,6 +309,34 @@ function createProgressPageDefinition(options) {
         return result
       })
       return submission.promise
+    },
+
+    async onClearLocalData() {
+      if (this._clearPromise) return this._clearPromise
+      const pending = (async () => {
+        let confirmed = false
+        try {
+          confirmed = await confirmClearLocalData()
+        } catch (error) {
+          confirmed = false
+        }
+        if (!confirmed) return { ok: true, data: { cancelled: true } }
+
+        this.setData({ isClearing: true, clearError: '' })
+        const result = await invoke(getRepository(), 'clearLocalDemoData', [], CLEAR_LOCAL_ERROR)
+        if (!result.ok) {
+          this.setData({ isClearing: false, clearError: CLEAR_LOCAL_ERROR })
+          return result
+        }
+        reLaunchOnboarding()
+        return result
+      })()
+      this._clearPromise = pending
+      try {
+        return await pending
+      } finally {
+        this._clearPromise = null
+      }
     }
   }
 }
@@ -261,11 +348,14 @@ module.exports = {
   ONBOARDING_ROUTE,
   SAVE_ERROR,
   PARTIAL_SAVE_DETAIL,
+  CLEAR_CONFIRM_CONTENT,
+  CLEAR_LOCAL_ERROR,
   createOperationId,
   createProgressController,
   createProgressPageDefinition,
   isCompleteProfile,
   normalizeNote,
+  requestClearConfirmation,
   returnToJourney,
   validateProgressInput
 }

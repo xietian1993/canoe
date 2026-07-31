@@ -541,3 +541,58 @@ Open all five page WXML/WXSS pairs and the three final assets. If WeChat DevTool
 git add README.md scripts/verify-miniprogram.js tests/static/safety-boundaries.test.js docs/testing/journey-vertical-slice-checklist.md
 git commit -m "Verify journey vertical slice"
 ```
+
+### Task 8: Final Privacy Closure and Safety Hardening
+
+**Files:**
+- Create: `miniprogram/domain/consent.js`
+- Modify: `miniprogram/repositories/local-journey-repository.js`
+- Modify: `miniprogram/pages/onboarding/onboarding.js`
+- Modify: `miniprogram/pages/journey/journey.js`
+- Modify: `miniprogram/pages/progress/progress.js`
+- Modify: `miniprogram/pages/progress/progress.wxml`
+- Modify: `miniprogram/pages/progress/progress.wxss`
+- Modify: `miniprogram/pages/companion/companion.js`
+- Modify: `miniprogram/pages/companion/companion.wxml`
+- Modify: `miniprogram/components/companion-card/companion-card.wxml`
+- Modify: `miniprogram/components/companion-card/companion-card.wxss`
+- Modify: `scripts/verify-miniprogram.js`
+- Modify: `README.md`
+- Modify: `docs/testing/journey-vertical-slice-checklist.md`
+- Test: `tests/domain/consent.test.js`
+- Test: `tests/repositories/local-journey-repository.test.js`
+- Test: `tests/pages/journey-page.test.js`
+- Test: `tests/static/components.test.js`
+- Test: `tests/static/onboarding-copy.test.js`
+- Test: `tests/static/progress-companion.test.js`
+- Test: `tests/static/safety-boundaries.test.js`
+
+**Interfaces:**
+- Produces canonical `CONSENT_VERSION = 'v1'`, strict stored-consent validation and `isAcceptedConsent` for every page entry gate.
+- Extends the existing progress page with a user-facing, confirmed and verified `clearLocalDemoData()` flow; it does not add a sixth page and does not claim remote deletion.
+- Preserves dirty progress input across `onHide` / `onShow` / retry loads and preserves existing in-flight save idempotency.
+- Makes progress and companion bottom navigation functional for the journey route while every future item keeps the exact `下一阶段开放` message.
+
+- [ ] **Step 1: Add failing consent and lifecycle regression tests**
+
+Cover canonical `v1`, accepted `false`, unknown/stale versions, malformed timestamps, repository read failures and the onboarding/journey/progress entry gates. Add a progress lifecycle test proving a persisted stage initializes only a pristine form and cannot overwrite user-edited stage, mood or note.
+
+- [ ] **Step 2: Centralize consent and preserve dirty forms**
+
+Implement the shared consent module, import it from the repository and all three entry gates, and mark all valid user edits as dirty. Keep the existing in-flight submission lock and operation ID behavior unchanged.
+
+- [ ] **Step 3: Add failing local-clear repository and page tests**
+
+Cover modal cancellation, explicit confirmation, successful re-launch, all-three-key removal attempts, partial removal, residual values, verification read errors and a successful retry. A failed clear must keep the current page and form and show calm copy that some data may already have been removed.
+
+- [ ] **Step 4: Implement and verify the local-only privacy closure**
+
+Add the `本机数据与隐私` card and destructive-secondary `清除本机数据` button to the progress page. The confirmation must name profile/stage, consent and all private records, say deletion cannot be recovered, and clarify that this version only clears the current device. The repository must attempt every removal and verify every key absent before returning success; only verified success may re-launch onboarding.
+
+- [ ] **Step 5: Harden identity, navigation and the WXML safety scanner**
+
+Render the non-overridable label `平台虚拟陪伴员` inside every companion card. Bind `select` and `future` on progress and companion bottom navigation with injected seams for tests. Replace paired-tag WXML matching with a comment-aware tokenizer/stack that inspects every nested element, descendant visible text, interaction attributes, sibling controls and malformed input without `eval` or an XML dependency.
+
+- [ ] **Step 6: Update handoff documentation and run final verification**
+
+Document the working clear entry and its local-only semantics in README and the manual checklist while leaving the unexecuted DevTools evidence unchanged. Run focused RED/GREEN tests, then `npm test`, `npm run verify`, `node --check` for every JavaScript file and `git diff --check`. Confirm exactly five pages, five components and three generated assets remain within the package budget; do not claim a simulator pass.

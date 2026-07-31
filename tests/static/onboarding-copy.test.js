@@ -5,7 +5,8 @@ const path = require('node:path')
 
 const { STAGES } = require('../../miniprogram/domain/stages')
 const {
-  createOnboardingController
+  createOnboardingController,
+  profileCanEnterJourney
 } = require('../../miniprogram/pages/onboarding/onboarding')
 
 const pagePath = path.resolve(__dirname, '../../miniprogram/pages/onboarding/onboarding.wxml')
@@ -101,4 +102,13 @@ test('existing profile only navigates when consent and a canonical stage are bot
   assert.equal((await acceptedController.loadExistingProfile()).shouldReLaunch, true)
   assert.equal((await incompleteController.loadExistingProfile()).shouldReLaunch, false)
   assert.deepEqual(routes, ['/pages/journey/journey'])
+})
+
+test('onboarding entry gate rejects injected stale or malformed consent records', () => {
+  const profile = (consent) => ({ stageId: 'surgery-recovery', consent })
+
+  assert.equal(profileCanEnterJourney(profile({ accepted: true, version: 'v1', updatedAt: 1 })), true)
+  assert.equal(profileCanEnterJourney(profile({ accepted: true, version: 'v2', updatedAt: 1 })), false)
+  assert.equal(profileCanEnterJourney(profile({ accepted: true, version: 'v1', updatedAt: -1 })), false)
+  assert.equal(profileCanEnterJourney(profile({ accepted: 'true', version: 'v1', updatedAt: 1 })), false)
 })

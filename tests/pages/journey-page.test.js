@@ -1,7 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 
-const { latestPrivateRecord } = require('../../miniprogram/pages/journey/journey')
+const { latestPrivateRecord, profileCanEnterJourney } = require('../../miniprogram/pages/journey/journey')
 
 function validRecord(overrides = {}) {
   return Object.assign({
@@ -32,4 +32,13 @@ test('journey preview rejects malformed private timestamps before selecting the 
   const invalidUnsafeTime = validRecord({ id: '302-1', createdAt: Number.MAX_SAFE_INTEGER + 1 })
 
   assert.equal(latestPrivateRecord([invalidNegativeTime, valid, invalidFractionalTime, invalidUnsafeTime]), valid)
+})
+
+test('journey entry gate requires canonical current consent rather than an accepted flag alone', () => {
+  const profile = (consent) => ({ stageId: 'surgery-recovery', consent })
+
+  assert.equal(profileCanEnterJourney(profile({ accepted: true, version: 'v1', updatedAt: 1 })), true)
+  assert.equal(profileCanEnterJourney(profile({ accepted: true, version: '2026-08-01', updatedAt: 1 })), false)
+  assert.equal(profileCanEnterJourney(profile({ accepted: true, version: 'v1', updatedAt: Number.NaN })), false)
+  assert.equal(profileCanEnterJourney(profile({ accepted: false, version: 'v1', updatedAt: 1 })), false)
 })

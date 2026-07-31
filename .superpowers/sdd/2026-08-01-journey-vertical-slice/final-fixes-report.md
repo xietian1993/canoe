@@ -1,0 +1,106 @@
+# Final Journey Safety Fixes Report
+
+Date: 2026-08-01
+
+Base: `bcb8e14`
+
+Scope: final whole-branch review fixes only; no DevTools simulator claim and no prototype/generated-asset edits.
+
+## TDD evidence
+
+### 1. Dirty progress form lifecycle
+
+- RED: `node --test tests/static/progress-companion.test.js`
+  - 14 tests, 13 pass, 1 fail.
+  - Expected failure: lifecycle reload replaced the edited `follow-up-life` stage with persisted `surgery-recovery`.
+- GREEN: same focused command.
+  - 14 tests, 14 pass, 0 fail.
+  - The lifecycle regression now exercises `onShow -> onHide -> onShow`; user-edited stage, mood and note remain intact while pristine forms can still initialize from the profile.
+
+### 2. Canonical centralized consent
+
+- RED: `node --test tests/domain/consent.test.js tests/repositories/local-journey-repository.test.js`
+  - 13 tests, 12 pass, 1 fail.
+  - Expected failure: `miniprogram/domain/consent` did not exist.
+- GREEN: `node --test tests/domain/consent.test.js tests/repositories/local-journey-repository.test.js tests/pages/journey-page.test.js tests/static/onboarding-copy.test.js tests/static/progress-companion.test.js`
+  - 37 tests, 37 pass, 0 fail.
+  - `CONSENT_VERSION` is `v1`; stored consent requires a supported version, boolean `accepted` and non-negative safe-integer `updatedAt`. Repository reads return controlled failures for stale/malformed consent, and onboarding/journey/progress share `isAcceptedConsent`.
+
+### 3. Visible companion identity
+
+- RED: `node --test tests/static/components.test.js tests/static/safety-boundaries.test.js`
+  - 22 tests, 20 pass, 2 fail.
+  - Expected failures: companion-card lacked the hard-coded label and the scanner did not require it.
+- GREEN: same focused command.
+  - 22 tests, 22 pass, 0 fail.
+  - Every companion-card use now renders the non-overridable label `平台虚拟陪伴员`.
+
+### 4. Verified local-data clear flow
+
+- RED: `node --test tests/repositories/local-journey-repository.test.js tests/static/progress-companion.test.js`
+  - 33 tests, 26 pass, 7 fail.
+  - Expected failures covered early remove abort, missing absence verification, missing retry behavior, missing confirmation/page flow and missing UI entry.
+- GREEN: same focused command.
+  - 33 tests, 33 pass, 0 fail.
+  - Cancel is a no-op; confirm names stage/profile, consent and all private records; verified success alone re-launches onboarding. The repository attempts all three removals, reads all three keys afterward, and returns a calm retryable error on partial removal, residual data or verification read failure.
+- Additional RED: `node --test tests/static/progress-companion.test.js`
+  - 19 tests, 18 pass, 1 fail.
+  - Expected failure: a native modal adapter returning `false` left confirmation pending.
+- Additional GREEN: same focused command.
+  - 19 tests, 19 pass, 0 fail.
+  - A modal that cannot open now resolves as a safe cancellation.
+
+### 5. Nesting-aware WXML safety scanner
+
+- RED: `node --test tests/static/safety-boundaries.test.js`
+  - 17 tests, 15 pass, 2 fail.
+  - Expected failures: paired-tag matching missed nested descendant text and a forbidden control in unclosed WXML.
+- GREEN: same focused command.
+  - 17 tests, 17 pass, 0 fail.
+  - The replacement tokenizer/stack strips comments, parses tag boundaries without evaluation, checks every interactive element's attributes and descendant text, and handles nested, sibling and malformed WXML deterministically.
+
+### 6. Progress and companion bottom navigation
+
+- RED: `node --test tests/static/progress-companion.test.js`
+  - 18 tests, 16 pass, 2 fail.
+  - Expected failures: page handlers and WXML bindings were absent.
+- GREEN: same focused command.
+  - 18 tests, 18 pass, 0 fail.
+  - Journey re-launch and exact `下一阶段开放` behavior are tested through injected navigation/toast seams on both pages.
+
+### 7. Safety inventory for the clear entry
+
+- RED: `node --test tests/static/safety-boundaries.test.js`
+  - 18 tests, 17 pass, 1 fail.
+  - Expected failure: removing `清除本机数据` was not reported.
+- GREEN: same focused command.
+  - 18 tests, 18 pass, 0 fail.
+  - The runtime scanner now requires the user-facing local clear entry.
+
+## Final verification
+
+- `npm test`
+  - 93 tests, 93 pass, 0 fail, 0 skipped.
+- `npm run verify`
+  - `pages=5`
+  - `components=5`
+  - `assets=3`
+  - `package_bytes=529323`
+  - `prototype_assets=17`
+  - `RESULT=PASS`
+- `rg --files -g '*.js' -0 | xargs -0 -n 1 node --check`
+  - exit 0, no output.
+- `git diff --check`
+  - exit 0, no output.
+
+The three generated assets remain unchanged and total 435855 bytes, below the 900 KiB combined budget. The complete mini-program package is below 1.8 MiB. The five-page, five-component and three-asset inventory is unchanged.
+
+## Documentation and manual evidence
+
+- The implementation plan now contains a scoped final privacy closure task.
+- README documents the working in-app clear entry, verification semantics and local-only boundary.
+- The checklist adds cancel/confirm clear verification and retains the existing DevTools status: service port unavailable, simulator compilation and screenshots not claimed.
+
+## Concerns
+
+No code or automated-verification blockers remain. DevTools simulator compilation is still an explicitly unexecuted manual acceptance item, unchanged from the prior checklist evidence.

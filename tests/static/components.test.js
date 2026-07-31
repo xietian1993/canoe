@@ -45,6 +45,16 @@ test('shared components expose complete four-file sets', () => {
   assert.equal(result.ok, true, result.errors.join('\n'))
 })
 
+test('companion card always renders the platform virtual companion identity itself', () => {
+  const source = fs.readFileSync(
+    path.resolve(__dirname, '../../miniprogram/components/companion-card/companion-card.wxml'),
+    'utf8'
+  )
+
+  assert.match(source, />\s*平台虚拟陪伴员\s*</)
+  assert.doesNotMatch(source, /\{\{[^}]*平台虚拟陪伴员/)
+})
+
 test('visual assets ship with alpha, bounded dimensions and a small package budget', () => {
   const result = verifyVisualAssets(path.resolve(__dirname, '../..'))
 

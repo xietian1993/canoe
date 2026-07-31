@@ -66,6 +66,45 @@ test('scanner treats event-bound generic WXML elements as interactive controls',
   }
 })
 
+test('scanner evaluates nested and sibling interactive controls with descendant text and attributes', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const fixturePage = path.join(fixtureRoot, 'miniprogram/pages/journey/journey.wxml')
+    fs.appendFileSync(fixturePage, [
+      '',
+      '<view class="wrapper">',
+      '  <text>普通说明</text>',
+      '  <button><view><text>私聊</text></view></button>',
+      '  <button aria-label="用药推荐"><text>了解更多</text></button>',
+      '  <view bindtap="openDoctor"><text>医生推荐</text></view>',
+      '  <button><text>添加微信</text></button>',
+      '</view>',
+      ''
+    ].join('\n'))
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.forbiddenCopy, ['医生推荐', '添加微信', '用药推荐', '私聊'].sort())
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner handles unclosed WXML deterministically and still inspects completed nested controls', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const fixturePage = path.join(fixtureRoot, 'miniprogram/pages/journey/journey.wxml')
+    fs.appendFileSync(fixturePage, '\n<view><button><text>私聊</text></button><view bindtap="rank">医院排名')
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.forbiddenCopy, ['医院排名', '私聊'].sort())
+    assert.doesNotMatch(result.errors.join('\n'), /Unable to inspect source|Invalid or missing JSON/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
 test('scanner finds forbidden literals in registered component JavaScript but ignores comments', () => {
   const fixtureRoot = makeFixture()
   try {
@@ -128,6 +167,36 @@ test('required boundary copy inside a WXML comment does not satisfy the scanner'
     const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
 
     assert.deepEqual(result.missingRequiredCopy, ['这里不是诊疗工具'])
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner requires the registered companion component to disclose its platform identity', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const companionCard = path.join(fixtureRoot, 'miniprogram/components/companion-card/companion-card.wxml')
+    const source = fs.readFileSync(companionCard, 'utf8')
+    fs.writeFileSync(companionCard, source.replace('平台虚拟陪伴员', ''))
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.missingRequiredCopy, ['平台虚拟陪伴员'])
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner requires the user-facing local data clear entry', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const progressPage = path.join(fixtureRoot, 'miniprogram/pages/progress/progress.wxml')
+    const source = fs.readFileSync(progressPage, 'utf8')
+    fs.writeFileSync(progressPage, source.replaceAll('清除本机数据', ''))
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.missingRequiredCopy, ['清除本机数据'])
   } finally {
     removeFixture(fixtureRoot)
   }

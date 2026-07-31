@@ -25,7 +25,9 @@ const REQUIRED_BOUNDARY_COPY = [
   '个人经历，不构成医疗建议',
   '只记录给自己',
   '下一阶段开放',
-  '重新加载'
+  '重新加载',
+  '平台虚拟陪伴员',
+  '清除本机数据'
 ]
 const FORBIDDEN_UI_CONTROL_COPY = ['私聊', '添加微信', '上传病历', '医院排名', '医生推荐', '用药推荐', '积分', '连续签到']
 const ACCEPTED_PROTOTYPE_PNGS = {
@@ -165,18 +167,95 @@ function readSource(filePath, errors) {
   }
 }
 
+function findWxmlTagEnd(source, startIndex) {
+  let quote = ''
+  let expressionDepth = 0
+  for (let index = startIndex + 1; index < source.length; index += 1) {
+    const character = source[index]
+    if (quote) {
+      if (character === quote && source[index - 1] !== '\\') quote = ''
+      continue
+    }
+    if (character === '"' || character === "'") {
+      quote = character
+    } else if (source[index] === '{' && source[index + 1] === '{') {
+      expressionDepth += 1
+      index += 1
+    } else if (expressionDepth > 0 && source[index] === '}' && source[index + 1] === '}') {
+      expressionDepth -= 1
+      index += 1
+    } else if (character === '>' && expressionDepth === 0) {
+      return index
+    }
+  }
+  return -1
+}
+
+function tokenizeWxmlElements(wxmlSource) {
+  const source = wxmlSource.replace(/<!--[\s\S]*?-->/g, '')
+  const nodes = []
+  const stack = []
+  let cursor = 0
+
+  function appendText(text) {
+    if (!text) return
+    for (const node of stack) node.descendantText += text
+  }
+
+  while (cursor < source.length) {
+    const tagStart = source.indexOf('<', cursor)
+    if (tagStart === -1) {
+      appendText(source.slice(cursor))
+      break
+    }
+    appendText(source.slice(cursor, tagStart))
+    const tagEnd = findWxmlTagEnd(source, tagStart)
+    if (tagEnd === -1) {
+      appendText(source.slice(tagStart))
+      break
+    }
+    const token = source.slice(tagStart + 1, tagEnd).trim()
+    cursor = tagEnd + 1
+    if (!token || token.startsWith('!') || token.startsWith('?')) continue
+
+    if (token.startsWith('/')) {
+      const closeMatch = token.slice(1).trim().match(/^([A-Za-z][\w-]*)/)
+      if (!closeMatch) continue
+      const closeName = closeMatch[1].toLowerCase()
+      let matchIndex = -1
+      for (let index = stack.length - 1; index >= 0; index -= 1) {
+        if (stack[index].tagName === closeName) {
+          matchIndex = index
+          break
+        }
+      }
+      if (matchIndex !== -1) stack.splice(matchIndex)
+      continue
+    }
+
+    const selfClosing = /\/\s*$/.test(token)
+    const openToken = selfClosing ? token.replace(/\/\s*$/, '').trim() : token
+    const openMatch = openToken.match(/^([A-Za-z][\w-]*)([\s\S]*)$/)
+    if (!openMatch) continue
+    const node = {
+      tagName: openMatch[1].toLowerCase(),
+      attributes: openMatch[2] || '',
+      descendantText: ''
+    }
+    nodes.push(node)
+    if (!selfClosing) stack.push(node)
+  }
+
+  return nodes
+}
+
 function detectForbiddenControlCopy(wxmlSource, jsSource) {
   const matches = new Set()
-  const wxmlWithoutComments = wxmlSource.replace(/<!--[\s\S]*?-->/g, '')
   const inherentInteractiveTags = new Set(['button', 'navigator', 'input', 'textarea', 'switch', 'form', 'checkbox', 'radio', 'picker', 'slider'])
-  const wxmlTag = /<([A-Za-z][\w-]*)\b([^>]*)>([\s\S]*?)<\/\1\s*>|<([A-Za-z][\w-]*)\b([^>]*)\/?\s*>/g
   const eventAttribute = /(?:^|\s)(?:(?:capture-)?(?:bind|catch)(?::?[A-Za-z][\w-]*)?)(?=\s*=|\s|$)/i
-  let tagMatch
-  while ((tagMatch = wxmlTag.exec(wxmlWithoutComments))) {
-    const tagName = (tagMatch[1] || tagMatch[4]).toLowerCase()
-    const attributes = tagMatch[2] || tagMatch[5] || ''
-    if (!inherentInteractiveTags.has(tagName) && !eventAttribute.test(attributes)) continue
-    const controlSource = tagMatch[0]
+  for (const element of tokenizeWxmlElements(wxmlSource)) {
+    if (!inherentInteractiveTags.has(element.tagName) && !eventAttribute.test(element.attributes)) continue
+    const controlSource = `${element.attributes}\n${element.descendantText}`
     for (const copy of FORBIDDEN_UI_CONTROL_COPY) {
       if (controlSource.includes(copy)) matches.add(copy)
     }

@@ -7,9 +7,9 @@ const {
   canContinueToJourney
 } = require('../../domain/onboarding-state')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
+const { CONSENT_VERSION, isAcceptedConsent } = require('../../domain/consent')
 
 const JOURNEY_ROUTE = '/pages/journey/journey'
-const CONSENT_VERSION = 'v1'
 
 function success(data) {
   return { ok: true, data }
@@ -26,8 +26,7 @@ function isCanonicalStageId(stageId) {
 function profileCanEnterJourney(profile) {
   return Boolean(profile)
     && isCanonicalStageId(profile.stageId)
-    && Boolean(profile.consent)
-    && profile.consent.accepted === true
+    && isAcceptedConsent(profile.consent)
 }
 
 function safeResult(result, fallbackCode, fallbackMessage) {

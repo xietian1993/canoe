@@ -2,6 +2,7 @@ const { STAGES } = require('../../domain/stages')
 const { buildJourneyViewModel, getCanonicalStage } = require('../../domain/journey-view-model')
 const { validateJourneyRecord } = require('../../domain/journey-record')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
+const { isAcceptedConsent } = require('../../domain/consent')
 
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
 const DETAIL_ROUTE = '/pages/stage-detail/stage-detail'
@@ -13,8 +14,7 @@ function failure(message) {
 function profileCanEnterJourney(profile) {
   return Boolean(profile)
     && Boolean(getCanonicalStage(profile.stageId))
-    && Boolean(profile.consent)
-    && profile.consent.accepted === true
+    && isAcceptedConsent(profile.consent)
 }
 
 function latestPrivateRecord(records) {

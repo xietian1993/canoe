@@ -1,11 +1,13 @@
 const { STAGES } = require('../domain/stages')
 const { validateJourneyRecord } = require('../domain/journey-record')
+const { isAcceptedConsent, isSupportedConsentInput, isValidConsent } = require('../domain/consent')
 
 const STORAGE_KEYS = Object.freeze({
   profile: 'canoe:v1:profile',
   consent: 'canoe:v1:consent',
   journeyRecords: 'canoe:v1:journey-records'
 })
+const CLEAR_LOCAL_ERROR = '未能确认全部本机数据已清除；部分数据可能已经移除，你可以再试一次。'
 
 function success(data) {
   return { ok: true, data }
@@ -89,12 +91,7 @@ function createLocalJourneyRepository(options) {
   }
 
   function readConsent() {
-    return read(STORAGE_KEYS.consent, null, (value) => (
-      isPlainObject(value)
-      && typeof value.accepted === 'boolean'
-      && typeof value.version === 'string'
-      && typeof value.updatedAt === 'number'
-    ))
+    return read(STORAGE_KEYS.consent, null, isValidConsent)
   }
 
   function readProfile() {
@@ -123,7 +120,7 @@ function createLocalJourneyRepository(options) {
     if (!consentResult.ok) {
       return consentResult
     }
-    if (!consentResult.data || consentResult.data.accepted !== true) {
+    if (!isAcceptedConsent(consentResult.data)) {
       return failure('CONSENT_REQUIRED', '请先单独同意敏感信息处理说明。')
     }
     return success(consentResult.data)
@@ -146,7 +143,7 @@ function createLocalJourneyRepository(options) {
     },
 
     saveConsent(consent) {
-      if (!isPlainObject(consent) || typeof consent.accepted !== 'boolean' || typeof consent.version !== 'string' || consent.version.trim() === '') {
+      if (!isSupportedConsentInput(consent)) {
         return Promise.resolve(failure('INVALID_CONSENT', '请确认隐私同意信息。'))
       }
       try {
@@ -211,19 +208,31 @@ function createLocalJourneyRepository(options) {
     },
 
     clearLocalDemoData() {
-      try {
-        if (!storage || typeof storage.remove !== 'function') {
-          throw new Error('Storage adapter is unavailable')
-        }
-        storage.remove(STORAGE_KEYS.profile)
-        storage.remove(STORAGE_KEYS.consent)
-        storage.remove(STORAGE_KEYS.journeyRecords)
-        return Promise.resolve(success(null))
-      } catch (storageError) {
-        return Promise.resolve(failure('STORAGE_WRITE_FAILED', '没有清除成功，请再试一次。'))
+      const keys = Object.values(STORAGE_KEYS)
+      let failed = false
+      if (!storage || typeof storage.remove !== 'function' || typeof storage.get !== 'function') {
+        return Promise.resolve(failure('STORAGE_WRITE_FAILED', CLEAR_LOCAL_ERROR))
       }
+      for (const key of keys) {
+        try {
+          storage.remove(key)
+        } catch (storageError) {
+          failed = true
+        }
+      }
+      for (const key of keys) {
+        try {
+          const value = storage.get(key)
+          if (value !== undefined && value !== null && value !== '') failed = true
+        } catch (storageError) {
+          failed = true
+        }
+      }
+      return Promise.resolve(failed
+        ? failure('STORAGE_WRITE_FAILED', CLEAR_LOCAL_ERROR)
+        : success(null))
     }
   }
 }
 
-module.exports = { STORAGE_KEYS, createLocalJourneyRepository }
+module.exports = { CLEAR_LOCAL_ERROR, STORAGE_KEYS, createLocalJourneyRepository }

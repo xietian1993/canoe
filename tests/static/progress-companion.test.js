@@ -9,6 +9,7 @@ const {
   createProgressPageDefinition,
   isCompleteProfile,
   normalizeNote,
+  requestClearConfirmation,
   returnToJourney,
   validateProgressInput
 } = require('../../miniprogram/pages/progress/progress')
@@ -51,6 +52,8 @@ test('progress controller redirects incomplete profiles and loads a valid privat
   assert.deepEqual(await valid.load(), { ok: true, data: { redirectToOnboarding: false, stageId: 'surgery-recovery' } })
   assert.equal(isCompleteProfile(validProfile()), true)
   assert.equal(isCompleteProfile({ stageId: 'made-up', consent: { accepted: true } }), false)
+  assert.equal(isCompleteProfile({ stageId: 'surgery-recovery', consent: { accepted: true, version: 'v2', updatedAt: 1 } }), false)
+  assert.equal(isCompleteProfile({ stageId: 'surgery-recovery', consent: { accepted: true, version: 'v1', updatedAt: -1 } }), false)
 })
 
 test('progress validation accepts the canonical private form and counts Unicode characters', () => {
@@ -251,6 +254,151 @@ test('progress page clears an abandoned saving state when it becomes visible aga
   assert.equal(page.data.viewState, 'ready')
 })
 
+test('progress lifecycle reload preserves every field after the user edits the initialized form', async () => {
+  const definition = createProgressPageDefinition({
+    getRepository: () => repositoryWith({
+      getProfile: async () => ({ ok: true, data: validProfile() })
+    })
+  })
+  const page = {
+    data: Object.assign({}, definition.data, {
+      form: Object.assign({}, definition.data.form)
+    }),
+    setData(patch) { Object.assign(this.data, patch) },
+    loadProgress() {
+      this._lastLoad = definition.loadProgress.call(this)
+      return this._lastLoad
+    }
+  }
+
+  definition.onShow.call(page)
+  await page._lastLoad
+  definition.onStageSelect.call(page, { detail: { stageId: 'follow-up-life' } })
+  definition.onMoodSelect.call(page, { currentTarget: { dataset: { moodId: 'sad' } } })
+  definition.onNoteInput.call(page, { detail: { value: '这些还想留在这里。' } })
+  definition.onHide.call(page)
+  definition.onShow.call(page)
+  await page._lastLoad
+
+  assert.deepEqual(page.data.form, {
+    stageId: 'follow-up-life',
+    moodId: 'sad',
+    note: '这些还想留在这里。'
+  })
+  assert.equal(page.data.noteCount, 9)
+})
+
+test('local clear confirmation names every local category and requires explicit confirmation', async () => {
+  let modalOptions
+  const confirmed = await requestClearConfirmation((options) => {
+    modalOptions = options
+    options.success({ confirm: false, cancel: true })
+  })
+
+  assert.equal(confirmed, false)
+  assert.equal(modalOptions.confirmText, '确认清除')
+  assert.equal(modalOptions.cancelText, '先保留')
+  assert.match(modalOptions.content, /治疗阶段/)
+  assert.match(modalOptions.content, /隐私同意/)
+  assert.match(modalOptions.content, /全部私密记录/)
+  assert.match(modalOptions.content, /无法恢复/)
+  assert.match(modalOptions.content, /只清除当前设备/)
+})
+
+test('local clear confirmation cancels safely when the native modal cannot be opened', async () => {
+  const outcome = await Promise.race([
+    requestClearConfirmation(() => false),
+    new Promise((resolve) => setImmediate(() => resolve('still-pending')))
+  ])
+
+  assert.equal(outcome, false)
+})
+
+test('progress local clear cancel is a no-op while verified success relaunches onboarding once', async () => {
+  const calls = []
+  let confirm = false
+  const definition = createProgressPageDefinition({
+    confirmClearLocalData: async () => confirm,
+    getRepository: () => repositoryWith({
+      clearLocalDemoData: async () => { calls.push('clear'); return { ok: true, data: null } }
+    }),
+    reLaunchOnboarding: () => calls.push('relaunch')
+  })
+  const page = {
+    data: Object.assign({}, definition.data, {
+      viewState: 'ready',
+      form: { stageId: 'surgery-recovery', moodId: 'sad', note: '保留表单' }
+    }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  const cancelled = await definition.onClearLocalData.call(page)
+  confirm = true
+  const cleared = await definition.onClearLocalData.call(page)
+
+  assert.equal(cancelled.data.cancelled, true)
+  assert.equal(cleared.ok, true)
+  assert.deepEqual(calls, ['clear', 'relaunch'])
+})
+
+test('progress keeps the page and form after a partial clear failure, then allows retry', async () => {
+  const calls = []
+  let attempt = 0
+  const definition = createProgressPageDefinition({
+    confirmClearLocalData: async () => true,
+    getRepository: () => repositoryWith({
+      clearLocalDemoData: async () => {
+        attempt += 1
+        return attempt === 1
+          ? { ok: false, error: { code: 'STORAGE_WRITE_FAILED', message: '部分数据可能已经移除，你可以再试一次。' } }
+          : { ok: true, data: null }
+      }
+    }),
+    reLaunchOnboarding: () => calls.push('relaunch')
+  })
+  const form = { stageId: 'surgery-recovery', moodId: 'sad', note: '这一页先保留' }
+  const page = {
+    data: Object.assign({}, definition.data, { viewState: 'ready', form }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  const first = await definition.onClearLocalData.call(page)
+  assert.equal(first.ok, false)
+  assert.deepEqual(page.data.form, form)
+  assert.match(page.data.clearError, /部分数据可能已经移除/)
+  assert.equal(page.data.isClearing, false)
+
+  const retry = await definition.onClearLocalData.call(page)
+  assert.equal(retry.ok, true)
+  assert.deepEqual(calls, ['relaunch'])
+})
+
+test('progress and companion bottom navigation route journey once and show the exact future toast', () => {
+  const calls = []
+  const progress = createProgressPageDefinition({
+    navigateFromBottomNav: () => calls.push('progress-journey'),
+    showFutureToast: (title) => calls.push(['progress-future', title])
+  })
+  const companion = createCompanionPageDefinition({
+    navigateFromBottomNav: () => calls.push('companion-journey'),
+    showFutureToast: (title) => calls.push(['companion-future', title])
+  })
+
+  progress.onNavSelect({ detail: { id: 'journey' } })
+  progress.onNavSelect({ detail: { id: 'groups' } })
+  progress.onFuture({ detail: { id: 'square' } })
+  companion.onNavSelect({ detail: { id: 'journey' } })
+  companion.onNavSelect({ detail: { id: 'profile' } })
+  companion.onFuture({ detail: { id: 'groups' } })
+
+  assert.deepEqual(calls, [
+    'progress-journey',
+    ['progress-future', '下一阶段开放'],
+    'companion-journey',
+    ['companion-future', '下一阶段开放']
+  ])
+})
+
 test('returnToJourney falls back to a journey relaunch when native back navigation fails', () => {
   const previousWx = global.wx
   const calls = []
@@ -281,11 +429,15 @@ test('progress and companion markup make privacy, canonical choices, calm care, 
   assert.doesNotMatch(progressSource, /分享|公开|公开互助|switch/)
   assert.match(progressSource, /maxlength="200"/)
   assert.match(progressSource, /bindtap="onSave"/)
+  assert.match(progressSource, /本机数据与隐私/)
+  assert.match(progressSource, /bindtap="onClearLocalData"[^>]*>清除本机数据/)
+  assert.match(progressSource, /<bottom-nav[^>]*bind:select="onNavSelect"[^>]*bind:future="onFuture"/)
 
   assert.deepEqual(companion.data.feelings.map((item) => item.label), ['害怕', '难过', '疲惫', '只想安静一下'])
   for (const copy of ['我在这里陪你', '先陪自己慢慢呼吸', '如果此刻有立即危险，或有伤害自己/他人的想法', '12356']) {
     assert.match(companionSource, new RegExp(copy))
   }
   assert.match(companionSource, /companion__urgent-card/)
+  assert.match(companionSource, /<bottom-nav[^>]*bind:select="onNavSelect"[^>]*bind:future="onFuture"/)
   assert.doesNotMatch(companionSource, /<input|<textarea|<form|治疗方案|诊断|保证|医生排名/)
 })

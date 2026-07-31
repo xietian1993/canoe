@@ -23,5 +23,5 @@
     <text class="companion__urgent-title">需要立刻多一份支持时</text>
     <text class="companion__urgent-copy">如果此刻有立即危险，或有伤害自己/他人的想法，请联系身边信任的人、当地紧急援助、负责诊疗的医生或日常就诊医疗机构。12356 全国统一心理援助热线也可以作为额外的心理支持选择，但不能替代紧急援助。</text>
   </view>
-  <bottom-nav active="journey" />
+  <bottom-nav active="journey" bind:select="onNavSelect" bind:future="onFuture" />
 </view>

@@ -18,3 +18,10 @@
 .progress__save-detail { position: relative; z-index: 1; margin: -6rpx 4rpx 16rpx; color: #75695f; font-size: 23rpx; line-height: 1.55; }
 .progress__save { position: relative; z-index: 1; width: 100%; min-height: var(--touch-target); border-radius: var(--radius-control); background: #8d82b5; color: #fff; font-size: 29rpx; line-height: var(--touch-target); box-shadow: 0 12rpx 18rpx rgba(111, 93, 145, .18); }
 .progress__save[disabled] { opacity: .66; }
+.progress__privacy-card { position: relative; z-index: 1; margin-top: 32rpx; padding: 28rpx 30rpx; border: 1rpx solid #ded5c8; border-radius: var(--radius-card); background: rgba(255, 253, 248, .72); }
+.progress__privacy-title, .progress__privacy-copy, .progress__clear-error { display: block; }
+.progress__privacy-title { color: var(--ink); font-size: 29rpx; font-weight: 600; }
+.progress__privacy-copy { margin-top: 12rpx; color: var(--muted-ink); font-size: 24rpx; line-height: 1.65; }
+.progress__clear-error { margin-top: 14rpx; color: #a65349; font-size: 24rpx; line-height: 1.55; }
+.progress__clear { min-height: var(--touch-target); margin-top: 20rpx; border: 1rpx solid #c77b6d; border-radius: var(--radius-control); background: transparent; color: #a65349; font-size: 27rpx; line-height: var(--touch-target); }
+.progress__clear[disabled] { opacity: .58; }
