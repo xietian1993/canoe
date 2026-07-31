@@ -1,6 +1,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const zlib = require('node:zlib')
+const crypto = require('node:crypto')
 
 const APP_ID = 'wx1aae55cd7207f6fe'
 const PAGE_EXTENSIONS = ['.js', '.json', '.wxml', '.wxss']
@@ -9,6 +10,43 @@ const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
 const MAX_ASSET_BYTES = 300 * 1024
 const MAX_PNG_WIDTH = 640
 const MAX_PNG_HEIGHT = 512
+const MAX_PACKAGE_BYTES = Math.floor(1.8 * 1024 * 1024)
+const EXPECTED_PAGES = [
+  'pages/onboarding/onboarding',
+  'pages/journey/journey',
+  'pages/stage-detail/stage-detail',
+  'pages/progress/progress',
+  'pages/companion/companion'
+]
+const EXPECTED_COMPONENTS = ['state-panel', 'privacy-card', 'bottom-nav', 'companion-card', 'stage-path']
+const REQUIRED_BOUNDARY_COPY = [
+  '这里不是诊疗工具',
+  '健康信息属于敏感个人信息',
+  '个人经历，不构成医疗建议',
+  '只记录给自己',
+  '下一阶段开放',
+  '重新加载'
+]
+const FORBIDDEN_UI_CONTROL_COPY = ['私聊', '添加微信', '上传病历', '医院排名', '医生推荐', '用药推荐', '积分', '连续签到']
+const ACCEPTED_PROTOTYPE_PNGS = {
+  'prototypes/mvp/admin/14-review-dashboard.png': '54dac7f32de76e6f5b461210ab33153eacbe7c9b9a3d4fc22d57a31c6f45fa83',
+  'prototypes/mvp/admin/15-review-detail.png': '4667325263c70d9dbf98f0ea1d844f23cd3a7503032532b0d1a8957747cf7890',
+  'prototypes/mvp/admin/16-editorial-content.png': 'f488279706bf2bd8f1b75f2b4606604a43be4299d6c8af52b1d730585de415ff',
+  'prototypes/mvp/contact-sheet/mvp-prototype-contact-sheet.png': 'db1119f0edb4cd59b1d658be84e14d8fcf2023957dc067d1676500ec8a42b8dd',
+  'prototypes/mvp/mobile/01-onboarding-flow.png': '3c99e10ab11f405a8d1e98e7e1ff31a5c302ce861110307c7ac0107b4860cff4',
+  'prototypes/mvp/mobile/02-journey-home.png': 'f47ef9d44ab366554d538f1f4cc7b10e38b61b0356b6121ca326a13076f74e40',
+  'prototypes/mvp/mobile/03-stage-detail.png': '43344740d458bd377365e19efbb629379de6a8dda0fffccc827b7ec0ba0af7cf',
+  'prototypes/mvp/mobile/04-progress-and-mood.png': '60d8c284047f9f869eda72b15930c519ba8196f797c4c5724d8117c48c5850ff',
+  'prototypes/mvp/mobile/05-companion-care.png': '374e3d9c03acac62e25b258473ecd28ff50249c0a27f4669158b6980fc648164',
+  'prototypes/mvp/mobile/06-public-square.png': '58b20f93c9974d5167f0c1c8d32b8f51dcde36694f916ecfd361c604bedf62f9',
+  'prototypes/mvp/mobile/07-post-detail.png': '6d808569adcff329b6335a3fbbfc1bc862970f0b94303cbaf2736110453fed52',
+  'prototypes/mvp/mobile/08-create-post.png': '80b07915f19e1ed95d516a787daf648dec1007100bffad6546e7afad0e127f39',
+  'prototypes/mvp/mobile/09-stage-group.png': 'a8adc95011ae242865c02b6271b501cc0aaf3a7e10c7e1218b08c0948af29d49',
+  'prototypes/mvp/mobile/10-notifications.png': '37c625a295b4098ddda8f54d9140709fcd0857f22a1fe4fbe6cac3c0b5f9b5d5',
+  'prototypes/mvp/mobile/11-profile.png': '248d58e47b4e40e7b019a7b2cae78d015c7bdf00a62f4db5994a1ff29c2e52f5',
+  'prototypes/mvp/mobile/12-journey-history.png': 'c0e06cca501798242f778ce91de7f0e974d4426dc7f2d1e1549bc890f9d48a23',
+  'prototypes/mvp/mobile/13-privacy-settings.png': '9204308ffa294610e374c6698f9cc587959bbae5d838646983c541ed7904ceec'
+}
 
 function readJson(filePath, errors) {
   try {
@@ -74,9 +112,229 @@ function verifyComponents(rootDir, componentNames) {
         errors.push(`Missing component file: ${componentFile}`)
       }
     }
+    const componentConfig = readJson(path.join(componentDir, `${componentName}.json`), errors)
+    if (componentConfig && componentConfig.component !== true) {
+      errors.push(`Component config must set component: true: ${componentName}`)
+    }
   }
 
   return { ok: errors.length === 0, errors }
+}
+
+function listFiles(rootDir) {
+  const files = []
+  function visit(directory) {
+    let entries
+    try {
+      entries = fs.readdirSync(directory, { withFileTypes: true })
+    } catch (error) {
+      return
+    }
+    for (const entry of entries) {
+      const entryPath = path.join(directory, entry.name)
+      if (entry.isDirectory()) visit(entryPath)
+      else if (entry.isFile()) files.push(entryPath)
+    }
+  }
+  visit(rootDir)
+  return files.sort()
+}
+
+function readSource(filePath, errors) {
+  try {
+    return fs.readFileSync(filePath, 'utf8')
+  } catch (error) {
+    errors.push(`Unable to inspect source: ${filePath} (${error.message})`)
+    return ''
+  }
+}
+
+function detectForbiddenControlCopy(wxmlSource, jsSource) {
+  const matches = new Set()
+  const wxmlWithoutComments = wxmlSource.replace(/<!--[\s\S]*?-->/g, '')
+  const interactiveTag = /<(button|navigator|input|textarea|switch|form)\b([^>]*)>([\s\S]*?)<\/\1\s*>|<(input|textarea|switch)\b([^>]*)\/?\s*>/gi
+  let tagMatch
+  while ((tagMatch = interactiveTag.exec(wxmlWithoutComments))) {
+    const controlSource = tagMatch[0]
+    for (const copy of FORBIDDEN_UI_CONTROL_COPY) {
+      if (controlSource.includes(copy)) matches.add(copy)
+    }
+  }
+  const exposedApiCall = /wx\.(?:showToast|showModal|navigateTo|redirectTo|reLaunch|switchTab)\s*\(\s*\{[\s\S]{0,600}?\}\s*\)/g
+  let apiMatch
+  while ((apiMatch = exposedApiCall.exec(jsSource))) {
+    for (const copy of FORBIDDEN_UI_CONTROL_COPY) {
+      if (apiMatch[0].includes(copy)) matches.add(copy)
+    }
+  }
+  return [...matches].sort()
+}
+
+function collectRegisteredComponentNames(rootDir, registeredPages, errors) {
+  const miniprogramDir = path.join(rootDir, 'miniprogram')
+  const components = new Set()
+  for (const page of registeredPages) {
+    const pageConfig = readJson(path.join(miniprogramDir, `${page}.json`), errors)
+    if (!pageConfig || pageConfig.usingComponents === undefined) continue
+    if (!pageConfig.usingComponents || typeof pageConfig.usingComponents !== 'object' || Array.isArray(pageConfig.usingComponents)) {
+      errors.push(`Page usingComponents must be an object: ${page}`)
+      continue
+    }
+    for (const componentPath of Object.values(pageConfig.usingComponents)) {
+      if (typeof componentPath !== 'string') {
+        errors.push(`Component path must be a string: ${page}`)
+        continue
+      }
+      const match = componentPath.match(/^\/components\/([^/]+)\/\1$/)
+      if (!match) {
+        errors.push(`Component path must point to its local component bundle: ${componentPath}`)
+        continue
+      }
+      components.add(match[1])
+    }
+  }
+  return [...components].sort()
+}
+
+function collectRegisteredSources(rootDir, registeredPages, registeredComponents, errors) {
+  const miniprogramDir = path.join(rootDir, 'miniprogram')
+  const files = []
+  for (const page of registeredPages) {
+    files.push(path.join(miniprogramDir, `${page}.wxml`), path.join(miniprogramDir, `${page}.js`))
+  }
+  for (const component of registeredComponents) {
+    const componentBase = path.join(miniprogramDir, 'components', component, component)
+    files.push(`${componentBase}.wxml`, `${componentBase}.js`)
+  }
+  return files.map((filePath) => ({ filePath, source: readSource(filePath, errors) }))
+}
+
+function verifyPrototypeIntegrity(rootDir, prototypeManifest = ACCEPTED_PROTOTYPE_PNGS) {
+  const errors = []
+  const prototypeRoot = path.join(rootDir, 'prototypes', 'mvp')
+  const actualFiles = listFiles(prototypeRoot)
+    .filter((filePath) => path.extname(filePath).toLowerCase() === '.png')
+    .map((filePath) => path.relative(rootDir, filePath).split(path.sep).join('/'))
+    .sort()
+  const expectedFiles = Object.keys(prototypeManifest).sort()
+  const expectedSet = new Set(expectedFiles)
+  const actualSet = new Set(actualFiles)
+  for (const file of expectedFiles) {
+    if (!actualSet.has(file)) errors.push(`Missing accepted prototype asset: ${file}`)
+  }
+  for (const file of actualFiles) {
+    if (!expectedSet.has(file)) errors.push(`Unexpected prototype asset: ${file}`)
+  }
+  const assets = []
+  for (const file of expectedFiles) {
+    const filePath = path.join(rootDir, file)
+    if (!fs.existsSync(filePath)) continue
+    try {
+      const sha256 = crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex')
+      assets.push({ file, sha256 })
+      if (sha256 !== prototypeManifest[file]) errors.push(`Prototype SHA-256 mismatch: ${file}`)
+    } catch (error) {
+      errors.push(`Unable to hash prototype asset: ${file} (${error.message})`)
+    }
+  }
+  return { ok: errors.length === 0, errors, assets, expectedFiles }
+}
+
+function verifyPackageSize(rootDir) {
+  const miniprogramDir = path.join(rootDir, 'miniprogram')
+  const files = listFiles(miniprogramDir)
+  const errors = []
+  let totalBytes = 0
+  for (const filePath of files) {
+    try {
+      totalBytes += fs.statSync(filePath).size
+    } catch (error) {
+      errors.push(`Unable to measure package file: ${filePath} (${error.message})`)
+    }
+  }
+  if (totalBytes >= MAX_PACKAGE_BYTES) {
+    errors.push(`Mini-program package exceeds 1.8 MiB: ${totalBytes} bytes`)
+  }
+  return { ok: errors.length === 0, errors, totalBytes, files }
+}
+
+function scanMiniProgram(rootDir, options = {}) {
+  const errors = []
+  const inspectMiniProgram = options.inspectMiniProgram !== false
+  const prototypeResult = verifyPrototypeIntegrity(rootDir, options.prototypeManifest || ACCEPTED_PROTOTYPE_PNGS)
+  errors.push(...prototypeResult.errors)
+  if (!inspectMiniProgram) {
+    return {
+      ok: errors.length === 0,
+      errors,
+      registeredPages: [],
+      registeredComponents: [],
+      missingRequiredCopy: [],
+      forbiddenCopy: [],
+      assets: [],
+      prototypeAssets: prototypeResult.assets,
+      packageBytes: 0
+    }
+  }
+
+  const projectResult = verifyProject(rootDir)
+  errors.push(...projectResult.errors)
+  const registeredPages = projectResult.pages
+  if (JSON.stringify(registeredPages) !== JSON.stringify(EXPECTED_PAGES)) {
+    errors.push('miniprogram/app.json must register exactly the five MVP pages')
+  }
+  const componentsDir = path.join(rootDir, 'miniprogram', 'components')
+  let actualComponentNames = []
+  try {
+    actualComponentNames = fs.readdirSync(componentsDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort()
+  } catch (error) {
+    errors.push(`Unable to inspect components directory: ${componentsDir} (${error.message})`)
+  }
+  const registeredComponents = collectRegisteredComponentNames(rootDir, registeredPages, errors)
+  const expectedComponents = [...EXPECTED_COMPONENTS].sort()
+  if (JSON.stringify(actualComponentNames) !== JSON.stringify(registeredComponents)) {
+    errors.push('Component directory inventory must match registered components')
+  }
+  if (JSON.stringify(registeredComponents) !== JSON.stringify(expectedComponents)) {
+    errors.push('Registered components must be exactly the five MVP components')
+  }
+  const componentResult = verifyComponents(rootDir, expectedComponents)
+  errors.push(...componentResult.errors)
+  const sources = collectRegisteredSources(rootDir, registeredPages, registeredComponents, errors)
+  const allSource = sources.map((entry) => entry.source).join('\n')
+  const missingRequiredCopy = REQUIRED_BOUNDARY_COPY.filter((copy) => !allSource.includes(copy))
+  for (const copy of missingRequiredCopy) errors.push(`Missing required boundary copy: ${copy}`)
+  const forbiddenCopy = [...new Set(sources.flatMap((entry) => {
+    const isWxml = entry.filePath.endsWith('.wxml')
+    return detectForbiddenControlCopy(isWxml ? entry.source : '', isWxml ? '' : entry.source)
+  }))].sort()
+  for (const copy of forbiddenCopy) errors.push(`Forbidden available UI control: ${copy}`)
+  const assetResult = verifyVisualAssets(rootDir)
+  errors.push(...assetResult.errors)
+  const assetFiles = listFiles(path.join(rootDir, 'miniprogram', 'assets'))
+    .filter((filePath) => path.extname(filePath).toLowerCase() === '.png')
+    .map((filePath) => path.relative(rootDir, filePath).split(path.sep).join('/'))
+    .sort()
+  const expectedAssetFiles = assetResult.assets.map((asset) => asset.file).sort()
+  if (JSON.stringify(assetFiles) !== JSON.stringify(expectedAssetFiles) || assetResult.assets.length !== 3) {
+    errors.push('miniprogram/assets must contain exactly the three generated MVP PNG assets')
+  }
+  const packageResult = verifyPackageSize(rootDir)
+  errors.push(...packageResult.errors)
+  return {
+    ok: errors.length === 0,
+    errors,
+    registeredPages,
+    registeredComponents,
+    missingRequiredCopy,
+    forbiddenCopy,
+    assets: assetResult.assets,
+    prototypeAssets: prototypeResult.assets,
+    packageBytes: packageResult.totalBytes
+  }
 }
 
 function verifyJourneyPages(rootDir) {
@@ -266,18 +524,30 @@ function verifyVisualAssets(rootDir) {
 
 if (require.main === module) {
   const rootDir = path.resolve(__dirname, '..')
-  const projectResult = verifyProject(rootDir)
-  const journeyResult = verifyJourneyPages(rootDir)
-  const componentResult = verifyComponents(rootDir, ['state-panel', 'privacy-card', 'bottom-nav', 'companion-card', 'stage-path'])
-  const assetResult = verifyVisualAssets(rootDir)
-  const errors = [...journeyResult.errors, ...componentResult.errors, ...assetResult.errors]
-  console.log(`pages=${projectResult.pages.length}`)
-  for (const asset of assetResult.assets) {
+  const result = scanMiniProgram(rootDir)
+  console.log(`pages=${result.registeredPages.length}`)
+  console.log(`components=${result.registeredComponents.length}`)
+  console.log(`assets=${result.assets.length}`)
+  console.log(`package_bytes=${result.packageBytes}`)
+  console.log(`prototype_assets=${result.prototypeAssets.length}`)
+  for (const asset of result.assets) {
     console.log(`asset=${asset.file} bytes=${asset.bytes} dimensions=${asset.width}x${asset.height}`)
   }
-  for (const error of errors) console.error(`ERROR=${error}`)
-  console.log(`RESULT=${errors.length === 0 ? 'PASS' : 'FAIL'}`)
-  if (errors.length > 0) process.exitCode = 1
+  for (const error of result.errors) console.error(`ERROR=${error}`)
+  console.log(`RESULT=${result.ok ? 'PASS' : 'FAIL'}`)
+  if (!result.ok) process.exitCode = 1
 }
 
-module.exports = { parsePng, verifyComponents, verifyJourneyPages, verifyProject, verifyVisualAssets }
+module.exports = {
+  ACCEPTED_PROTOTYPE_PNGS,
+  FORBIDDEN_UI_CONTROL_COPY,
+  REQUIRED_BOUNDARY_COPY,
+  parsePng,
+  scanMiniProgram,
+  verifyComponents,
+  verifyJourneyPages,
+  verifyPackageSize,
+  verifyProject,
+  verifyPrototypeIntegrity,
+  verifyVisualAssets
+}
