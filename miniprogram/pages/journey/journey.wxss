@@ -35,7 +35,7 @@ button::after { border: 0; }
 
 .journey__header {
   position: relative;
-  z-index: 4;
+  z-index: 10;
   box-sizing: border-box;
   min-height: 204rpx;
   padding: calc(env(safe-area-inset-top) + 34rpx) 38rpx 8rpx;
@@ -116,7 +116,7 @@ button::after { border: 0; }
   position: relative;
   width: 750rpx;
   height: 1125rpx;
-  margin-top: -8rpx;
+  margin-top: -144rpx;
   overflow: hidden;
 }
 
@@ -236,7 +236,7 @@ button::after { border: 0; }
 .journey__mascot--3 { left: 280rpx; top: 660rpx; }
 .journey__mascot--4 { left: 178rpx; top: 452rpx; }
 .journey__mascot--5 { left: 430rpx; top: 512rpx; }
-.journey__mascot--6 { left: 585rpx; top: 342rpx; }
+.journey__mascot--6 { left: 585rpx; top: 552rpx; }
 .journey__mascot--7 { left: 342rpx; top: 216rpx; }
 .journey__mascot--8 { left: 586rpx; top: 88rpx; }
 
