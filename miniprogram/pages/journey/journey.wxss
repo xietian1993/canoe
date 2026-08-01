@@ -13,6 +13,8 @@ button::after { border: 0; }
 .journey__state {
   box-sizing: border-box;
   min-height: 78vh;
+  padding: 120rpx 34rpx 140rpx;
+  padding-top: calc(constant(safe-area-inset-top) + 120rpx);
   padding: calc(env(safe-area-inset-top) + 120rpx) 34rpx 140rpx;
 }
 
@@ -38,6 +40,8 @@ button::after { border: 0; }
   z-index: 10;
   box-sizing: border-box;
   min-height: 204rpx;
+  padding: 68rpx 38rpx 8rpx;
+  padding: calc(constant(safe-area-inset-top) + 34rpx) 38rpx 8rpx;
   padding: calc(env(safe-area-inset-top) + 34rpx) 38rpx 8rpx;
   background: linear-gradient(180deg, rgba(250, 246, 237, .99) 0%, rgba(250, 246, 237, .94) 82%, rgba(250, 246, 237, 0) 100%);
 }
@@ -116,7 +120,7 @@ button::after { border: 0; }
   position: relative;
   width: 750rpx;
   height: 1125rpx;
-  margin-top: -144rpx;
+  margin-top: -80rpx;
   overflow: hidden;
 }
 

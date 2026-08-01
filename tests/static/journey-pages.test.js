@@ -68,7 +68,7 @@ test('journey home renders the approved watercolor garden as native interactive 
   const stageSixTop = Number(style.match(/\.journey__stage--6\s*\{[^}]*top:\s*(\d+)rpx/s)?.[1])
   const mascotSixTop = Number(style.match(/\.journey__mascot--6\s*\{[^}]*top:\s*(\d+)rpx/s)?.[1])
 
-  assert.ok(mapOffset <= -120, 'the illustration should tuck beneath the header instead of leaving a large blank band')
+  assert.ok(mapOffset <= -64, 'the illustration should tuck beneath the header instead of leaving a large blank band')
   assert.ok(
     mascotSixTop - (stageSixTop + 160) >= 20,
     'stage 6 and its companion should keep separate touch targets'

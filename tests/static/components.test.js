@@ -6,7 +6,7 @@ const path = require('node:path')
 const zlib = require('node:zlib')
 
 const { parsePng, verifyComponents, verifyVisualAssets } = require('../../scripts/verify-miniprogram')
-const { NAV_ITEMS } = require('../../miniprogram/components/bottom-nav/bottom-nav')
+const { NAV_ITEMS, createBottomNavDefinition } = require('../../miniprogram/components/bottom-nav/bottom-nav')
 const { buildStageTopology } = require('../../miniprogram/components/stage-path/stage-path')
 const { STAGES } = require('../../miniprogram/domain/stages')
 
@@ -64,6 +64,22 @@ test('bottom navigation uses stable geometric icons instead of font glyphs', () 
     assert.match(source, new RegExp(`item\\.iconType === '${type}'`))
   }
   assert.match(source, /aria-hidden="true"/)
+})
+
+test('bottom navigation keeps its controls above the iPhone home indicator', () => {
+  const definition = createBottomNavDefinition({
+    getWxApi: () => ({
+      getWindowInfo: () => ({ screenHeight: 844, safeArea: { bottom: 810 } })
+    })
+  })
+  const component = {
+    data: Object.assign({}, definition.data),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  definition.lifetimes.attached.call(component)
+
+  assert.equal(component.data.safeBottomStyle, 'padding-bottom: calc(14rpx + 34px);')
 })
 
 test('companion card always renders the platform virtual companion identity itself', () => {

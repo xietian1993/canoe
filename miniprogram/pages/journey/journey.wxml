@@ -9,7 +9,7 @@
   </view>
 
   <block wx:else>
-    <view class="journey__header">
+    <view class="journey__header" style="{{headerStyle}}">
       <text class="journey__title">慢慢走，也是在向前</text>
       <view class="journey__status">
         <text class="journey__status-text">此刻在「{{currentStage.label}}」</text>

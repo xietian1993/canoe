@@ -4,6 +4,7 @@ const { validateJourneyRecord } = require('../../domain/journey-record')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
 const { isAcceptedConsent } = require('../../domain/consent')
 const { selectFeeling } = require('../../domain/companion-state')
+const { resolveHeaderTopPx } = require('../../utils/safe-area')
 
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
 const DETAIL_ROUTE = '/pages/stage-detail/stage-detail'
@@ -116,6 +117,9 @@ function createJourneyPageDefinition(options) {
   const navigateTo = options && typeof options.navigateTo === 'function'
     ? options.navigateTo
     : (navigationOptions) => callWx('navigateTo', navigationOptions)
+  const getWxApi = options && typeof options.getWxApi === 'function'
+    ? options.getWxApi
+    : () => (typeof wx !== 'undefined' ? wx : null)
 
   return {
     data: {
@@ -124,7 +128,12 @@ function createJourneyPageDefinition(options) {
       stages: [],
       currentStage: null,
       latestRecord: null,
-      companion: Object.assign({}, DEFAULT_COMPANION)
+      companion: Object.assign({}, DEFAULT_COMPANION),
+      headerStyle: ''
+    },
+
+    onLoad() {
+      this.applySafeLayout()
     },
 
     onShow() {
@@ -137,6 +146,12 @@ function createJourneyPageDefinition(options) {
 
     onUnload() {
       this._loadToken = (this._loadToken || 0) + 1
+    },
+
+    applySafeLayout() {
+      const headerTopPx = resolveHeaderTopPx(getWxApi())
+      if (headerTopPx === null) return
+      this.setData({ headerStyle: `padding-top: ${headerTopPx}px;` })
     },
 
     async loadJourney() {

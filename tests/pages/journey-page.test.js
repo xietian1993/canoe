@@ -8,6 +8,7 @@ const {
   latestPrivateRecord,
   profileCanEnterJourney
 } = require('../../miniprogram/pages/journey/journey')
+const { resolveHeaderTopPx } = require('../../miniprogram/utils/safe-area')
 
 function validRecord(overrides = {}) {
   return Object.assign({
@@ -59,6 +60,24 @@ test('journey opens onboarding in isolated stage edit mode', () => {
 
   assert.equal(EDIT_STAGE_ROUTE, '/pages/onboarding/onboarding?mode=edit-stage')
   assert.deepEqual(routes, [EDIT_STAGE_ROUTE])
+})
+
+test('journey custom header starts below the iPhone menu capsule and notch', () => {
+  const wxApi = {
+    getWindowInfo: () => ({ statusBarHeight: 47 }),
+    getMenuButtonBoundingClientRect: () => ({ bottom: 91 })
+  }
+  const definition = createJourneyPageDefinition({ getWxApi: () => wxApi })
+  const page = {
+    data: Object.assign({}, definition.data),
+    setData(patch) { Object.assign(this.data, patch) },
+    applySafeLayout: definition.applySafeLayout
+  }
+
+  definition.onLoad.call(page)
+
+  assert.equal(resolveHeaderTopPx(wxApi), 101)
+  assert.equal(page.data.headerStyle, 'padding-top: 101px;')
 })
 
 test('journey garden stage buttons open the canonical stage detail page', () => {

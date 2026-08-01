@@ -1,4 +1,4 @@
-<view class="bottom-nav" role="navigation">
+<view class="bottom-nav" style="{{safeBottomStyle}}" role="navigation">
   <button wx:for="{{items}}" wx:key="id" class="bottom-nav__item {{active === item.id ? 'bottom-nav__item--active' : ''}}" data-item="{{item}}" bindtap="onTap" aria-label="{{item.label}}">
     <view class="bottom-nav__icon" aria-hidden="true">
       <view wx:if="{{item.iconType === 'journey'}}" class="bottom-nav__journey">
