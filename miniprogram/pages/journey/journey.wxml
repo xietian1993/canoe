@@ -1,47 +1,81 @@
 <view class="journey">
-  <image class="journey__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
-
   <view wx:if="{{viewState === 'loading'}}" class="journey__loading" role="status">
     <view class="journey__loading-dot"></view>
     <text>正在打开你的旅程…</text>
   </view>
 
-  <state-panel wx:elif="{{viewState === 'error'}}" mode="error" title="旅程暂时没有打开" description="{{errorMessage}}" bind:retry="onRetry" />
+  <view wx:elif="{{viewState === 'error'}}" class="journey__state">
+    <state-panel mode="error" title="旅程暂时没有打开" description="{{errorMessage}}" bind:retry="onRetry" />
+  </view>
 
   <block wx:else>
     <view class="journey__header">
-      <text class="journey__eyebrow">陪你慢慢走</text>
       <text class="journey__title">慢慢走，也是在向前</text>
-      <text class="journey__lead">你现在在「{{currentStage.label}}」。这条路可以按自己的速度走。</text>
+      <view class="journey__status">
+        <text class="journey__status-text">此刻在「{{currentStage.label}}」</text>
+        <button class="journey__edit" bindtap="onEditStage" aria-label="重新选择治疗阶段">调整阶段</button>
+      </view>
+      <view class="journey__flourish" aria-hidden="true">
+        <view class="journey__flourish-line"></view>
+        <text class="journey__flourish-leaf">❧</text>
+      </view>
     </view>
 
-    <view class="journey__current-card">
-      <text class="journey__section-kicker">现在这一站</text>
-      <text class="journey__current-title">{{currentStage.label}}</text>
-      <text class="journey__current-summary">{{currentStage.summary}}</text>
-      <button class="journey__primary" bindtap="onViewCurrentStage">查看这个阶段</button>
-      <button class="journey__edit-stage" bindtap="onEditStage">重新选择治疗阶段</button>
+    <view class="journey__map" aria-label="八阶段治疗旅程地图">
+      <image class="journey__map-art" src="/assets/journey/journey-map.jpg" mode="aspectFill" />
+
+      <button
+        wx:for="{{stages}}"
+        wx:key="id"
+        class="journey__stage journey__stage--{{item.order}} {{item.current ? 'journey__stage--current' : ''}} {{item.reached ? 'journey__stage--reached' : ''}} {{item.optional ? 'journey__stage--optional' : ''}}"
+        data-stage-id="{{item.id}}"
+        bindtap="onStageSelect"
+        aria-label="查看这个阶段：{{item.label}}"
+      >
+        <text class="journey__stage-number">{{item.order}}</text>
+        <text class="journey__stage-label">{{item.label}}</text>
+        <text wx:if="{{item.optional}}" class="journey__stage-note">可跳过</text>
+      </button>
+
+      <button
+        class="journey__mascot journey__mascot--{{currentStage.order}}"
+        bindtap="onOpenCompanion"
+        aria-label="我想被陪一会儿"
+      >
+        <image class="journey__mascot-image" src="/assets/companion/companion-neutral.png" mode="aspectFit" />
+        <text class="journey__mascot-copy">我想被陪一会儿</text>
+      </button>
     </view>
 
-    <view class="journey__path-card">
-      <text class="journey__section-title">我的治疗旅程</text>
-      <text class="journey__section-note">术前治疗是一条可跳过的支路，是否经历它取决于个人情况。</text>
-      <stage-path stages="{{stages}}" current-stage-id="{{currentStage.id}}" bind:select="onStageSelect" />
-    </view>
+    <view class="journey__shortcuts">
+      <button class="journey__shortcut journey__shortcut--mentor" bindtap="onViewCurrentStage" aria-label="问问过来人，查看当前阶段">
+        <image class="journey__shortcut-art" src="/assets/journey/shortcut-envelope.jpg" mode="aspectFill" />
+        <view class="journey__shortcut-shade"></view>
+        <text class="journey__shortcut-title">问问过来人</text>
+        <text class="journey__shortcut-caption">看看她们走过这一程的留言</text>
+        <text class="journey__shortcut-arrow">›</text>
+      </button>
 
-    <view class="journey__record-card">
-      <text class="journey__section-title">最新一条仅自己可见的记录</text>
-      <block wx:if="{{latestRecord}}">
-        <text class="journey__record-note">{{latestRecord.note || '你为自己留下一次安静的记录。'}}</text>
-      </block>
-      <text wx:else class="journey__record-empty">还没有记录也没关系，想说的时候再写下第一句。</text>
-      <button class="journey__secondary" bindtap="onRecordProgress">记录今天的一小步</button>
-    </view>
+      <button class="journey__shortcut journey__shortcut--record" bindtap="onRecordProgress" aria-label="记录今天的一小步">
+        <image class="journey__shortcut-art" src="/assets/journey/shortcut-journal.jpg" mode="aspectFill" />
+        <view class="journey__shortcut-shade"></view>
+        <text class="journey__shortcut-title">此刻想说</text>
+        <text class="journey__shortcut-caption">{{latestRecord ? '今天也留下了自己的脚印' : '把今天的一小步写给自己'}}</text>
+        <text class="journey__shortcut-arrow">›</text>
+      </button>
 
-    <companion-card pose="breathe" title="想先安静一会儿吗？" description="不用解释得很完整，陪伴会在这里等你。" />
-    <button class="journey__companion-action" bindtap="onOpenCompanion">我想被陪一会儿</button>
+      <button class="journey__shortcut journey__shortcut--group" bindtap="onFuture" aria-label="安心小组，下一阶段开放">
+        <image class="journey__shortcut-art" src="/assets/journey/shortcut-group.jpg" mode="aspectFill" />
+        <view class="journey__group-shade"></view>
+        <text class="journey__shortcut-title">安心小组</text>
+        <text class="journey__group-caption">同阶段的她们，会在这里彼此陪伴</text>
+        <text class="journey__future-badge">下一阶段开放</text>
+        <text class="journey__shortcut-arrow">›</text>
+      </button>
+    </view>
   </block>
 
-  <text class="journey__future-note">其他入口将在下一阶段开放</text>
-  <bottom-nav active="journey" bind:future="onFuture" />
+  <view class="journey__nav">
+    <bottom-nav active="journey" bind:future="onFuture" />
+  </view>
 </view>

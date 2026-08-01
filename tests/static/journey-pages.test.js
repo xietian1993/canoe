@@ -7,6 +7,8 @@ const { verifyJourneyPages } = require('../../scripts/verify-miniprogram')
 
 const rootDir = path.resolve(__dirname, '../..')
 const journeyPage = path.join(rootDir, 'miniprogram/pages/journey/journey.wxml')
+const journeyStyle = path.join(rootDir, 'miniprogram/pages/journey/journey.wxss')
+const journeyConfig = path.join(rootDir, 'miniprogram/pages/journey/journey.json')
 const detailPage = path.join(rootDir, 'miniprogram/pages/stage-detail/stage-detail.wxml')
 
 test('journey verifier confirms all five registered pages have complete native bundles', () => {
@@ -22,21 +24,53 @@ test('journey verifier confirms all five registered pages have complete native b
   ])
 })
 
-test('journey home offers the supported path, private reflection and future navigation', () => {
+test('journey home renders the approved watercolor garden as native interactive layers', () => {
   const source = fs.readFileSync(journeyPage, 'utf8')
+  const style = fs.readFileSync(journeyStyle, 'utf8')
+  const config = JSON.parse(fs.readFileSync(journeyConfig, 'utf8'))
 
   for (const copy of [
     '慢慢走，也是在向前',
+    '问问过来人',
+    '此刻想说',
+    '安心小组',
     '查看这个阶段',
     '记录今天的一小步',
     '我想被陪一会儿',
-    '最新一条仅自己可见的记录',
     '下一阶段开放'
   ]) {
     assert.match(source, new RegExp(copy))
   }
-  assert.match(source, /<stage-path[^>]*bind:select="onStageSelect"/)
+
+  assert.equal(config.navigationStyle, 'custom')
+  assert.match(source, /src="\/assets\/journey\/journey-map\.jpg"/)
+  assert.match(source, /wx:for="\{\{stages\}\}"/)
+  assert.match(source, /data-stage-id="\{\{item\.id\}\}"[^>]*bindtap="onStageSelect"/)
+  assert.match(source, /item\.current/)
+  assert.match(source, /item\.reached/)
+  assert.match(source, /item\.optional/)
+  assert.doesNotMatch(source, /<stage-path/)
   assert.match(source, /<state-panel[^>]*bind:retry="onRetry"/)
+  assert.match(style, /\.journey__nav\s*\{[^}]*position:\s*fixed/s)
+
+  for (let order = 1; order <= 8; order += 1) {
+    assert.match(style, new RegExp(`\\.journey__stage--${order}\\s*\\{`))
+    assert.match(style, new RegExp(`\\.journey__mascot--${order}\\s*\\{`))
+  }
+
+  for (const asset of [
+    'journey-map.jpg',
+    'shortcut-envelope.jpg',
+    'shortcut-journal.jpg',
+    'shortcut-group.jpg'
+  ]) {
+    const assetPath = path.join(rootDir, 'miniprogram/assets/journey', asset)
+    assert.equal(fs.existsSync(assetPath), true, `${asset} should be packaged locally`)
+    const stat = fs.lstatSync(assetPath)
+    assert.equal(stat.isSymbolicLink(), false, `${asset} must not be a symlink`)
+    assert.ok(stat.size > 0, `${asset} must not be empty`)
+    assert.ok(stat.size < 450 * 1024, `${asset} should remain package-friendly`)
+  }
 })
 
 test('stage detail keeps prototype cards transparent and excludes treatment or group-availability claims', () => {

@@ -59,3 +59,20 @@ test('journey opens onboarding in isolated stage edit mode', () => {
   assert.equal(EDIT_STAGE_ROUTE, '/pages/onboarding/onboarding?mode=edit-stage')
   assert.deepEqual(routes, [EDIT_STAGE_ROUTE])
 })
+
+test('journey garden stage buttons open the canonical stage detail page', () => {
+  const routes = []
+  const definition = createJourneyPageDefinition({
+    navigateTo: (options) => routes.push(options.url)
+  })
+  const page = { openStage: definition.openStage }
+
+  definition.onStageSelect.call(page, {
+    currentTarget: { dataset: { stageId: 'follow-up-life' } }
+  })
+  definition.onStageSelect.call(page, {
+    currentTarget: { dataset: { stageId: 'not-a-stage' } }
+  })
+
+  assert.deepEqual(routes, ['/pages/stage-detail/stage-detail?stageId=follow-up-life'])
+})

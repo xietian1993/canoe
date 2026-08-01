@@ -137,11 +137,16 @@ function createJourneyPageDefinition(options) {
 
     openStage(stageId) {
       if (!getCanonicalStage(stageId)) return
-      callWx('navigateTo', { url: `${DETAIL_ROUTE}?stageId=${encodeURIComponent(stageId)}` })
+      navigateTo({ url: `${DETAIL_ROUTE}?stageId=${encodeURIComponent(stageId)}` })
     },
 
     onStageSelect(event) {
-      this.openStage(event && event.detail && event.detail.stageId)
+      const componentStageId = event && event.detail && event.detail.stageId
+      const buttonStageId = event
+        && event.currentTarget
+        && event.currentTarget.dataset
+        && event.currentTarget.dataset.stageId
+      this.openStage(componentStageId || buttonStageId)
     },
 
     onViewCurrentStage() {
