@@ -15,6 +15,8 @@ function unavailableRepository() {
     getProfile: unavailable,
     saveConsent: unavailable,
     saveStage: unavailable,
+    listCustomMoods: unavailable,
+    saveCustomMood: unavailable,
     listJourneyRecords: unavailable,
     addJourneyRecord: unavailable,
     clearLocalDemoData: unavailable

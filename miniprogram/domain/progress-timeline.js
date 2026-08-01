@@ -1,5 +1,5 @@
 const { STAGES } = require('./stages')
-const { MOODS } = require('./moods')
+const { resolveMood } = require('./moods')
 const { validateJourneyRecord } = require('./journey-record')
 
 function pad2(value) {
@@ -18,7 +18,7 @@ function toProgressTimelineItem(record) {
   if (!validateJourneyRecord(record).ok) return null
 
   const stage = STAGES.find((item) => item.id === record.stageId)
-  const mood = MOODS.find((item) => item.id === record.moodId)
+  const mood = resolveMood(record.moodId, record.moodLabel)
   if (!stage || !mood) return null
 
   const date = new Date(record.createdAt)

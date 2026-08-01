@@ -14,6 +14,7 @@ const {
 } = require('../../miniprogram/pages/progress/progress')
 const { createCompanionPageDefinition } = require('../../miniprogram/pages/companion/companion')
 const { buildProgressTimeline } = require('../../miniprogram/domain/progress-timeline')
+const { MOODS, createCustomMood } = require('../../miniprogram/domain/moods')
 const {
   CLEAR_NAVIGATION_NOTICE,
   requestClearConfirmation
@@ -38,6 +39,8 @@ function validProfile() {
 function repositoryWith(overrides = {}) {
   return Object.assign({
     getProfile: async () => ({ ok: true, data: validProfile() }),
+    listCustomMoods: async () => ({ ok: true, data: [] }),
+    saveCustomMood: async (label) => ({ ok: true, data: createCustomMood(label) }),
     listJourneyRecords: async () => ({ ok: true, data: [] }),
     saveStage: async () => ({ ok: true, data: { stageId: 'surgery-recovery' } }),
     addJourneyRecord: async () => ({ ok: true, data: { id: '1-1' } })
@@ -79,6 +82,7 @@ test('progress controller redirects incomplete profiles and loads a valid privat
     data: {
       redirectToOnboarding: false,
       stageId: 'surgery-recovery',
+      moods: MOODS,
       timeline: buildProgressTimeline([journeyRecord])
     }
   })
@@ -99,6 +103,46 @@ test('progress treats a record read failure as an error instead of an empty time
 
   assert.equal(result.ok, false)
   assert.equal(result.error.message, '暂时没能读取你的记录，请重新加载。')
+})
+
+test('progress loads saved custom moods and saves a new label for immediate selection', async () => {
+  const savedMood = createCustomMood('松了一口气')
+  const loaded = createProgressController({
+    repository: repositoryWith({
+      listCustomMoods: async () => ({ ok: true, data: [savedMood] })
+    })
+  })
+  assert.deepEqual((await loaded.load()).data.moods, MOODS.concat(savedMood))
+
+  const calls = []
+  const definition = createProgressPageDefinition({
+    getRepository: () => repositoryWith({
+      saveCustomMood: async (label) => {
+        calls.push(label)
+        return { ok: true, data: savedMood }
+      }
+    })
+  })
+  const page = {
+    data: Object.assign({}, definition.data, {
+      viewState: 'ready',
+      customMoodInput: '  松了一口气  ',
+      isCustomMoodComposerOpen: true,
+      form: { stageId: 'surgery-recovery', moodId: '', note: '' }
+    }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  const result = await definition.onSaveCustomMood.call(page)
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(calls, ['  松了一口气  '])
+  assert.equal(page.data.form.moodId, savedMood.id)
+  assert.equal(page.data.form.moodLabel, savedMood.label)
+  assert.equal(page.data.moods.filter((item) => item.id === savedMood.id).length, 1)
+  assert.equal(page.data.customMoodInput, '')
+  assert.equal(page.data.isCustomMoodComposerOpen, false)
+  assert.match(page.data.customMoodNotice, /已保存到本机/)
 })
 
 test('progress validation accepts the canonical private form and counts Unicode characters', () => {
@@ -382,6 +426,7 @@ test('local clear confirmation names every local category and requires explicit 
   assert.equal(modalOptions.cancelText, '先保留')
   assert.match(modalOptions.content, /治疗阶段/)
   assert.match(modalOptions.content, /隐私同意/)
+  assert.match(modalOptions.content, /自定义感受标签/)
   assert.match(modalOptions.content, /全部私密记录/)
   assert.match(modalOptions.content, /无法恢复/)
   assert.match(modalOptions.content, /只清除当前设备/)
@@ -607,6 +652,10 @@ test('progress and companion markup make privacy, canonical choices, calm care, 
 
   assert.match(progressSource, /<stage-path[^>]*stages="{{stages}}"/)
   assert.match(progressSource, /wx:for="{{moods}}"/)
+  assert.match(progressSource, /bindtap="onToggleCustomMood"[^>]*>\+ 自定义感受/)
+  assert.match(progressSource, /maxlength="12"[^>]*bindinput="onCustomMoodInput"/)
+  assert.match(progressSource, /bindtap="onSaveCustomMood"/)
+  assert.match(progressSource, /保存后，下次记录时还能继续选择/)
   assert.match(progressSource, /只记录给自己/)
   assert.doesNotMatch(progressSource, /分享|公开|公开互助|switch/)
   assert.match(progressSource, /maxlength="200"/)

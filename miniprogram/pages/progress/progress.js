@@ -1,5 +1,5 @@
 const { STAGES } = require('../../domain/stages')
-const { MOODS } = require('../../domain/moods')
+const { MAX_CUSTOM_MOOD_LENGTH, MOODS } = require('../../domain/moods')
 const { validateJourneyRecord, MAX_NOTE_LENGTH } = require('../../domain/journey-record')
 const {
   buildProgressTimeline,
@@ -48,6 +48,7 @@ function validateProgressInput(input) {
   return validateJourneyRecord({
     stageId: input && input.stageId,
     moodId: input && input.moodId,
+    moodLabel: input && input.moodLabel,
     note: noteResult.data,
     operationId: input && input.operationId
   })
@@ -76,6 +77,8 @@ function createProgressController(options) {
       const result = await invoke(repository, 'getProfile', [], '暂时没能读取你的旅程，请重新加载。')
       if (!result.ok) return result
       if (!isCompleteProfile(result.data)) return { ok: true, data: { redirectToOnboarding: true } }
+      const moodsResult = await invoke(repository, 'listCustomMoods', [], '暂时没能读取自定义感受，请重新加载。')
+      if (!moodsResult.ok) return moodsResult
       const recordsResult = await invoke(repository, 'listJourneyRecords', [], '暂时没能读取你的记录，请重新加载。')
       if (!recordsResult.ok) return recordsResult
       return {
@@ -83,6 +86,7 @@ function createProgressController(options) {
         data: {
           redirectToOnboarding: false,
           stageId: result.data.stageId,
+          moods: MOODS.concat(moodsResult.data),
           timeline: buildProgressTimeline(recordsResult.data)
         }
       }
@@ -94,6 +98,7 @@ function createProgressController(options) {
         moodId: input && input.moodId,
         note: input && input.note
       }
+      if (input && input.moodLabel !== undefined) form.moodLabel = input.moodLabel
       if (operationId !== undefined) form.operationId = operationId
       const validation = validateProgressInput(form)
       if (!validation.ok) return failure(validation.error.message, form)
@@ -104,6 +109,20 @@ function createProgressController(options) {
       const recordResult = await invoke(repository, 'addJourneyRecord', [validation.data], SAVE_ERROR)
       if (!recordResult.ok) return { ok: false, error: { message: SAVE_ERROR, detail: PARTIAL_SAVE_DETAIL }, data: form }
       return { ok: true, data: recordResult.data }
+    },
+
+    async saveCustomMood(label) {
+      const fallbackMessage = '自定义感受没有保存成功，请再试一次。'
+      try {
+        if (!repository || typeof repository.saveCustomMood !== 'function') return failure(fallbackMessage)
+        const result = await repository.saveCustomMood(label)
+        if (result && result.ok === true) return result
+        const safeCodes = ['EMPTY_CUSTOM_MOOD', 'INVALID_CUSTOM_MOOD', 'CUSTOM_MOOD_TOO_LONG', 'CUSTOM_MOOD_LIMIT']
+        if (result && result.error && safeCodes.includes(result.error.code) && typeof result.error.message === 'string') return result
+        return failure(fallbackMessage)
+      } catch (error) {
+        return failure(fallbackMessage)
+      }
     }
   }
 }
@@ -114,7 +133,7 @@ function createOperationId() {
 }
 
 function formFingerprint(form) {
-  return [form.stageId, form.moodId, form.note].join('\u0000')
+  return [form.stageId, form.moodId, form.moodLabel || '', form.note].join('\u0000')
 }
 
 function callWx(method, options) {
@@ -208,6 +227,12 @@ function createProgressPageDefinition(options) {
       clearNotice: '',
       saveDetail: '',
       saveNotice: '',
+      customMoodInput: '',
+      customMoodCount: 0,
+      customMoodError: '',
+      customMoodNotice: '',
+      isCustomMoodComposerOpen: false,
+      isSavingMood: false,
       stages: STAGES,
       moods: MOODS,
       timeline: [],
@@ -253,6 +278,7 @@ function createProgressPageDefinition(options) {
       this.setData({
         viewState: 'ready',
         form,
+        moods: result.data.moods,
         noteCount: Array.from(form.note || '').length,
         timeline: result.data.timeline
       })
@@ -286,10 +312,85 @@ function createProgressPageDefinition(options) {
     onMoodSelect(event) {
       if (this._submission && !this._submission.settled) return
       const moodId = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.moodId
-      if (!MOODS.some((mood) => mood.id === moodId)) return
+      const mood = this.data.moods.find((item) => item.id === moodId)
+      if (!mood) return
+      const form = {
+        stageId: this.data.form.stageId,
+        moodId: mood.id,
+        note: this.data.form.note
+      }
+      if (mood.custom) form.moodLabel = mood.label
       this._formDirty = true
-      this.setData({ form: Object.assign({}, this.data.form, { moodId }), inlineError: '', saveNotice: '' })
+      this.setData({ form, inlineError: '', saveNotice: '', customMoodNotice: '' })
       invalidateSettledSubmission(this)
+    },
+
+    onToggleCustomMood() {
+      if (this.data.isSaving || this.data.isSavingMood) return
+      this.setData({
+        isCustomMoodComposerOpen: !this.data.isCustomMoodComposerOpen,
+        customMoodError: '',
+        customMoodNotice: ''
+      })
+    },
+
+    onCustomMoodInput(event) {
+      if (this.data.isSaving || this.data.isSavingMood) return
+      const value = event && event.detail && event.detail.value
+      const input = typeof value === 'string'
+        ? Array.from(value).slice(0, MAX_CUSTOM_MOOD_LENGTH).join('')
+        : ''
+      this.setData({
+        customMoodInput: input,
+        customMoodCount: Array.from(input).length,
+        customMoodError: '',
+        customMoodNotice: ''
+      })
+    },
+
+    async onSaveCustomMood() {
+      if (this._customMoodSavePromise) return this._customMoodSavePromise
+      if (this.data.isSaving || this.data.isSavingMood) return
+      this.setData({ isSavingMood: true, customMoodError: '', customMoodNotice: '' })
+      const pending = createProgressController({ repository: getRepository() })
+        .saveCustomMood(this.data.customMoodInput)
+        .then((result) => {
+          if (!result.ok) {
+            this.setData({ isSavingMood: false, customMoodError: result.error.message })
+            return result
+          }
+          const mood = result.data
+          const moods = this.data.moods.some((item) => item.id === mood.id)
+            ? this.data.moods.slice()
+            : this.data.moods.concat(mood)
+          const form = {
+            stageId: this.data.form.stageId,
+            moodId: mood.id,
+            note: this.data.form.note
+          }
+          if (mood.custom) form.moodLabel = mood.label
+          this._formDirty = true
+          this.setData({
+            moods,
+            form,
+            isSavingMood: false,
+            isCustomMoodComposerOpen: false,
+            customMoodInput: '',
+            customMoodCount: 0,
+            customMoodError: '',
+            customMoodNotice: '已保存到本机，下次记录时还能继续选择',
+            inlineError: '',
+            saveNotice: ''
+          })
+          invalidateSettledSubmission(this)
+          return result
+        })
+      this._customMoodSavePromise = pending
+      try {
+        return await pending
+      } finally {
+        this._customMoodSavePromise = null
+      }
     },
 
     onNoteInput(event) {

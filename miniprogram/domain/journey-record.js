@@ -1,5 +1,5 @@
 const { STAGES } = require('./stages')
-const { MOODS } = require('./moods')
+const { resolveMood } = require('./moods')
 
 const MAX_NOTE_LENGTH = 200
 const OPERATION_ID_PATTERN = /^op_[A-Za-z0-9_-]{16,64}$/
@@ -10,14 +10,15 @@ function error(code, message) {
 
 /**
  * Validates one self-authored record without adding a public sharing choice.
- * @param {{stageId: string, moodId: string, note: string}} input
- * @returns {{ok: true, data: {stageId: string, moodId: string, note: string, visibility: 'private'}} | {ok: false, error: {code: string, message: string}}}
+ * @param {{stageId: string, moodId: string, moodLabel?: string, note: string}} input
+ * @returns {{ok: true, data: {stageId: string, moodId: string, moodLabel?: string, note: string, visibility: 'private'}} | {ok: false, error: {code: string, message: string}}}
  */
 function validateJourneyRecord(input) {
   if (!input || !STAGES.some((stage) => stage.id === input.stageId)) {
     return error('INVALID_STAGE', '请选择有效的治疗阶段。')
   }
-  if (!MOODS.some((mood) => mood.id === input.moodId)) {
+  const mood = resolveMood(input.moodId, input.moodLabel)
+  if (!mood) {
     return error('INVALID_MOOD', '请选择一种感受。')
   }
   if (typeof input.note !== 'string') {
@@ -36,6 +37,7 @@ function validateJourneyRecord(input) {
     note: input.note,
     visibility: 'private'
   }
+  if (mood.custom) data.moodLabel = mood.label
   if (input.operationId !== undefined) data.operationId = input.operationId
   return {
     ok: true,

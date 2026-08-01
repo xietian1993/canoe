@@ -111,6 +111,8 @@ scripts/
 getProfile()
 saveConsent(consent)
 saveStage(stageId)
+listCustomMoods()
+saveCustomMood(label)
 listJourneyRecords()
 addJourneyRecord(input)
 clearLocalDemoData()
@@ -126,9 +128,10 @@ clearLocalDemoData()
 canoe:v1:profile
 canoe:v1:consent
 canoe:v1:journey-records
+canoe:v1:custom-moods
 ```
 
-保存前验证 JSON 可序列化、阶段 ID 有效、心情属于白名单、可选文字不超过 200 个 Unicode 字符。写入失败时保留页面输入并显示可重试错误，不吞掉异常。
+保存前验证 JSON 可序列化、阶段 ID 有效、默认心情属于白名单；自定义感受标签去除多余空白、限制为 12 个 Unicode 字符并单独保存在本机，记录同时嵌入当时的标签文字。可选记录文字不超过 200 个 Unicode 字符。写入失败时保留页面输入并显示可重试错误，不吞掉异常。
 
 ### 5.4 视觉组件
 

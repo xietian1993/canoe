@@ -19,8 +19,19 @@
     <view class="progress__card">
       <text class="progress__section-title">此刻的感受</text>
       <view class="progress__moods" role="radiogroup" aria-label="选择此刻感受">
-        <button wx:for="{{moods}}" wx:key="id" class="progress__mood {{form.moodId === item.id ? 'progress__mood--active' : ''}}" data-mood-id="{{item.id}}" disabled="{{isSaving}}" bindtap="onMoodSelect" aria-checked="{{form.moodId === item.id}}">{{item.label}}</button>
+        <button wx:for="{{moods}}" wx:key="id" class="progress__mood {{form.moodId === item.id ? 'progress__mood--active' : ''}}" data-mood-id="{{item.id}}" disabled="{{isSaving || isSavingMood}}" bindtap="onMoodSelect" aria-checked="{{form.moodId === item.id}}">{{item.label}}</button>
+        <button class="progress__mood progress__mood--custom" disabled="{{isSaving || isSavingMood}}" bindtap="onToggleCustomMood">+ 自定义感受</button>
       </view>
+      <view wx:if="{{isCustomMoodComposerOpen}}" class="progress__custom-mood">
+        <view class="progress__custom-field">
+          <input class="progress__custom-input" value="{{customMoodInput}}" maxlength="12" disabled="{{isSavingMood}}" placeholder="例如：松了一口气" confirm-type="done" bindinput="onCustomMoodInput" bindconfirm="onSaveCustomMood" />
+          <text class="progress__custom-count">{{customMoodCount}} / 12</text>
+        </view>
+        <button class="progress__custom-save" loading="{{isSavingMood}}" disabled="{{isSavingMood}}" bindtap="onSaveCustomMood">保存标签</button>
+        <text class="progress__custom-help">保存后，下次记录时还能继续选择</text>
+      </view>
+      <text wx:if="{{customMoodError}}" class="progress__custom-error" role="alert">{{customMoodError}}</text>
+      <text wx:if="{{customMoodNotice}}" class="progress__custom-notice" role="status">{{customMoodNotice}}</text>
     </view>
 
     <view class="progress__card">
@@ -60,7 +71,7 @@
 
     <view class="progress__privacy-card">
       <text class="progress__privacy-title">本机数据与隐私</text>
-      <text class="progress__privacy-copy">只清除当前设备上的阶段、隐私同意和私密记录。本版没有云同步。</text>
+      <text class="progress__privacy-copy">只清除当前设备上的阶段、隐私同意、自定义感受标签和私密记录。本版没有云同步。</text>
       <text wx:if="{{clearError}}" class="progress__clear-error" role="alert">{{clearError}}</text>
       <text wx:if="{{clearNotice}}" class="progress__clear-notice" role="status">{{clearNotice}}</text>
       <button class="progress__clear" loading="{{isClearing}}" disabled="{{isClearing || isSaving}}" bindtap="onClearLocalData">清除本机数据</button>

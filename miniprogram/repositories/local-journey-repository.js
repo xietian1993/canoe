@@ -2,11 +2,15 @@ const { STAGES } = require('../domain/stages')
 const { validateJourneyRecord } = require('../domain/journey-record')
 const { isAcceptedConsent, isSupportedConsentInput, isValidConsent } = require('../domain/consent')
 const { CLEAR_LOCAL_ERROR } = require('../services/local-data-clear')
+const { MOODS, createCustomMood, isValidCustomMood, normalizeCustomMoodLabel } = require('../domain/moods')
+
+const MAX_CUSTOM_MOODS = 24
 
 const STORAGE_KEYS = Object.freeze({
   profile: 'canoe:v1:profile',
   consent: 'canoe:v1:consent',
-  journeyRecords: 'canoe:v1:journey-records'
+  journeyRecords: 'canoe:v1:journey-records',
+  customMoods: 'canoe:v1:custom-moods'
 })
 
 function success(data) {
@@ -48,6 +52,7 @@ function isValidStoredRecord(record) {
 function sameRecordPayload(record, input) {
   return record.stageId === input.stageId
     && record.moodId === input.moodId
+    && record.moodLabel === input.moodLabel
     && record.note === input.note
     && record.visibility === input.visibility
 }
@@ -105,6 +110,15 @@ function createLocalJourneyRepository(options) {
     return read(STORAGE_KEYS.journeyRecords, [], (value) => (
       Array.isArray(value) && value.every(isValidStoredRecord)
     ))
+  }
+
+  function readCustomMoods() {
+    return read(STORAGE_KEYS.customMoods, [], (value) => {
+      if (!Array.isArray(value) || value.length > MAX_CUSTOM_MOODS || !value.every(isValidCustomMood)) return false
+      const ids = new Set(value.map((mood) => mood.id))
+      const labels = new Set(value.map((mood) => mood.label))
+      return ids.size === value.length && labels.size === value.length
+    })
   }
 
   function currentTimestamp() {
@@ -170,6 +184,32 @@ function createLocalJourneyRepository(options) {
 
     listJourneyRecords() {
       return Promise.resolve(readRecords())
+    },
+
+    listCustomMoods() {
+      return Promise.resolve(readCustomMoods())
+    },
+
+    saveCustomMood(label) {
+      const consentResult = hasAcceptedConsent()
+      if (!consentResult.ok) return Promise.resolve(consentResult)
+      const normalized = normalizeCustomMoodLabel(label)
+      if (!normalized.ok) return Promise.resolve(normalized)
+
+      const canonical = MOODS.find((mood) => mood.label === normalized.data)
+      if (canonical) return Promise.resolve(success(cloneValue(canonical)))
+
+      const moodsResult = readCustomMoods()
+      if (!moodsResult.ok) return Promise.resolve(moodsResult)
+      const existing = moodsResult.data.find((mood) => mood.label === normalized.data)
+      if (existing) return Promise.resolve(success(cloneValue(existing)))
+      if (moodsResult.data.length >= MAX_CUSTOM_MOODS) {
+        return Promise.resolve(failure('CUSTOM_MOOD_LIMIT', '已经保存了很多自定义感受，可以先继续使用已有标签。'))
+      }
+
+      const mood = createCustomMood(normalized.data)
+      const writeResult = write(STORAGE_KEYS.customMoods, moodsResult.data.concat(mood))
+      return Promise.resolve(writeResult.ok ? success(cloneValue(mood)) : writeResult)
     },
 
     addJourneyRecord(input) {

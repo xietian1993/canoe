@@ -764,8 +764,12 @@ function verifyJourneyPages(rootDir) {
     for (const copy of ['只记录给自己', 'maxlength="200"']) {
       if (!progressSource.includes(copy)) errors.push(`Missing private progress copy: ${copy}`)
     }
-    if (/<(?:input|switch)\b|分享|公开/.test(progressSource)) {
+    if (/<switch\b|分享|公开/.test(progressSource)) {
       errors.push('private progress includes an unavailable sharing control')
+    }
+    const progressInputs = progressSource.match(/<input\b[^>]*>/g) || []
+    if (progressInputs.some((inputTag) => !/bindinput="onCustomMoodInput"/.test(inputTag))) {
+      errors.push('private progress input must remain scoped to saved custom moods')
     }
   } catch (error) {
     errors.push(`Unable to inspect progress page: ${error}`)

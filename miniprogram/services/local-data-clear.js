@@ -1,5 +1,5 @@
 const CLEAR_LOCAL_ERROR = '未能确认全部本机数据已清除；部分数据可能已经移除，你可以再试一次。'
-const CLEAR_CONFIRM_CONTENT = '这会删除当前设备上的治疗阶段、隐私同意和全部私密记录，删除后无法恢复。本版没有云同步，这里只清除当前设备。'
+const CLEAR_CONFIRM_CONTENT = '这会删除当前设备上的治疗阶段、隐私同意、自定义感受标签和全部私密记录，删除后无法恢复。本版没有云同步，这里只清除当前设备。'
 const CLEAR_NAVIGATION_NOTICE = '本机数据已清除，请重新打开小程序返回欢迎页。'
 const CLEAR_SUCCESS_NOTICE = '本机数据已清除，你可以从欢迎页重新开始。'
 

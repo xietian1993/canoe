@@ -5,6 +5,7 @@ const {
   buildProgressTimeline,
   insertProgressTimelineRecord
 } = require('../../miniprogram/domain/progress-timeline')
+const { createCustomMood } = require('../../miniprogram/domain/moods')
 
 function localTimestamp(year, monthIndex, day, hour, minute) {
   return new Date(year, monthIndex, day, hour, minute, 0, 0).getTime()
@@ -75,4 +76,15 @@ test('inserting a saved record is ordered and idempotent', () => {
 
   assert.deepEqual(inserted.map((item) => item.id), ['200-2', '100-1'])
   assert.deepEqual(repeated, inserted)
+})
+
+test('timeline displays the label embedded in a valid custom mood record', () => {
+  const mood = createCustomMood('松了一口气')
+  const timeline = buildProgressTimeline([
+    record({ moodId: mood.id, moodLabel: mood.label })
+  ])
+
+  assert.equal(timeline.length, 1)
+  assert.equal(timeline[0].moodId, mood.id)
+  assert.equal(timeline[0].moodLabel, '松了一口气')
 })

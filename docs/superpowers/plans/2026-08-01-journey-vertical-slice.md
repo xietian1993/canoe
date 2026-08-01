@@ -195,12 +195,14 @@ test('consent, stage and private record persist', async () => {
 getProfile()
 saveConsent(consent)
 saveStage(stageId)
+listCustomMoods()
+saveCustomMood(label)
 listJourneyRecords()
 addJourneyRecord(input)
 clearLocalDemoData()
 ```
 
-Use keys `canoe:v1:profile`, `canoe:v1:consent`, `canoe:v1:journey-records`. Convert storage exceptions to `STORAGE_READ_FAILED` or `STORAGE_WRITE_FAILED`. `journey-repository.js` creates a singleton with a `wx` adapter only when called inside the mini-program runtime.
+Use keys `canoe:v1:profile`, `canoe:v1:consent`, `canoe:v1:journey-records`, `canoe:v1:custom-moods`. Convert storage exceptions to `STORAGE_READ_FAILED` or `STORAGE_WRITE_FAILED`. `journey-repository.js` creates a singleton with a `wx` adapter only when called inside the mini-program runtime.
 
 - [ ] **Step 6: Run repository and full tests**
 

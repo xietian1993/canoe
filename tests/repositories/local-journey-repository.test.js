@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 
 const { createLocalJourneyRepository } = require('../../miniprogram/repositories/local-journey-repository')
 const { getJourneyRepository } = require('../../miniprogram/repositories/journey-repository')
+const { createCustomMood } = require('../../miniprogram/domain/moods')
 
 function createMemoryStorage(initialValues) {
   const values = new Map(Object.entries(initialValues || {}))
@@ -56,6 +57,40 @@ test('accepted consent persists stage and private records in the profile and rec
   assert.equal(profile.data.stageId, 'surgery-recovery')
   assert.equal(profile.data.consent.accepted, true)
   assert.deepEqual(records.data, [record.data])
+})
+
+test('custom mood labels are normalized, deduplicated and persisted in local storage', async () => {
+  const storage = createMemoryStorage()
+  const repo = createLocalJourneyRepository({ storage, now: () => 1000 })
+  await repo.saveConsent({ accepted: true, version: 'v1' })
+
+  const saved = await repo.saveCustomMood('  松了一口气  ')
+  const repeated = await repo.saveCustomMood('松了一口气')
+  const listed = await repo.listCustomMoods()
+
+  assert.deepEqual(saved, { ok: true, data: createCustomMood('松了一口气') })
+  assert.deepEqual(repeated, saved)
+  assert.deepEqual(listed, { ok: true, data: [saved.data] })
+})
+
+test('custom mood labels require consent and custom records remain self describing', async () => {
+  const storage = createMemoryStorage()
+  const repo = createLocalJourneyRepository({ storage, now: () => 1000 })
+  const mood = createCustomMood('今天有希望')
+
+  assert.equal((await repo.saveCustomMood(mood.label)).error.code, 'CONSENT_REQUIRED')
+  await repo.saveConsent({ accepted: true, version: 'v1' })
+  await repo.saveCustomMood(mood.label)
+  const recordResult = await repo.addJourneyRecord({
+    stageId: 'surgery-recovery',
+    moodId: mood.id,
+    moodLabel: mood.label,
+    note: ''
+  })
+
+  assert.equal(recordResult.ok, true)
+  assert.equal(recordResult.data.moodLabel, mood.label)
+  assert.deepEqual((await repo.listJourneyRecords()).data, [recordResult.data])
 })
 
 test('declining consent keeps sensitive data gated and malformed consent is rejected', async () => {
@@ -199,10 +234,12 @@ test('clearing local demo data removes profile consent and records', async () =>
   const repo = createLocalJourneyRepository({ storage, now: () => 1000 })
   await repo.saveConsent({ accepted: true, version: 'v1' })
   await repo.saveStage('surgery-recovery')
+  await repo.saveCustomMood('松了一口气')
   await repo.addJourneyRecord({ stageId: 'surgery-recovery', moodId: 'calm', note: '' })
 
   assert.deepEqual(await repo.clearLocalDemoData(), { ok: true, data: null })
   assert.deepEqual((await repo.getProfile()).data, { stageId: null, consent: null })
+  assert.deepEqual((await repo.listCustomMoods()).data, [])
   assert.deepEqual((await repo.listJourneyRecords()).data, [])
 })
 
@@ -210,7 +247,8 @@ test('clear attempts every key and fails calmly when one removal is partial', as
   const values = new Map([
     ['canoe:v1:profile', { stageId: 'surgery-recovery' }],
     ['canoe:v1:consent', { accepted: true, version: 'v1', updatedAt: 1 }],
-    ['canoe:v1:journey-records', []]
+    ['canoe:v1:journey-records', []],
+    ['canoe:v1:custom-moods', [createCustomMood('松了一口气')]]
   ])
   const removals = []
   const storage = {
@@ -229,13 +267,15 @@ test('clear attempts every key and fails calmly when one removal is partial', as
   assert.deepEqual(removals, [
     'canoe:v1:profile',
     'canoe:v1:consent',
-    'canoe:v1:journey-records'
+    'canoe:v1:journey-records',
+    'canoe:v1:custom-moods'
   ])
   assert.equal(result.ok, false)
   assert.equal(result.error.code, 'STORAGE_WRITE_FAILED')
   assert.match(result.error.message, /部分数据可能已经移除/)
   assert.equal(values.has('canoe:v1:consent'), false)
   assert.equal(values.has('canoe:v1:journey-records'), false)
+  assert.equal(values.has('canoe:v1:custom-moods'), false)
 })
 
 test('clear verifies every key absent and reports residual values or read errors', async () => {
@@ -262,7 +302,8 @@ test('clear verifies every key absent and reports residual values or read errors
   assert.deepEqual(reads, [
     'canoe:v1:profile',
     'canoe:v1:consent',
-    'canoe:v1:journey-records'
+    'canoe:v1:journey-records',
+    'canoe:v1:custom-moods'
   ])
 })
 
@@ -270,7 +311,8 @@ test('a partially failed clear remains retryable and succeeds only after verific
   const values = new Map([
     ['canoe:v1:profile', { stageId: 'surgery-recovery' }],
     ['canoe:v1:consent', { accepted: true, version: 'v1', updatedAt: 1 }],
-    ['canoe:v1:journey-records', []]
+    ['canoe:v1:journey-records', []],
+    ['canoe:v1:custom-moods', []]
   ])
   let attempt = 0
   const storage = {
