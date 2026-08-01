@@ -18,24 +18,30 @@
     <view class="support-group__boundary-card">
       <text class="support-group__boundary-title">关于微信群成员读取</text>
       <text class="support-group__boundary-copy">普通微信小程序不能自动读取完整群成员名单。本页只展示主动加入并愿意被看见的人，不代表微信群全部成员。</text>
-      <text class="support-group__boundary-copy">当前为本机验证版，尚未跨设备同步；没有站内聊天入口，病友仍在原微信群自行沟通。</text>
+      <text wx:if="{{syncMode === 'cloud'}}" class="support-group__boundary-copy">云端真实名单已启用，只按成员主动勾选的同医院、同城或同阶段范围匹配；没有站内聊天入口，病友仍在原微信群自行沟通。</text>
+      <text wx:else class="support-group__boundary-copy">当前为本机验证版，尚未跨设备同步；启用云端环境后才会连接真实名单。没有站内聊天入口，病友仍在原微信群自行沟通。</text>
     </view>
 
     <view class="support-group__members-card">
       <view class="support-group__section-heading">
         <view>
-          <text class="support-group__section-title">这一站的她们</text>
-          <text class="support-group__section-subtitle">{{members.length}} 个名单位置 · 含透明标注的功能示例</text>
+          <text class="support-group__section-title">{{syncMode === 'cloud' ? '和你同路的她们' : '这一站的她们'}}</text>
+          <text class="support-group__section-subtitle">{{syncMode === 'cloud' ? '真实成员仅来自主动加入和授权展示' : members.length + ' 个名单位置 · 含透明标注的功能示例'}}</text>
         </view>
         <text class="support-group__privacy-badge">仅主动加入</text>
       </view>
+
+      <view wx:if="{{syncMode === 'cloud' && membership}}" class="support-group__match-tabs">
+        <button wx:for="{{matchTypes}}" wx:key="id" class="support-group__match-tab {{selectedMatchType === item.id ? 'support-group__match-tab--active' : ''}}" data-match-type="{{item.id}}" bindtap="onMatchSelect">{{item.label}} {{matchCounts[item.id]}}</button>
+      </view>
+      <text wx:if="{{matchWarning}}" class="support-group__match-warning">{{matchWarning}}</text>
 
       <view wx:for="{{members}}" wx:key="id" class="support-group__member {{item.self ? 'support-group__member--self' : ''}}">
         <view class="support-group__avatar {{item.example ? 'support-group__avatar--example' : ''}}">{{item.initial}}</view>
         <view class="support-group__member-main">
           <view class="support-group__member-line">
             <text class="support-group__member-name">{{item.alias}}</text>
-            <text wx:if="{{item.self}}" class="support-group__member-mark">我 · 本机预览</text>
+            <text wx:if="{{item.self}}" class="support-group__member-mark">{{syncMode === 'cloud' ? '我 · 云端名单' : '我 · 本机预览'}}</text>
             <text wx:elif="{{item.example}}" class="support-group__member-mark support-group__member-mark--example">平台示例 · 非真实病友</text>
           </view>
           <text class="support-group__member-stage">{{item.stageLabel}}</text>
@@ -43,6 +49,7 @@
           <text class="support-group__member-status">{{item.statusLabel}}</text>
         </view>
       </view>
+      <text wx:if="{{syncMode === 'cloud' && membership && matchCounts[selectedMatchType] === 0}}" class="support-group__empty-match">暂时还没有符合这一范围的成员。你仍然会保留在自己同意的名单范围里。</text>
     </view>
 
     <view class="support-group__join-card">
@@ -66,22 +73,33 @@
         <button wx:for="{{statuses}}" wx:key="id" class="support-group__status {{form.statusId === item.id ? 'support-group__status--active' : ''}}" data-status-id="{{item.id}}" bindtap="onStatusSelect" disabled="{{isSaving || isLeaving}}">{{item.label}}</button>
       </view>
 
-      <checkbox-group bindchange="onConsentChange">
-        <label class="support-group__consent">
-          <checkbox value="display" checked="{{form.displayConsent}}" color="#789076" disabled="{{isSaving || isLeaving}}" />
-          <text>我愿意在当前阶段名单中展示群内识别名、治疗阶段、出现方式，以及我主动填写的就诊地点和医院。它们属于敏感信息，我可以随时修改或退出本机预览。</text>
+      <text class="support-group__form-label">选择谁可以看到你</text>
+      <checkbox-group bindchange="onVisibilityChange" class="support-group__visibility-list">
+        <label class="support-group__consent support-group__consent--scope">
+          <checkbox value="stage" checked="{{form.displayConsent}}" color="#789076" disabled="{{isSaving || isLeaving}}" />
+          <text><text class="support-group__scope-title">同阶段可见（必选）</text>展示群内识别名、治疗阶段和出现方式。</text>
+        </label>
+        <label class="support-group__consent support-group__consent--scope">
+          <checkbox value="city" checked="{{form.visibilityCity}}" color="#789076" disabled="{{isSaving || isLeaving}}" />
+          <text><text class="support-group__scope-title">同城可见（可选）</text>只有同阶段且同城市的成员可以看到你的就诊城市。</text>
+        </label>
+        <label class="support-group__consent support-group__consent--scope">
+          <checkbox value="hospital" checked="{{form.visibilityHospital}}" color="#789076" disabled="{{isSaving || isLeaving}}" />
+          <text><text class="support-group__scope-title">同医院可见（可选）</text>只有同阶段且同医院的成员可以看到你的医院名称。</text>
         </label>
       </checkbox-group>
+      <text class="support-group__field-note">治疗阶段、城市和医院属于敏感信息。未勾选的地点范围不会进入云端匹配，你可以随时修改或退出并删除名单记录。</text>
 
       <text wx:if="{{inlineError}}" class="support-group__error" role="alert">{{inlineError}}</text>
       <text wx:if="{{notice}}" class="support-group__notice" role="status">{{notice}}</text>
       <button class="support-group__join" bindtap="onJoin" loading="{{isSaving}}" disabled="{{isSaving || isLeaving}}">{{membership ? '保存修改' : '加入当前阶段小组'}}</button>
-      <button wx:if="{{membership}}" class="support-group__leave" bindtap="onLeave" loading="{{isLeaving}}" disabled="{{isSaving || isLeaving}}">退出本机预览</button>
+      <button wx:if="{{membership}}" class="support-group__leave" bindtap="onLeave" loading="{{isLeaving}}" disabled="{{isSaving || isLeaving}}">{{syncMode === 'cloud' ? '退出安心小组名单' : '退出本机预览'}}</button>
     </view>
 
     <view class="support-group__roadmap-card">
-      <text class="support-group__roadmap-title">下一步连接真实名单</text>
-      <text class="support-group__roadmap-copy">接入云端后，只同步主动加入者；再利用微信群的群标识区分来源群。即使进入聊天工具模式，也只使用用户主动选择的成员，不抓取完整群名单。</text>
+      <text class="support-group__roadmap-title">{{syncMode === 'cloud' ? '真实名单的边界' : '下一步连接真实名单'}}</text>
+      <text wx:if="{{syncMode === 'cloud'}}" class="support-group__roadmap-copy">云端只保存主动加入者选择公开的最少信息，由云函数返回同医院、同城或同阶段的脱敏结果；不会抓取完整微信群名单。</text>
+      <text wx:else class="support-group__roadmap-copy">云环境配置完成后，只同步主动加入者，并由云函数按同医院、同城或同阶段返回脱敏名单；不会抓取完整微信群名单。</text>
     </view>
   </block>
 

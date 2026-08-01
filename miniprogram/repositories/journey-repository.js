@@ -1,5 +1,7 @@
 const { createLocalJourneyRepository } = require('./local-journey-repository')
+const { createCloudSupportGroupRepository } = require('./cloud-support-group-repository')
 const { createWxStorage } = require('../services/storage')
+const cloudConfig = require('../config/cloud')
 
 let singleton
 
@@ -12,6 +14,7 @@ function unavailableRepository() {
     }
   })
   return {
+    supportGroupMode: 'unavailable',
     getProfile: unavailable,
     saveConsent: unavailable,
     saveStage: unavailable,
@@ -20,12 +23,24 @@ function unavailableRepository() {
     getCompanionFeeling: unavailable,
     saveCompanionFeeling: unavailable,
     getSupportGroupMembership: unavailable,
+    listSupportGroupMembers: unavailable,
     saveSupportGroupMembership: unavailable,
     leaveSupportGroupMembership: unavailable,
     listJourneyRecords: unavailable,
     addJourneyRecord: unavailable,
     clearLocalDemoData: unavailable
   }
+}
+
+function composeJourneyRepository(localRepository, cloudRepository) {
+  if (!cloudRepository) return localRepository
+  return Object.assign({}, localRepository, {
+    supportGroupMode: 'cloud',
+    getSupportGroupMembership: cloudRepository.getSupportGroupMembership,
+    listSupportGroupMembers: cloudRepository.listSupportGroupMembers,
+    saveSupportGroupMembership: cloudRepository.saveSupportGroupMembership,
+    leaveSupportGroupMembership: cloudRepository.leaveSupportGroupMembership
+  })
 }
 
 /**
@@ -37,8 +52,12 @@ function getJourneyRepository() {
   }
   const wxApi = typeof wx === 'undefined' ? null : wx
   const storage = createWxStorage(wxApi)
-  singleton = storage ? createLocalJourneyRepository({ storage }) : unavailableRepository()
+  const localRepository = storage ? createLocalJourneyRepository({ storage }) : unavailableRepository()
+  const cloudRepository = cloudConfig.supportGroupCloudEnabled
+    ? createCloudSupportGroupRepository({ wxApi, functionName: cloudConfig.functionName })
+    : null
+  singleton = composeJourneyRepository(localRepository, cloudRepository)
   return singleton
 }
 
-module.exports = { getJourneyRepository }
+module.exports = { composeJourneyRepository, getJourneyRepository }

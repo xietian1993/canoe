@@ -160,6 +160,8 @@ function createLocalJourneyRepository(options) {
   }
 
   return {
+    supportGroupMode: 'local',
+
     getProfile() {
       const profileResult = readProfile()
       if (!profileResult.ok) {
@@ -253,6 +255,10 @@ function createLocalJourneyRepository(options) {
 
     getSupportGroupMembership() {
       return Promise.resolve(readSupportGroupMembership())
+    },
+
+    listSupportGroupMembers() {
+      return Promise.resolve(success({ sameHospital: [], sameCity: [], sameStage: [] }))
     },
 
     saveSupportGroupMembership(input) {

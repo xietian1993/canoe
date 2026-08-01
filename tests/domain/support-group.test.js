@@ -18,7 +18,9 @@ test('support group membership requires a canonical stage, recognizable alias an
     location: '  北京  ',
     hospital: ' 中国医学科学院肿瘤医院 ',
     statusId: SUPPORT_STATUSES[0].id,
-    displayConsent: true
+    displayConsent: true,
+    visibilityCity: true,
+    visibilityHospital: true
   })
 
   assert.deepEqual(valid, {
@@ -30,10 +32,14 @@ test('support group membership requires a canonical stage, recognizable alias an
       hospital: '中国医学科学院肿瘤医院',
       statusId: 'share',
       visibility: 'stage-group',
+      visibilityCity: true,
+      visibilityHospital: true,
       consentVersion: SUPPORT_GROUP_CONSENT_VERSION
     }
   })
   assert.equal(validateSupportGroupMembership(Object.assign({}, valid.data, { displayConsent: false })).error.code, 'GROUP_DISPLAY_CONSENT_REQUIRED')
+  assert.equal(validateSupportGroupMembership(Object.assign({}, valid.data, { location: '', displayConsent: true, visibilityCity: true })).error.code, 'GROUP_CITY_VISIBILITY_REQUIRES_LOCATION')
+  assert.equal(validateSupportGroupMembership(Object.assign({}, valid.data, { hospital: '', displayConsent: true, visibilityHospital: true })).error.code, 'GROUP_HOSPITAL_VISIBILITY_REQUIRES_HOSPITAL')
   assert.equal(validateSupportGroupMembership({ stageId: 'unknown', alias: '小满', statusId: 'share', displayConsent: true }).error.code, 'INVALID_GROUP_STAGE')
 })
 
@@ -52,6 +58,8 @@ test('group aliases count Unicode characters and reject malformed stored members
     hospital: '北京大学肿瘤医院',
     statusId: 'share',
     visibility: 'stage-group',
+    visibilityCity: true,
+    visibilityHospital: true,
     consentVersion: SUPPORT_GROUP_CONSENT_VERSION,
     joinedAt: 100
   }), true)
@@ -63,6 +71,16 @@ test('group aliases count Unicode characters and reject malformed stored members
     consentVersion: SUPPORT_GROUP_CONSENT_VERSION,
     joinedAt: 100
   }), false)
+  assert.equal(isValidStoredSupportGroupMembership({
+    stageId: 'surgery-recovery',
+    alias: '群里的小满',
+    location: '北京',
+    hospital: '北京大学肿瘤医院',
+    statusId: 'share',
+    visibility: 'stage-group',
+    consentVersion: 'support-group-v2',
+    joinedAt: 100
+  }), true)
   assert.equal(isValidStoredSupportGroupMembership({
     stageId: 'surgery-recovery',
     alias: '群里的小满',

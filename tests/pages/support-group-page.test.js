@@ -19,8 +19,10 @@ function validProfile(stageId = 'surgery-recovery') {
 
 function repositoryWith(overrides = {}) {
   return Object.assign({
+    supportGroupMode: 'local',
     getProfile: async () => ({ ok: true, data: validProfile() }),
     getSupportGroupMembership: async () => ({ ok: true, data: null }),
+    listSupportGroupMembers: async () => ({ ok: true, data: { sameHospital: [], sameCity: [], sameStage: [] } }),
     saveSupportGroupMembership: async (input) => ({ ok: true, data: Object.assign({ joinedAt: 10 }, input) }),
     leaveSupportGroupMembership: async () => ({ ok: true, data: null })
   }, overrides)
@@ -70,6 +72,52 @@ test('a membership from an old stage is not shown in the current stage list', as
   assert.deepEqual(result.data.members, buildMemberList(result.data.stage, null))
 })
 
+test('cloud group prefers same-hospital matches and exposes three scoped filters', async () => {
+  const membership = {
+    stageId: 'surgery-recovery',
+    alias: '群里的小满',
+    location: '上海市',
+    hospital: '复旦大学附属肿瘤医院',
+    statusId: 'share',
+    visibility: 'stage-group',
+    visibilityCity: true,
+    visibilityHospital: true,
+    consentVersion: 'support-group-v3',
+    joinedAt: 10
+  }
+  const repository = repositoryWith({
+    supportGroupMode: 'cloud',
+    getSupportGroupMembership: async () => ({ ok: true, data: membership }),
+    listSupportGroupMembers: async () => ({ ok: true, data: {
+      sameHospital: [{ id: 'hospital-peer', alias: '同院伙伴', statusId: 'together', location: '上海市', hospital: '复旦大学附属肿瘤医院' }],
+      sameCity: [{ id: 'city-peer', alias: '同城伙伴', statusId: 'encourage', location: '上海市', hospital: '' }],
+      sameStage: [{ id: 'stage-peer', alias: '同阶段伙伴', statusId: 'share', location: '', hospital: '' }]
+    } })
+  })
+  const result = await createSupportGroupController({ repository }).load()
+
+  assert.equal(result.ok, true)
+  assert.equal(result.data.syncMode, 'cloud')
+  assert.equal(result.data.selectedMatchType, 'hospital')
+  assert.deepEqual(result.data.matchCounts, { hospital: 1, city: 1, stage: 1 })
+  assert.deepEqual(result.data.members.map((member) => member.alias), ['群里的小满', '同院伙伴'])
+  assert.equal(result.data.members.some((member) => member.example), false)
+
+  const definition = createSupportGroupPageDefinition()
+  const page = {
+    data: Object.assign({}, definition.data, {
+      stage: result.data.stage,
+      membership,
+      matchGroups: result.data.matchGroups,
+      members: result.data.members,
+      selectedMatchType: 'hospital'
+    }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+  definition.onMatchSelect.call(page, { currentTarget: { dataset: { matchType: 'city' } } })
+  assert.deepEqual(page.data.members.map((member) => member.alias), ['群里的小满', '同城伙伴'])
+})
+
 test('support group page discloses capability, local-only and synthetic-member boundaries', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/support-group/support-group.wxml'), 'utf8')
   const appConfig = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../miniprogram/app.json'), 'utf8'))
@@ -85,7 +133,11 @@ test('support group page discloses capability, local-only and synthetic-member b
     '就诊医院（可选）',
     '不代表平台排名、推荐'
   ]) assert.match(source, new RegExp(copy))
-  assert.match(source, /bindchange="onConsentChange"/)
+  assert.match(source, /bindchange="onVisibilityChange"/)
+  assert.match(source, /同医院可见（可选）/)
+  assert.match(source, /同城可见（可选）/)
+  assert.match(source, /同阶段可见（必选）/)
+  assert.match(source, /bindtap="onMatchSelect"/)
   assert.match(source, /<picker[^>]*mode="multiSelector"[^>]*bindchange="onLocationPick"/)
   assert.match(source, /bindcolumnchange="onLocationColumnChange"/)
   assert.match(source, /bindtap="onChooseHospital"/)
@@ -120,6 +172,10 @@ test('nationwide province and city picker fills an editable care location', () =
   assert.equal(page.data.form.location, '广东佛山')
   definition.onHospitalInput.call(page, { detail: { value: '我实际就诊的医院' } })
   assert.equal(page.data.form.hospital, '我实际就诊的医院')
+  definition.onVisibilityChange.call(page, { detail: { value: ['stage', 'city', 'hospital'] } })
+  assert.equal(page.data.form.displayConsent, true)
+  assert.equal(page.data.form.visibilityCity, true)
+  assert.equal(page.data.form.visibilityHospital, true)
 })
 
 test('hospital map search stores only the selected name and not coordinates', async () => {
@@ -195,4 +251,6 @@ test('legacy group membership must renew consent before saving care-place detail
   assert.equal(page.data.form.displayConsent, false)
   assert.equal(page.data.form.location, '')
   assert.equal(page.data.form.hospital, '')
+  assert.equal(page.data.form.visibilityCity, false)
+  assert.equal(page.data.form.visibilityHospital, false)
 })

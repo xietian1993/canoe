@@ -49,6 +49,28 @@ const EXAMPLE_MEMBERS = Object.freeze([
   Object.freeze({ id: 'example-qinghe', alias: '青禾', statusId: 'encourage', example: true })
 ])
 
+const MATCH_TYPES = Object.freeze([
+  Object.freeze({ id: 'hospital', label: '同医院' }),
+  Object.freeze({ id: 'city', label: '同城' }),
+  Object.freeze({ id: 'stage', label: '同阶段' })
+])
+
+function emptyForm() {
+  return {
+    alias: '',
+    location: '',
+    hospital: '',
+    statusId: '',
+    displayConsent: false,
+    visibilityCity: false,
+    visibilityHospital: false
+  }
+}
+
+function emptyMatchGroups() {
+  return { hospital: [], city: [], stage: [] }
+}
+
 function failure(message) {
   return { ok: false, error: { message } }
 }
@@ -74,13 +96,33 @@ function decorateMember(member, stageLabel) {
   }
 }
 
-function buildMemberList(stage, membership) {
+function buildMemberList(stage, membership, candidates, includeExamples = true) {
   if (!stage) return []
   const members = []
   if (membership && membership.stageId === stage.id) {
     members.push(decorateMember(Object.assign({ self: true }, membership), stage.label))
   }
-  return members.concat(EXAMPLE_MEMBERS.map((member) => decorateMember(member, stage.label)))
+  if (Array.isArray(candidates)) {
+    return members.concat(candidates.map((member) => decorateMember(member, stage.label)))
+  }
+  return includeExamples
+    ? members.concat(EXAMPLE_MEMBERS.map((member) => decorateMember(member, stage.label)))
+    : members
+}
+
+function decorateMatchGroups(stage, matches) {
+  const source = matches || {}
+  return {
+    hospital: (Array.isArray(source.sameHospital) ? source.sameHospital : []).slice(),
+    city: (Array.isArray(source.sameCity) ? source.sameCity : []).slice(),
+    stage: (Array.isArray(source.sameStage) ? source.sameStage : []).slice()
+  }
+}
+
+function chooseInitialMatchType(groups) {
+  if (groups.hospital.length) return 'hospital'
+  if (groups.city.length) return 'city'
+  return 'stage'
 }
 
 async function safelyCall(repository, method, args, message) {
@@ -109,13 +151,33 @@ function createSupportGroupController(options) {
       const membership = membershipResult.data && membershipResult.data.stageId === stage.id
         ? membershipResult.data
         : null
+      const syncMode = repository && repository.supportGroupMode === 'cloud' ? 'cloud' : 'local'
+      let matchData = { sameHospital: [], sameCity: [], sameStage: [] }
+      let matchWarning = ''
+      if (membership && repository && typeof repository.listSupportGroupMembers === 'function') {
+        const matchesResult = await safelyCall(repository, 'listSupportGroupMembers', [], '暂时没能读取匹配成员，请稍后再试。')
+        if (matchesResult.ok) matchData = matchesResult.data
+        else matchWarning = matchesResult.error.message
+      }
+      const matchGroups = decorateMatchGroups(stage, matchData)
+      const selectedMatchType = chooseInitialMatchType(matchGroups)
+      const showExamples = syncMode !== 'cloud' || !membership
       return {
         ok: true,
         data: {
           redirectToOnboarding: false,
           stage,
           membership,
-          members: buildMemberList(stage, membership)
+          syncMode,
+          matchWarning,
+          matchGroups,
+          matchCounts: {
+            hospital: matchGroups.hospital.length,
+            city: matchGroups.city.length,
+            stage: matchGroups.stage.length
+          },
+          selectedMatchType,
+          members: buildMemberList(stage, membership, showExamples ? undefined : matchGroups[selectedMatchType], showExamples)
         }
       }
     },
@@ -152,8 +214,8 @@ function createSupportGroupPageDefinition(options) {
     ? options.confirmLeave
     : () => new Promise((resolve) => {
       if (!callWx('showModal', {
-        title: '退出本机小组预览？',
-        content: '退出后，本机保存的群内识别名、就诊地点、医院和小组展示选择会被移除。',
+        title: '退出安心小组？',
+        content: '退出后，已保存的群内识别名、就诊地点、医院和展示选择会被移除。',
         confirmText: '确认退出',
         cancelText: '先留下',
         success: (result) => resolve(Boolean(result && result.confirm)),
@@ -173,13 +235,19 @@ function createSupportGroupPageDefinition(options) {
       stage: null,
       membership: null,
       members: [],
+      syncMode: 'local',
+      matchTypes: MATCH_TYPES,
+      matchGroups: emptyMatchGroups(),
+      matchCounts: { hospital: 0, city: 0, stage: 0 },
+      selectedMatchType: 'stage',
+      matchWarning: '',
       statuses: SUPPORT_STATUSES,
       locationPickerRange: buildCityPickerRange(0),
       locationPickerValue: [0, 0],
       maxAliasLength: MAX_GROUP_ALIAS_LENGTH,
       maxLocationLength: MAX_GROUP_LOCATION_LENGTH,
       maxHospitalLength: MAX_GROUP_HOSPITAL_LENGTH,
-      form: { alias: '', location: '', hospital: '', statusId: '', displayConsent: false },
+      form: emptyForm(),
       isSaving: false,
       isLeaving: false,
       isChoosingHospital: false
@@ -219,15 +287,22 @@ function createSupportGroupPageDefinition(options) {
         stage: result.data.stage,
         membership,
         members: result.data.members,
+        syncMode: result.data.syncMode,
+        matchGroups: result.data.matchGroups,
+        matchCounts: result.data.matchCounts,
+        selectedMatchType: result.data.selectedMatchType,
+        matchWarning: result.data.matchWarning,
         form: membership
           ? {
               alias: membership.alias,
               location: membership.location || '',
               hospital: membership.hospital || '',
               statusId: membership.statusId,
-              displayConsent: membership.consentVersion === SUPPORT_GROUP_CONSENT_VERSION
+              displayConsent: membership.consentVersion === SUPPORT_GROUP_CONSENT_VERSION,
+              visibilityCity: membership.consentVersion === SUPPORT_GROUP_CONSENT_VERSION && membership.visibilityCity === true,
+              visibilityHospital: membership.consentVersion === SUPPORT_GROUP_CONSENT_VERSION && membership.visibilityHospital === true
             }
-          : { alias: '', location: '', hospital: '', statusId: '', displayConsent: false }
+          : emptyForm()
       })
     },
 
@@ -255,7 +330,8 @@ function createSupportGroupPageDefinition(options) {
       this.setData({
         form: Object.assign({}, this.data.form, {
           location: formatCareLocation(group.province, city),
-          hospital: ''
+          hospital: '',
+          visibilityHospital: false
         }),
         locationPickerValue: [provinceIndex, cityIndex],
         inlineError: '',
@@ -316,13 +392,26 @@ function createSupportGroupPageDefinition(options) {
       this.setData({ form: Object.assign({}, this.data.form, { statusId }), inlineError: '', notice: '' })
     },
 
-    onConsentChange(event) {
+    onVisibilityChange(event) {
       if (this.data.isSaving) return
       const values = event && event.detail && Array.isArray(event.detail.value) ? event.detail.value : []
       this.setData({
-        form: Object.assign({}, this.data.form, { displayConsent: values.includes('display') }),
+        form: Object.assign({}, this.data.form, {
+          displayConsent: values.includes('stage'),
+          visibilityCity: values.includes('city'),
+          visibilityHospital: values.includes('hospital')
+        }),
         inlineError: '',
         notice: ''
+      })
+    },
+
+    onMatchSelect(event) {
+      const matchType = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.matchType
+      if (!MATCH_TYPES.some((item) => item.id === matchType) || matchType === this.data.selectedMatchType) return
+      this.setData({
+        selectedMatchType: matchType,
+        members: buildMemberList(this.data.stage, this.data.membership, this.data.matchGroups[matchType], false)
       })
     },
 
@@ -340,11 +429,12 @@ function createSupportGroupPageDefinition(options) {
         this.setData({ isSaving: false, inlineError: result.error.message })
         return
       }
+      await this.loadGroup()
       this.setData({
         isSaving: false,
-        membership: result.data,
-        members: buildMemberList(this.data.stage, result.data),
-        notice: '已加入本机验证名单。接入云端前，这些信息不会同步给其他病友。'
+        notice: this.data.syncMode === 'cloud'
+          ? '已同步到云端真实名单，只会按你勾选的范围展示。'
+          : '已加入本机验证名单。启用云环境前，这些信息不会同步给其他病友。'
       })
     },
 
@@ -360,8 +450,11 @@ function createSupportGroupPageDefinition(options) {
         isLeaving: false,
         membership: null,
         members: buildMemberList(this.data.stage, null),
-        form: { alias: '', location: '', hospital: '', statusId: '', displayConsent: false },
-        notice: '已从本机验证名单退出。'
+        matchGroups: emptyMatchGroups(),
+        matchCounts: { hospital: 0, city: 0, stage: 0 },
+        selectedMatchType: 'stage',
+        form: emptyForm(),
+        notice: this.data.syncMode === 'cloud' ? '已退出并删除云端名单记录。' : '已从本机验证名单退出。'
       })
     },
 
@@ -380,10 +473,12 @@ if (typeof Page === 'function') Page(createSupportGroupPageDefinition())
 module.exports = {
   NATIONAL_CITY_GROUPS,
   EXAMPLE_MEMBERS,
+  MATCH_TYPES,
   JOURNEY_ROUTE,
   ONBOARDING_ROUTE,
   buildMemberList,
   buildCityPickerRange,
+  decorateMatchGroups,
   canEnterSupportGroup,
   createSupportGroupController,
   createSupportGroupPageDefinition,

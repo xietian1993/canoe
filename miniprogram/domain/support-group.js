@@ -1,6 +1,7 @@
 const { STAGES } = require('./stages')
 
-const SUPPORT_GROUP_CONSENT_VERSION = 'support-group-v2'
+const SUPPORT_GROUP_CONSENT_VERSION = 'support-group-v3'
+const PREVIOUS_SUPPORT_GROUP_CONSENT_VERSION = 'support-group-v2'
 const LEGACY_SUPPORT_GROUP_CONSENT_VERSION = 'support-group-v1'
 const MAX_GROUP_ALIAS_LENGTH = 12
 const MAX_GROUP_LOCATION_LENGTH = 40
@@ -69,7 +70,15 @@ function validateSupportGroupMembership(input) {
     return failure('INVALID_GROUP_STATUS', '请选择希望在小组里怎样出现。')
   }
   if (input.displayConsent !== true) {
-    return failure('GROUP_DISPLAY_CONSENT_REQUIRED', '请先确认愿意展示这些信息。')
+    return failure('GROUP_DISPLAY_CONSENT_REQUIRED', '请先确认愿意让同阶段成员看到你。')
+  }
+  const visibilityCity = input.visibilityCity === true
+  const visibilityHospital = input.visibilityHospital === true
+  if (visibilityCity && !locationResult.data) {
+    return failure('GROUP_CITY_VISIBILITY_REQUIRES_LOCATION', '选择同城可见前，请先填写就诊城市。')
+  }
+  if (visibilityHospital && !hospitalResult.data) {
+    return failure('GROUP_HOSPITAL_VISIBILITY_REQUIRES_HOSPITAL', '选择同医院可见前，请先填写就诊医院。')
   }
   return {
     ok: true,
@@ -80,6 +89,8 @@ function validateSupportGroupMembership(input) {
       hospital: hospitalResult.data,
       statusId: input.statusId,
       visibility: 'stage-group',
+      visibilityCity,
+      visibilityHospital,
       consentVersion: SUPPORT_GROUP_CONSENT_VERSION
     }
   }
@@ -88,6 +99,9 @@ function validateSupportGroupMembership(input) {
 function isValidStoredSupportGroupMembership(value) {
   if (!isPlainObject(value) || !Number.isSafeInteger(value.joinedAt) || value.joinedAt < 0) return false
   const currentConsent = value.consentVersion === SUPPORT_GROUP_CONSENT_VERSION
+  const previousConsent = value.consentVersion === PREVIOUS_SUPPORT_GROUP_CONSENT_VERSION
+    && value.visibilityCity === undefined
+    && value.visibilityHospital === undefined
   const legacyConsent = value.consentVersion === LEGACY_SUPPORT_GROUP_CONSENT_VERSION
     && (value.location === undefined || value.location === '')
     && (value.hospital === undefined || value.hospital === '')
@@ -97,13 +111,17 @@ function isValidStoredSupportGroupMembership(value) {
     location: value.location,
     hospital: value.hospital,
     statusId: value.statusId,
-    displayConsent: currentConsent || legacyConsent
+    displayConsent: currentConsent || previousConsent || legacyConsent,
+    visibilityCity: currentConsent && value.visibilityCity === true,
+    visibilityHospital: currentConsent && value.visibilityHospital === true
   })
   return validation.ok
     && value.visibility === validation.data.visibility
     && value.alias === validation.data.alias
     && (value.location || '') === validation.data.location
     && (value.hospital || '') === validation.data.hospital
+    && (!currentConsent || value.visibilityCity === validation.data.visibilityCity)
+    && (!currentConsent || value.visibilityHospital === validation.data.visibilityHospital)
 }
 
 function getSupportStatus(statusId) {
