@@ -25,6 +25,8 @@ function createCompanionPageDefinition(options) {
   return {
     data: {
       feelings: SUPPORTED_FEELINGS,
+      tenderFeelings: SUPPORTED_FEELINGS.slice(0, 4),
+      steadyFeelings: SUPPORTED_FEELINGS.slice(4),
       selectedFeelingId: initial.id,
       care: initial
     },

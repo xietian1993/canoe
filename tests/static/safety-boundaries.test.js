@@ -35,7 +35,7 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
     'pages/companion/companion'
   ])
   assert.equal(result.registeredComponents.length, 5)
-  assert.equal(result.assets.length, 7)
+  assert.equal(result.assets.length, 11)
 })
 
 test('scanner reports an available forbidden control in a registered page fixture', () => {
@@ -401,7 +401,7 @@ test('verifier CLI prints deterministic handoff counts and pass result', () => {
   assert.equal(run.status, 0, run.stderr)
   assert.match(run.stdout, /^pages=5$/m)
   assert.match(run.stdout, /^components=5$/m)
-  assert.match(run.stdout, /^assets=7$/m)
+  assert.match(run.stdout, /^assets=11$/m)
   assert.match(run.stdout, /^package_bytes=\d+$/m)
   assert.match(run.stdout, /^prototype_assets=17$/m)
   assert.match(run.stdout, /^RESULT=PASS$/m)

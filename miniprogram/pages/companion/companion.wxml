@@ -6,8 +6,15 @@
     <text class="companion__lead">先陪自己慢慢呼吸。你可以只选一种感受，不用解释。</text>
   </view>
 
-  <view class="companion__feelings" role="radiogroup" aria-label="选择现在的感受">
-    <button wx:for="{{feelings}}" wx:key="id" class="companion__feeling {{selectedFeelingId === item.id ? 'companion__feeling--active' : ''}}" data-feeling-id="{{item.id}}" bindtap="onFeelingSelect" aria-checked="{{selectedFeelingId === item.id}}">{{item.label}}</button>
+  <view class="companion__feeling-section" role="radiogroup" aria-label="选择现在的感受">
+    <text class="companion__feeling-heading">想被轻轻接住时</text>
+    <view class="companion__feelings">
+      <button wx:for="{{tenderFeelings}}" wx:key="id" class="companion__feeling {{selectedFeelingId === item.id ? 'companion__feeling--active' : ''}}" data-feeling-id="{{item.id}}" bindtap="onFeelingSelect" aria-checked="{{selectedFeelingId === item.id}}">{{item.label}}</button>
+    </view>
+    <text class="companion__feeling-heading companion__feeling-heading--steady">此刻有一点安稳时</text>
+    <view class="companion__feelings">
+      <button wx:for="{{steadyFeelings}}" wx:key="id" class="companion__feeling companion__feeling--steady {{selectedFeelingId === item.id ? 'companion__feeling--steady-active' : ''}}" data-feeling-id="{{item.id}}" bindtap="onFeelingSelect" aria-checked="{{selectedFeelingId === item.id}}">{{item.label}}</button>
+    </view>
   </view>
 
   <view class="companion__care-card">
@@ -20,8 +27,8 @@
   </view>
 
   <view class="companion__urgent-card">
-    <text class="companion__urgent-title">需要立刻多一份支持时</text>
-    <text class="companion__urgent-copy">如果此刻有立即危险，或有伤害自己/他人的想法，请联系身边信任的人、当地紧急援助、负责诊疗的医生或日常就诊医疗机构。12356 全国统一心理援助热线也可以作为额外的心理支持选择，但不能替代紧急援助。</text>
+    <text class="companion__urgent-title">想马上多一份陪伴时</text>
+    <text class="companion__urgent-copy">如果这一刻让你觉得难以独自承受，请先去到有人的、让你安心的地方，邀请一位信任的人陪在身边。你也可以联系正在照护你的医护人员、当地急救服务或就近医疗机构；12356 全国统一心理援助热线也愿意倾听。你不必一个人撑着，先让自己被好好陪伴。</text>
   </view>
   <bottom-nav active="journey" bind:select="onNavSelect" bind:future="onFuture" />
 </view>

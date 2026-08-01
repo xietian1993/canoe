@@ -4,12 +4,12 @@ const assert = require('node:assert/strict')
 const { selectFeeling, SUPPORTED_FEELINGS } = require('../../miniprogram/domain/companion-state')
 
 test('each supported feeling maps to fixed non-medical grounding care', () => {
-  const expectedLabels = ['害怕', '难过', '疲惫', '只想安静一下']
-  const expectedPoses = ['afraid', 'sad', 'tired', 'quiet']
+  const expectedLabels = ['害怕', '难过', '疲惫', '只想安静一下', '平静', '安心', '有一点力量', '今天还不错']
+  const expectedPoses = ['afraid', 'sad', 'tired', 'quiet', 'calm', 'reassured', 'stronger', 'okay']
 
   assert.deepEqual(SUPPORTED_FEELINGS.map((feeling) => feeling.label), expectedLabels)
   assert.deepEqual(SUPPORTED_FEELINGS.map((feeling) => feeling.pose), expectedPoses)
-  assert.equal(new Set(SUPPORTED_FEELINGS.map((feeling) => feeling.pose)).size, 4)
+  assert.equal(new Set(SUPPORTED_FEELINGS.map((feeling) => feeling.pose)).size, 8)
   for (const feeling of SUPPORTED_FEELINGS) {
     const result = selectFeeling(feeling.id)
     assert.equal(result.ok, true)
@@ -18,6 +18,16 @@ test('each supported feeling maps to fixed non-medical grounding care', () => {
     assert.equal(result.data.copy.includes('诊断'), false)
     assert.equal(result.data.copy.includes('治疗'), false)
     assert.match(result.data.copy, /如果愿意|如果舒服/)
+  }
+})
+
+test('positive stable feelings offer gentle acknowledgement without demanding optimism', () => {
+  for (const id of ['calm', 'reassured', 'stronger', 'okay']) {
+    const result = selectFeeling(id)
+
+    assert.equal(result.ok, true)
+    assert.match(result.data.copy, /我在这里陪你/)
+    assert.doesNotMatch(result.data.copy, /必须|应该|坚强|乐观/)
   }
 })
 

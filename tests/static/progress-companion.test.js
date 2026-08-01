@@ -665,10 +665,13 @@ test('progress and companion markup make privacy, canonical choices, calm care, 
   assert.match(progressSource, /\{\{clearNotice\}\}/)
   assert.match(progressSource, /<bottom-nav[^>]*bind:select="onNavSelect"[^>]*bind:future="onFuture"/)
 
-  assert.deepEqual(companion.data.feelings.map((item) => item.label), ['害怕', '难过', '疲惫', '只想安静一下'])
-  for (const copy of ['我在这里陪你', '先陪自己慢慢呼吸', '如果此刻有立即危险，或有伤害自己/他人的想法', '12356']) {
+  assert.deepEqual(companion.data.feelings.map((item) => item.label), [
+    '害怕', '难过', '疲惫', '只想安静一下', '平静', '安心', '有一点力量', '今天还不错'
+  ])
+  for (const copy of ['我在这里陪你', '先陪自己慢慢呼吸', '想马上多一份陪伴时', '先去到有人的、让你安心的地方', '你不必一个人撑着', '12356']) {
     assert.match(companionSource, new RegExp(copy))
   }
+  assert.doesNotMatch(companionSource, /危险|伤害/)
   assert.match(companionSource, /companion__urgent-card/)
   assert.match(companionSource, /<bottom-nav[^>]*bind:select="onNavSelect"[^>]*bind:future="onFuture"/)
   assert.doesNotMatch(companionSource, /<input|<textarea|<form|治疗方案|诊断|保证|医生排名/)
