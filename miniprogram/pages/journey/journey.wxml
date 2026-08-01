@@ -20,6 +20,7 @@
       <text class="journey__current-title">{{currentStage.label}}</text>
       <text class="journey__current-summary">{{currentStage.summary}}</text>
       <button class="journey__primary" bindtap="onViewCurrentStage">查看这个阶段</button>
+      <button class="journey__edit-stage" bindtap="onEditStage">重新选择治疗阶段</button>
     </view>
 
     <view class="journey__path-card">

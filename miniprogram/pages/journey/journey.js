@@ -6,6 +6,7 @@ const { isAcceptedConsent } = require('../../domain/consent')
 
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
 const DETAIL_ROUTE = '/pages/stage-detail/stage-detail'
+const EDIT_STAGE_ROUTE = `${ONBOARDING_ROUTE}?mode=edit-stage`
 
 function failure(message) {
   return { ok: false, error: { message } }
@@ -78,8 +79,15 @@ function callWx(method, options) {
   }
 }
 
-if (typeof Page === 'function') {
-  Page({
+function createJourneyPageDefinition(options) {
+  const getRepository = options && typeof options.getRepository === 'function'
+    ? options.getRepository
+    : getJourneyRepository
+  const navigateTo = options && typeof options.navigateTo === 'function'
+    ? options.navigateTo
+    : (navigationOptions) => callWx('navigateTo', navigationOptions)
+
+  return {
     data: {
       viewState: 'loading',
       errorMessage: '',
@@ -104,7 +112,7 @@ if (typeof Page === 'function') {
       const token = (this._loadToken || 0) + 1
       this._loadToken = token
       this.setData({ viewState: 'loading', errorMessage: '' })
-      const result = await createJourneyController({ repository: getJourneyRepository() }).load()
+      const result = await createJourneyController({ repository: getRepository() }).load()
       if (token !== this._loadToken) return
 
       if (!result.ok) {
@@ -140,6 +148,10 @@ if (typeof Page === 'function') {
       this.openStage(this.data.currentStage && this.data.currentStage.id)
     },
 
+    onEditStage() {
+      navigateTo({ url: EDIT_STAGE_ROUTE })
+    },
+
     onRecordProgress() {
       callWx('navigateTo', { url: '/pages/progress/progress' })
     },
@@ -151,13 +163,17 @@ if (typeof Page === 'function') {
     onFuture() {
       callWx('showToast', { title: '下一阶段开放', icon: 'none' })
     }
-  })
+  }
 }
+
+if (typeof Page === 'function') Page(createJourneyPageDefinition())
 
 module.exports = {
   DETAIL_ROUTE,
+  EDIT_STAGE_ROUTE,
   ONBOARDING_ROUTE,
   createJourneyController,
+  createJourneyPageDefinition,
   latestPrivateRecord,
   profileCanEnterJourney
 }

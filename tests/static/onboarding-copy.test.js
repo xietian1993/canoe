@@ -7,6 +7,7 @@ const { STAGES } = require('../../miniprogram/domain/stages')
 const {
   createOnboardingController,
   createOnboardingPageDefinition,
+  createStageEditController,
   profileCanEnterJourney
 } = require('../../miniprogram/pages/onboarding/onboarding')
 const { createProgressController, createProgressPageDefinition } = require('../../miniprogram/pages/progress/progress')
@@ -67,6 +68,16 @@ test('onboarding renders the canonical shared treatment stages and excludes unne
   assert.doesNotMatch(source, /手机号|位置授权|上传病历/)
 })
 
+test('onboarding edit mode isolates stage controls from first-run consent and steps', () => {
+  const source = fs.readFileSync(pagePath, 'utf8')
+
+  assert.match(source, /pageMode === 'edit-stage'/)
+  assert.match(source, /重新选择治疗阶段/)
+  assert.match(source, /bindtap="onCancelStageEdit"[^>]*>返回旅程/)
+  assert.match(source, /bindtap="onSaveStageEdit"[^>]*>保存新阶段/)
+  assert.match(source, /pageMode === 'onboarding'/)
+})
+
 test('onboarding always renders a recoverable local clear action outside profile loading and error gates', () => {
   const source = fs.readFileSync(pagePath, 'utf8')
   const clearCard = source.match(/<view class="onboarding__clear-card"[^>]*>/)
@@ -105,6 +116,53 @@ test('completion saves separate consent before stage and only then signals navig
   assert.equal(result.ok, true)
   assert.deepEqual(calls, ['consent', 'stage'])
   assert.deepEqual(routes, ['/pages/journey/journey'])
+})
+
+test('stage edit loads a complete profile and saves only the new stage', async () => {
+  const calls = []
+  const routes = []
+  const controller = createStageEditController({
+    repository: {
+      getProfile: () => successfulProfile('surgery-recovery', true),
+      saveConsent: async () => {
+        calls.push('consent')
+        return { ok: true, data: null }
+      },
+      saveStage: async (stageId) => {
+        calls.push(['stage', stageId])
+        return { ok: true, data: { stageId } }
+      }
+    },
+    reLaunch: (options) => routes.push(options.url)
+  })
+
+  assert.deepEqual(await controller.load(), {
+    ok: true,
+    data: { fallbackToOnboarding: false, stageId: 'surgery-recovery' }
+  })
+  assert.equal((await controller.save('follow-up-life')).ok, true)
+  assert.deepEqual(calls, [['stage', 'follow-up-life']])
+  assert.deepEqual(routes, ['/pages/journey/journey'])
+})
+
+test('stage edit falls back for incomplete profiles and rejects invalid stages', async () => {
+  const calls = []
+  const controller = createStageEditController({
+    repository: {
+      getProfile: () => successfulProfile('surgery-recovery', false),
+      saveStage: async () => {
+        calls.push('stage')
+        return { ok: true, data: null }
+      }
+    }
+  })
+
+  assert.deepEqual(await controller.load(), {
+    ok: true,
+    data: { fallbackToOnboarding: true }
+  })
+  assert.equal((await controller.save('made-up')).error.code, 'INVALID_STAGE')
+  assert.deepEqual(calls, [])
 })
 
 test('existing profile only navigates when consent and a canonical stage are both present', async () => {

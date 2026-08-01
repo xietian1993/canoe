@@ -10,6 +10,7 @@
 .onboarding__progress-fill--2 { width: 66%; }
 .onboarding__progress-fill--3 { width: 100%; }
 .onboarding__step { position: relative; z-index: 1; animation: onboarding-fade-in 220ms ease-out; }
+.onboarding__step--stage-edit { padding-top: 40rpx; }
 .onboarding__step--welcome { padding-top: 38rpx; text-align: center; }
 .onboarding__companion { display: block; width: 286rpx; height: 286rpx; margin: 0 auto 8rpx; filter: drop-shadow(0 18rpx 20rpx rgba(96, 77, 120, 0.12)); }
 .onboarding__companion--small { width: 226rpx; height: 226rpx; margin-bottom: 2rpx; }

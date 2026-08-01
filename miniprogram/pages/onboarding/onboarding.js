@@ -118,6 +118,52 @@ function createOnboardingController(options) {
   }
 }
 
+function createStageEditController(options) {
+  const repository = options && options.repository
+  const reLaunch = options && typeof options.reLaunch === 'function' ? options.reLaunch : null
+
+  return {
+    async load() {
+      const result = await invoke(
+        repository,
+        'getProfile',
+        [],
+        'PROFILE_READ_FAILED',
+        '暂时没能读取你的旅程，请重新加载。'
+      )
+      if (!result.ok) return result
+      if (!profileCanEnterJourney(result.data)) {
+        return { ok: true, data: { fallbackToOnboarding: true } }
+      }
+      return {
+        ok: true,
+        data: { fallbackToOnboarding: false, stageId: result.data.stageId }
+      }
+    },
+
+    async save(stageId) {
+      if (!isCanonicalStageId(stageId)) {
+        return failure('INVALID_STAGE', '请选择有效的治疗阶段。')
+      }
+      const result = await invoke(
+        repository,
+        'saveStage',
+        [stageId],
+        'STAGE_SAVE_FAILED',
+        '暂时没有保存成功，请再试一次。'
+      )
+      if (!result.ok) return result
+      if (!reLaunch) return success(null)
+      try {
+        reLaunch({ url: JOURNEY_ROUTE })
+        return success(null)
+      } catch (error) {
+        return failure('NAVIGATION_FAILED', '已保存你的选择，请重新打开页面继续。')
+      }
+    }
+  }
+}
+
 function pageState(state) {
   return {
     onboarding: state,
@@ -145,6 +191,7 @@ function createOnboardingPageDefinition(options) {
   return {
     data: Object.assign({
       stages: STAGES,
+      pageMode: 'onboarding',
       inlineError: '',
       isSubmitting: false,
       isLoadingProfile: true,
@@ -154,8 +201,44 @@ function createOnboardingPageDefinition(options) {
       clearNotice: ''
     }, pageState(createOnboardingState())),
 
-    async onLoad() {
+    async onLoad(options) {
+      if (options && options.mode === 'edit-stage') {
+        this.setData({ pageMode: 'edit-stage' })
+        await this.loadStageEdit()
+        return
+      }
       await this.loadExistingProfile()
+    },
+
+    async loadStageEdit() {
+      const token = (this._loadToken || 0) + 1
+      this._loadToken = token
+      const result = await createStageEditController({
+        repository: getRepository(),
+        reLaunch
+      }).load()
+      if (token !== this._loadToken) return
+      if (!result.ok) {
+        this.setData({ isLoadingProfile: false, loadFailed: true, inlineError: result.error.message })
+        return
+      }
+      if (result.data.fallbackToOnboarding) {
+        this.setData(Object.assign({
+          pageMode: 'onboarding',
+          isLoadingProfile: false,
+          loadFailed: false,
+          inlineError: ''
+        }, pageState(createOnboardingState())))
+        return
+      }
+      const stepResult = setStep(createOnboardingState(), 2)
+      const consentState = setConsent(stepResult.data, true)
+      const stageResult = selectStage(consentState, result.data.stageId)
+      this.setData(Object.assign({
+        isLoadingProfile: false,
+        loadFailed: false,
+        inlineError: ''
+      }, pageState(stageResult.data)))
     },
 
     async loadExistingProfile() {
@@ -204,6 +287,31 @@ function createOnboardingPageDefinition(options) {
       this.setData(Object.assign({ inlineError: '' }, pageState(state)))
     },
 
+    onCancelStageEdit() {
+      try {
+        reLaunch({ url: JOURNEY_ROUTE })
+      } catch (error) {
+        this.setData({ inlineError: '暂时没有返回成功，请再试一次。' })
+      }
+    },
+
+    async onSaveStageEdit() {
+      if (this.data.isSubmitting) return
+      const stageId = this.data.onboarding.stageId
+      if (!isCanonicalStageId(stageId)) {
+        this.setData({ inlineError: '请选择有效的治疗阶段。' })
+        return
+      }
+      this.setData({ isSubmitting: true, inlineError: '' })
+      const result = await createStageEditController({
+        repository: getRepository(),
+        reLaunch
+      }).save(stageId)
+      if (!result.ok) {
+        this.setData({ isSubmitting: false, inlineError: result.error.message })
+      }
+    },
+
     async onFinish() {
       if (this.data.isSubmitting) return
       if (!canContinueToJourney(this.data.onboarding)) {
@@ -225,10 +333,12 @@ function createOnboardingPageDefinition(options) {
     onRetry() {
       if (this.data.loadFailed) {
         this.setData({ isLoadingProfile: true, inlineError: '', loadFailed: false })
-        this.loadExistingProfile()
+        if (this.data.pageMode === 'edit-stage') this.loadStageEdit()
+        else this.loadExistingProfile()
         return
       }
-      this.onFinish()
+      if (this.data.pageMode === 'edit-stage') this.onSaveStageEdit()
+      else this.onFinish()
     },
 
     async onClearLocalData() {
@@ -251,6 +361,7 @@ function createOnboardingPageDefinition(options) {
 
         this._loadToken = (this._loadToken || 0) + 1
         this.setData(Object.assign({
+          pageMode: 'onboarding',
           inlineError: '',
           isSubmitting: false,
           isLoadingProfile: false,
@@ -278,5 +389,6 @@ module.exports = {
   JOURNEY_ROUTE,
   createOnboardingController,
   createOnboardingPageDefinition,
+  createStageEditController,
   profileCanEnterJourney
 }

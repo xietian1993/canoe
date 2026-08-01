@@ -16,6 +16,7 @@
 .journey__section-note { color: #84766a; font-size: 23rpx; }
 .journey__primary, .journey__secondary, .journey__companion-action { min-height: var(--touch-target); border-radius: var(--radius-control); font-size: 29rpx; line-height: var(--touch-target); }
 .journey__primary { margin-top: 24rpx; background: #8d82b5; color: #fff; box-shadow: 0 12rpx 18rpx rgba(111, 93, 145, .18); }
+.journey__edit-stage { width: 100%; min-height: var(--touch-target); margin-top: 16rpx; border: 1rpx solid #b9c5b0; border-radius: var(--radius-control); background: rgba(255, 253, 248, .72); color: #587052; font-size: 27rpx; line-height: var(--touch-target); }
 .journey__secondary { width: 100%; margin-top: 22rpx; border: 1rpx solid #b9c5b0; background: #f5f8f1; color: #587052; }
 .journey__record-card { background: linear-gradient(135deg, #fffaf2, #f5f8f1); }
 .journey__companion-action { position: relative; z-index: 1; width: 100%; margin: 18rpx 0 4rpx; border: 1rpx solid #c9bedd; background: rgba(255,253,248,.9); color: #76668f; }

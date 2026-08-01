@@ -1,7 +1,12 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 
-const { latestPrivateRecord, profileCanEnterJourney } = require('../../miniprogram/pages/journey/journey')
+const {
+  EDIT_STAGE_ROUTE,
+  createJourneyPageDefinition,
+  latestPrivateRecord,
+  profileCanEnterJourney
+} = require('../../miniprogram/pages/journey/journey')
 
 function validRecord(overrides = {}) {
   return Object.assign({
@@ -41,4 +46,16 @@ test('journey entry gate requires canonical current consent rather than an accep
   assert.equal(profileCanEnterJourney(profile({ accepted: true, version: '2026-08-01', updatedAt: 1 })), false)
   assert.equal(profileCanEnterJourney(profile({ accepted: true, version: 'v1', updatedAt: Number.NaN })), false)
   assert.equal(profileCanEnterJourney(profile({ accepted: false, version: 'v1', updatedAt: 1 })), false)
+})
+
+test('journey opens onboarding in isolated stage edit mode', () => {
+  const routes = []
+  const definition = createJourneyPageDefinition({
+    navigateTo: (options) => routes.push(options.url)
+  })
+
+  definition.onEditStage.call({})
+
+  assert.equal(EDIT_STAGE_ROUTE, '/pages/onboarding/onboarding?mode=edit-stage')
+  assert.deepEqual(routes, [EDIT_STAGE_ROUTE])
 })
