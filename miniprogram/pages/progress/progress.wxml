@@ -33,6 +33,30 @@
     <text wx:if="{{inlineError}}" class="progress__error" role="alert">{{inlineError}}</text>
     <text wx:if="{{saveDetail}}" class="progress__save-detail">{{saveDetail}}</text>
     <button class="progress__save" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSave">保存这一小步</button>
+    <text wx:if="{{saveNotice}}" class="progress__save-notice" role="status">{{saveNotice}}</text>
+    <button class="progress__return" bindtap="onReturnToJourney">返回我的旅程</button>
+
+    <view class="progress__timeline-card">
+      <text class="progress__section-title">我的小步时间线</text>
+      <text class="progress__timeline-note">以下内容只保存在当前设备</text>
+      <view wx:if="{{timeline.length}}" class="progress__timeline">
+        <view wx:for="{{timeline}}" wx:key="id" class="progress__timeline-item">
+          <view class="progress__timeline-rail">
+            <view class="progress__timeline-dot"></view>
+            <view wx:if="{{index < timeline.length - 1}}" class="progress__timeline-line"></view>
+          </view>
+          <view class="progress__timeline-content">
+            <text class="progress__timeline-date">{{item.dateLabel}} · {{item.timeLabel}}</text>
+            <view class="progress__timeline-tags">
+              <text class="progress__timeline-tag">{{item.stageLabel}}</text>
+              <text class="progress__timeline-tag progress__timeline-tag--mood">{{item.moodLabel}}</text>
+            </view>
+            <text class="progress__timeline-copy">{{item.note || '你为自己留下一次安静的记录。'}}</text>
+          </view>
+        </view>
+      </view>
+      <text wx:else class="progress__timeline-empty">还没有记录也没关系，想说的时候再写下第一句。</text>
+    </view>
 
     <view class="progress__privacy-card">
       <text class="progress__privacy-title">本机数据与隐私</text>

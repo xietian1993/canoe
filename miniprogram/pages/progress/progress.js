@@ -1,6 +1,10 @@
 const { STAGES } = require('../../domain/stages')
 const { MOODS } = require('../../domain/moods')
 const { validateJourneyRecord, MAX_NOTE_LENGTH } = require('../../domain/journey-record')
+const {
+  buildProgressTimeline,
+  insertProgressTimelineRecord
+} = require('../../domain/progress-timeline')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
 const { isAcceptedConsent } = require('../../domain/consent')
 const {
@@ -72,7 +76,16 @@ function createProgressController(options) {
       const result = await invoke(repository, 'getProfile', [], '暂时没能读取你的旅程，请重新加载。')
       if (!result.ok) return result
       if (!isCompleteProfile(result.data)) return { ok: true, data: { redirectToOnboarding: true } }
-      return { ok: true, data: { redirectToOnboarding: false, stageId: result.data.stageId } }
+      const recordsResult = await invoke(repository, 'listJourneyRecords', [], '暂时没能读取你的记录，请重新加载。')
+      if (!recordsResult.ok) return recordsResult
+      return {
+        ok: true,
+        data: {
+          redirectToOnboarding: false,
+          stageId: result.data.stageId,
+          timeline: buildProgressTimeline(recordsResult.data)
+        }
+      }
     },
 
     async save(input, operationId) {
@@ -160,13 +173,29 @@ function createProgressPageDefinition(options) {
   function surfaceSettlement(page, submission) {
     if (!submission.settled || page._visible === false) return
     if (submission.result.ok) {
-      if (!submission.handled) {
-        submission.handled = true
-        navigateToJourney()
-      }
+      if (submission.handled) return
+      submission.handled = true
+      const stageId = page.data.form.stageId
+      page._loadToken = (page._loadToken || 0) + 1
+      page.setData({
+        isSaving: false,
+        inlineError: '',
+        saveDetail: '',
+        saveNotice: '已保存到本机',
+        timeline: insertProgressTimelineRecord(page.data.timeline, submission.result.data),
+        form: { stageId, moodId: '', note: '' },
+        noteCount: 0
+      })
+      page._formDirty = true
+      page._submission = null
       return
     }
-    page.setData({ isSaving: false, inlineError: submission.result.error.message, saveDetail: submission.result.error.detail || '' })
+    page.setData({
+      isSaving: false,
+      inlineError: submission.result.error.message,
+      saveDetail: submission.result.error.detail || '',
+      saveNotice: ''
+    })
   }
 
   return {
@@ -178,8 +207,10 @@ function createProgressPageDefinition(options) {
       clearError: '',
       clearNotice: '',
       saveDetail: '',
+      saveNotice: '',
       stages: STAGES,
       moods: MOODS,
+      timeline: [],
       form: { stageId: '', moodId: '', note: '' },
       noteCount: 0
     },
@@ -222,7 +253,8 @@ function createProgressPageDefinition(options) {
       this.setData({
         viewState: 'ready',
         form,
-        noteCount: Array.from(form.note || '').length
+        noteCount: Array.from(form.note || '').length,
+        timeline: result.data.timeline
       })
     },
 
@@ -238,12 +270,16 @@ function createProgressPageDefinition(options) {
       showFutureToast('下一阶段开放')
     },
 
+    onReturnToJourney() {
+      navigateToJourney()
+    },
+
     onStageSelect(event) {
       if (this._submission && !this._submission.settled) return
       const stageId = event && event.detail && event.detail.stageId
       if (!getCanonicalStage(stageId)) return
       this._formDirty = true
-      this.setData({ form: Object.assign({}, this.data.form, { stageId }), inlineError: '' })
+      this.setData({ form: Object.assign({}, this.data.form, { stageId }), inlineError: '', saveNotice: '' })
       invalidateSettledSubmission(this)
     },
 
@@ -252,7 +288,7 @@ function createProgressPageDefinition(options) {
       const moodId = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.moodId
       if (!MOODS.some((mood) => mood.id === moodId)) return
       this._formDirty = true
-      this.setData({ form: Object.assign({}, this.data.form, { moodId }), inlineError: '' })
+      this.setData({ form: Object.assign({}, this.data.form, { moodId }), inlineError: '', saveNotice: '' })
       invalidateSettledSubmission(this)
     },
 
@@ -264,7 +300,8 @@ function createProgressPageDefinition(options) {
       this.setData({
         form: Object.assign({}, this.data.form, { note }),
         noteCount: Array.from(note).length,
-        inlineError: ''
+        inlineError: '',
+        saveNotice: ''
       })
       invalidateSettledSubmission(this)
     },
@@ -284,7 +321,7 @@ function createProgressPageDefinition(options) {
         : makeOperationId()
       const submission = { operationId, fingerprint, settled: false, handled: false, result: null, promise: null }
       this._submission = submission
-      this.setData({ isSaving: true, inlineError: '', saveDetail: '' })
+      this.setData({ isSaving: true, inlineError: '', saveDetail: '', saveNotice: '' })
       const controller = createProgressController({ repository: getRepository() })
       submission.promise = controller.save(form, operationId).then((result) => {
         submission.settled = true

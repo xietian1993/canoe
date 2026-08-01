@@ -13,6 +13,7 @@ const {
   validateProgressInput
 } = require('../../miniprogram/pages/progress/progress')
 const { createCompanionPageDefinition } = require('../../miniprogram/pages/companion/companion')
+const { buildProgressTimeline } = require('../../miniprogram/domain/progress-timeline')
 const {
   CLEAR_NAVIGATION_NOTICE,
   requestClearConfirmation
@@ -37,6 +38,7 @@ function validProfile() {
 function repositoryWith(overrides = {}) {
   return Object.assign({
     getProfile: async () => ({ ok: true, data: validProfile() }),
+    listJourneyRecords: async () => ({ ok: true, data: [] }),
     saveStage: async () => ({ ok: true, data: { stageId: 'surgery-recovery' } }),
     addJourneyRecord: async () => ({ ok: true, data: { id: '1-1' } })
   }, overrides)
@@ -56,15 +58,47 @@ test('journey verifier confirms the five registered native page bundles', () => 
 })
 
 test('progress controller redirects incomplete profiles and loads a valid private form', async () => {
+  const journeyRecord = {
+    id: '100-1',
+    createdAt: 100,
+    stageId: 'surgery-recovery',
+    moodId: 'calm',
+    note: '今天走了一小步。',
+    visibility: 'private'
+  }
   const incomplete = createProgressController({ repository: repositoryWith({ getProfile: async () => ({ ok: true, data: { stageId: null, consent: null } }) }) })
-  const valid = createProgressController({ repository: repositoryWith() })
+  const valid = createProgressController({
+    repository: repositoryWith({
+      listJourneyRecords: async () => ({ ok: true, data: [journeyRecord] })
+    })
+  })
 
   assert.deepEqual(await incomplete.load(), { ok: true, data: { redirectToOnboarding: true } })
-  assert.deepEqual(await valid.load(), { ok: true, data: { redirectToOnboarding: false, stageId: 'surgery-recovery' } })
+  assert.deepEqual(await valid.load(), {
+    ok: true,
+    data: {
+      redirectToOnboarding: false,
+      stageId: 'surgery-recovery',
+      timeline: buildProgressTimeline([journeyRecord])
+    }
+  })
   assert.equal(isCompleteProfile(validProfile()), true)
   assert.equal(isCompleteProfile({ stageId: 'made-up', consent: { accepted: true } }), false)
   assert.equal(isCompleteProfile({ stageId: 'surgery-recovery', consent: { accepted: true, version: 'v2', updatedAt: 1 } }), false)
   assert.equal(isCompleteProfile({ stageId: 'surgery-recovery', consent: { accepted: true, version: 'v1', updatedAt: -1 } }), false)
+})
+
+test('progress treats a record read failure as an error instead of an empty timeline', async () => {
+  const controller = createProgressController({
+    repository: repositoryWith({
+      listJourneyRecords: async () => ({ ok: false, error: { message: 'read failed' } })
+    })
+  })
+
+  const result = await controller.load()
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.message, '暂时没能读取你的记录，请重新加载。')
 })
 
 test('progress validation accepts the canonical private form and counts Unicode characters', () => {
@@ -180,10 +214,21 @@ test('progress keeps one in-flight transaction across hide and show and handles 
   definition.onHide.call(page)
   await definition.onShow.call(page)
   const second = definition.onSave.call(page)
-  resolveRecord({ ok: true, data: { id: '1-1' } })
+  resolveRecord({
+    ok: true,
+    data: {
+      id: '1-1',
+      createdAt: 1,
+      stageId: 'surgery-recovery',
+      moodId: 'calm',
+      note: '',
+      visibility: 'private'
+    }
+  })
   await Promise.all([first, second])
 
-  assert.deepEqual(calls, ['stage', 'op_abcdefghijklmnop', 'return'])
+  assert.deepEqual(calls, ['stage', 'op_abcdefghijklmnop'])
+  assert.deepEqual(page.data.timeline.map((item) => item.id), ['1-1'])
 })
 
 test('progress ignores edits while an operation is in flight', () => {
@@ -200,7 +245,7 @@ test('progress ignores edits while an operation is in flight', () => {
   assert.deepEqual(page.data.form, { stageId: 'surgery-recovery', moodId: 'calm', note: '' })
 })
 
-test('progress page prevents a duplicate save and returns only after the one successful private write', async () => {
+test('progress page prevents a duplicate save, stays, and resets only mood and note', async () => {
   let resolveSave
   const calls = []
   const definition = createProgressPageDefinition({
@@ -224,10 +269,36 @@ test('progress page prevents a duplicate save and returns only after the one suc
   await Promise.resolve()
   assert.equal(page.data.isSaving, true)
   assert.deepEqual(calls, [['stage', 'surgery-recovery']])
-  resolveSave({ ok: true, data: { id: '1-1' } })
+  resolveSave({
+    ok: true,
+    data: {
+      id: '1-1',
+      createdAt: 1,
+      stageId: 'surgery-recovery',
+      moodId: 'calm',
+      note: '',
+      visibility: 'private'
+    }
+  })
   await Promise.all([first, second])
 
-  assert.deepEqual(calls, [['stage', 'surgery-recovery'], ['return']])
+  assert.deepEqual(calls, [['stage', 'surgery-recovery']])
+  assert.deepEqual(page.data.form, { stageId: 'surgery-recovery', moodId: '', note: '' })
+  assert.equal(page.data.noteCount, 0)
+  assert.equal(page.data.saveNotice, '已保存到本机')
+  assert.deepEqual(page.data.timeline.map((item) => item.id), ['1-1'])
+  assert.equal(page._submission, null)
+})
+
+test('progress returns to journey only from the explicit action', () => {
+  const calls = []
+  const definition = createProgressPageDefinition({
+    returnToJourney: () => calls.push('return')
+  })
+
+  definition.onReturnToJourney.call({})
+
+  assert.deepEqual(calls, ['return'])
 })
 
 test('progress page ignores a profile response that arrives after the page is hidden', async () => {
@@ -552,4 +623,19 @@ test('progress and companion markup make privacy, canonical choices, calm care, 
   assert.match(companionSource, /companion__urgent-card/)
   assert.match(companionSource, /<bottom-nav[^>]*bind:select="onNavSelect"[^>]*bind:future="onFuture"/)
   assert.doesNotMatch(companionSource, /<input|<textarea|<form|治疗方案|诊断|保证|医生排名/)
+})
+
+test('progress renders the complete timeline between save and privacy controls', () => {
+  const source = fs.readFileSync(progressPage, 'utf8')
+  const saveIndex = source.indexOf('bindtap="onSave"')
+  const timelineIndex = source.indexOf('我的小步时间线')
+  const privacyIndex = source.indexOf('本机数据与隐私')
+
+  assert.ok(saveIndex >= 0 && timelineIndex > saveIndex && privacyIndex > timelineIndex)
+  assert.match(source, /wx:for="{{timeline}}"/)
+  for (const field of ['dateLabel', 'timeLabel', 'stageLabel', 'moodLabel']) {
+    assert.match(source, new RegExp(`item\\.${field}`))
+  }
+  assert.match(source, /item\.note \|\| '你为自己留下一次安静的记录。'/)
+  assert.match(source, /bindtap="onReturnToJourney"/)
 })
