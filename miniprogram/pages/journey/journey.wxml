@@ -64,18 +64,18 @@
         <text class="journey__shortcut-arrow">›</text>
       </button>
 
-      <button class="journey__shortcut journey__shortcut--group" bindtap="onFuture" aria-label="安心小组，下一阶段开放">
+      <button class="journey__shortcut journey__shortcut--group" bindtap="onOpenSupportGroup" aria-label="进入安心小组">
         <image class="journey__shortcut-art" src="/assets/journey/shortcut-group.jpg" mode="aspectFill" />
         <view class="journey__group-shade"></view>
         <text class="journey__shortcut-title">安心小组</text>
         <text class="journey__group-caption">同阶段的她们，会在这里彼此陪伴</text>
-        <text class="journey__future-badge">下一阶段开放</text>
+        <text class="journey__future-badge">进入同阶段名单</text>
         <text class="journey__shortcut-arrow">›</text>
       </button>
     </view>
   </block>
 
   <view class="journey__nav">
-    <bottom-nav active="journey" bind:future="onFuture" />
+    <bottom-nav active="journey" bind:select="onNavSelect" bind:future="onFuture" />
   </view>
 </view>

@@ -4,6 +4,7 @@ const { isAcceptedConsent, isSupportedConsentInput, isValidConsent } = require('
 const { CLEAR_LOCAL_ERROR } = require('../services/local-data-clear')
 const { MOODS, createCustomMood, isValidCustomMood, normalizeCustomMoodLabel } = require('../domain/moods')
 const { selectFeeling } = require('../domain/companion-state')
+const { isValidStoredSupportGroupMembership, validateSupportGroupMembership } = require('../domain/support-group')
 
 const MAX_CUSTOM_MOODS = 24
 
@@ -12,7 +13,8 @@ const STORAGE_KEYS = Object.freeze({
   consent: 'canoe:v1:consent',
   journeyRecords: 'canoe:v1:journey-records',
   customMoods: 'canoe:v1:custom-moods',
-  companionFeeling: 'canoe:v1:companion-feeling'
+  companionFeeling: 'canoe:v1:companion-feeling',
+  supportGroupMembership: 'canoe:v1:support-group-membership'
 })
 
 function success(data) {
@@ -134,6 +136,10 @@ function createLocalJourneyRepository(options) {
     return read(STORAGE_KEYS.companionFeeling, null, (value) => value === null || isValidCompanionFeeling(value))
   }
 
+  function readSupportGroupMembership() {
+    return read(STORAGE_KEYS.supportGroupMembership, null, (value) => value === null || isValidStoredSupportGroupMembership(value))
+  }
+
   function currentTimestamp() {
     const timestamp = now()
     if (!Number.isSafeInteger(timestamp) || timestamp < 0) {
@@ -242,6 +248,39 @@ function createLocalJourneyRepository(options) {
         }))
       } catch (storageError) {
         return Promise.resolve(failure('STORAGE_WRITE_FAILED', '没有保存成功，请再试一次。'))
+      }
+    },
+
+    getSupportGroupMembership() {
+      return Promise.resolve(readSupportGroupMembership())
+    },
+
+    saveSupportGroupMembership(input) {
+      const consentResult = hasAcceptedConsent()
+      if (!consentResult.ok) return Promise.resolve(consentResult)
+      const validation = validateSupportGroupMembership(input)
+      if (!validation.ok) return Promise.resolve(validation)
+      try {
+        return Promise.resolve(write(STORAGE_KEYS.supportGroupMembership, Object.assign({
+          joinedAt: currentTimestamp()
+        }, validation.data)))
+      } catch (storageError) {
+        return Promise.resolve(failure('STORAGE_WRITE_FAILED', '没有保存成功，请再试一次。'))
+      }
+    },
+
+    leaveSupportGroupMembership() {
+      try {
+        if (!storage || typeof storage.remove !== 'function' || typeof storage.get !== 'function') {
+          throw new Error('Storage adapter is unavailable')
+        }
+        storage.remove(STORAGE_KEYS.supportGroupMembership)
+        const remaining = storage.get(STORAGE_KEYS.supportGroupMembership)
+        return Promise.resolve(remaining === undefined || remaining === null || remaining === ''
+          ? success(null)
+          : failure('STORAGE_WRITE_FAILED', '暂时没有退出成功，请再试一次。'))
+      } catch (storageError) {
+        return Promise.resolve(failure('STORAGE_WRITE_FAILED', '暂时没有退出成功，请再试一次。'))
       }
     },
 

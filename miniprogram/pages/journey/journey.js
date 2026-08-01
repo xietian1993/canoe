@@ -197,6 +197,14 @@ function createJourneyPageDefinition(options) {
       callWx('navigateTo', { url: '/pages/companion/companion' })
     },
 
+    onOpenSupportGroup() {
+      callWx('navigateTo', { url: '/pages/support-group/support-group' })
+    },
+
+    onNavSelect(event) {
+      if (event && event.detail && event.detail.id === 'groups') this.onOpenSupportGroup()
+    },
+
     onFuture() {
       callWx('showToast', { title: '下一阶段开放', icon: 'none' })
     }

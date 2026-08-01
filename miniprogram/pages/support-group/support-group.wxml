@@ -1,0 +1,77 @@
+<view class="support-group">
+  <image class="support-group__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
+
+  <view wx:if="{{viewState === 'loading'}}" class="support-group__loading" role="status">正在打开安心小组…</view>
+  <state-panel wx:elif="{{viewState === 'error'}}" mode="error" title="安心小组暂时没有打开" description="{{errorMessage}}" bind:retry="onRetry" />
+
+  <block wx:else>
+    <view class="support-group__header">
+      <text class="support-group__eyebrow">同阶段 · 自愿出现</text>
+      <text class="support-group__title">安心小组</text>
+      <text class="support-group__lead">先在原来的微信群里认出彼此，再按各自舒服的方式联系。</text>
+      <view class="support-group__stage-pill">
+        <text class="support-group__stage-dot"></text>
+        <text>当前阶段：{{stage.label}}</text>
+      </view>
+    </view>
+
+    <view class="support-group__boundary-card">
+      <text class="support-group__boundary-title">关于微信群成员读取</text>
+      <text class="support-group__boundary-copy">普通微信小程序不能自动读取完整群成员名单。本页只展示主动加入并愿意被看见的人，不代表微信群全部成员。</text>
+      <text class="support-group__boundary-copy">当前为本机验证版，尚未跨设备同步；没有站内聊天入口，病友仍在原微信群自行沟通。</text>
+    </view>
+
+    <view class="support-group__members-card">
+      <view class="support-group__section-heading">
+        <view>
+          <text class="support-group__section-title">这一站的她们</text>
+          <text class="support-group__section-subtitle">{{members.length}} 个名单位置 · 含透明标注的功能示例</text>
+        </view>
+        <text class="support-group__privacy-badge">仅主动加入</text>
+      </view>
+
+      <view wx:for="{{members}}" wx:key="id" class="support-group__member {{item.self ? 'support-group__member--self' : ''}}">
+        <view class="support-group__avatar {{item.example ? 'support-group__avatar--example' : ''}}">{{item.initial}}</view>
+        <view class="support-group__member-main">
+          <view class="support-group__member-line">
+            <text class="support-group__member-name">{{item.alias}}</text>
+            <text wx:if="{{item.self}}" class="support-group__member-mark">我 · 本机预览</text>
+            <text wx:elif="{{item.example}}" class="support-group__member-mark support-group__member-mark--example">平台示例 · 非真实病友</text>
+          </view>
+          <text class="support-group__member-stage">{{item.stageLabel}}</text>
+          <text class="support-group__member-status">{{item.statusLabel}}</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="support-group__join-card">
+      <text class="support-group__section-title">{{membership ? '修改我的出现方式' : '我也想出现在名单里'}}</text>
+      <text class="support-group__form-label">微信群里容易认出你的名字</text>
+      <input class="support-group__input" value="{{form.alias}}" maxlength="{{maxAliasLength}}" placeholder="例如：群里的昵称或常用称呼" bindinput="onAliasInput" disabled="{{isSaving || isLeaving}}" />
+
+      <text class="support-group__form-label">此刻希望怎样出现</text>
+      <view class="support-group__statuses">
+        <button wx:for="{{statuses}}" wx:key="id" class="support-group__status {{form.statusId === item.id ? 'support-group__status--active' : ''}}" data-status-id="{{item.id}}" bindtap="onStatusSelect" disabled="{{isSaving || isLeaving}}">{{item.label}}</button>
+      </view>
+
+      <checkbox-group bindchange="onConsentChange">
+        <label class="support-group__consent">
+          <checkbox value="display" checked="{{form.displayConsent}}" color="#789076" disabled="{{isSaving || isLeaving}}" />
+          <text>我愿意在当前阶段名单中展示群内识别名、治疗阶段和出现方式。它们属于敏感信息，我可以随时退出本机预览。</text>
+        </label>
+      </checkbox-group>
+
+      <text wx:if="{{inlineError}}" class="support-group__error" role="alert">{{inlineError}}</text>
+      <text wx:if="{{notice}}" class="support-group__notice" role="status">{{notice}}</text>
+      <button class="support-group__join" bindtap="onJoin" loading="{{isSaving}}" disabled="{{isSaving || isLeaving}}">{{membership ? '保存修改' : '加入当前阶段小组'}}</button>
+      <button wx:if="{{membership}}" class="support-group__leave" bindtap="onLeave" loading="{{isLeaving}}" disabled="{{isSaving || isLeaving}}">退出本机预览</button>
+    </view>
+
+    <view class="support-group__roadmap-card">
+      <text class="support-group__roadmap-title">下一步连接真实名单</text>
+      <text class="support-group__roadmap-copy">接入云端后，只同步主动加入者；再利用微信群的群标识区分来源群。即使进入聊天工具模式，也只使用用户主动选择的成员，不抓取完整群名单。</text>
+    </view>
+  </block>
+
+  <bottom-nav active="groups" bind:select="onNavSelect" bind:future="onFuture" />
+</view>

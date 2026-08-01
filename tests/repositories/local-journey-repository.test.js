@@ -108,6 +108,29 @@ test('latest companion feeling is consent-gated, validated and persisted locally
   assert.deepEqual(loaded, saved)
 })
 
+test('support group membership is separately consented, stage scoped and removable', async () => {
+  const storage = createMemoryStorage()
+  const repo = createLocalJourneyRepository({ storage, now: () => 1300 })
+  const input = {
+    stageId: 'surgery-recovery',
+    alias: '群里的小满',
+    statusId: 'share',
+    displayConsent: true
+  }
+
+  assert.equal((await repo.saveSupportGroupMembership(input)).error.code, 'CONSENT_REQUIRED')
+  await repo.saveConsent({ accepted: true, version: 'v1' })
+  assert.equal((await repo.saveSupportGroupMembership(Object.assign({}, input, { displayConsent: false }))).error.code, 'GROUP_DISPLAY_CONSENT_REQUIRED')
+
+  const saved = await repo.saveSupportGroupMembership(input)
+  assert.equal(saved.ok, true)
+  assert.equal(saved.data.joinedAt, 1300)
+  assert.equal(saved.data.visibility, 'stage-group')
+  assert.deepEqual(await repo.getSupportGroupMembership(), saved)
+  assert.deepEqual(await repo.leaveSupportGroupMembership(), { ok: true, data: null })
+  assert.deepEqual(await repo.getSupportGroupMembership(), { ok: true, data: null })
+})
+
 test('malformed companion feeling cache is rejected as a controlled read failure', async () => {
   const repo = createLocalJourneyRepository({ storage: createMemoryStorage({
     'canoe:v1:companion-feeling': { feelingId: 'unknown', updatedAt: 1 }
@@ -293,7 +316,8 @@ test('clear attempts every key and fails calmly when one removal is partial', as
     'canoe:v1:consent',
     'canoe:v1:journey-records',
     'canoe:v1:custom-moods',
-    'canoe:v1:companion-feeling'
+    'canoe:v1:companion-feeling',
+    'canoe:v1:support-group-membership'
   ])
   assert.equal(result.ok, false)
   assert.equal(result.error.code, 'STORAGE_WRITE_FAILED')
@@ -330,7 +354,8 @@ test('clear verifies every key absent and reports residual values or read errors
     'canoe:v1:consent',
     'canoe:v1:journey-records',
     'canoe:v1:custom-moods',
-    'canoe:v1:companion-feeling'
+    'canoe:v1:companion-feeling',
+    'canoe:v1:support-group-membership'
   ])
 })
 

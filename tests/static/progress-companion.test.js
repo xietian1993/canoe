@@ -48,7 +48,7 @@ function repositoryWith(overrides = {}) {
   }, overrides)
 }
 
-test('journey verifier confirms the five registered native page bundles', () => {
+test('journey verifier confirms the six registered native page bundles', () => {
   const result = verifyJourneyPages(rootDir)
 
   assert.equal(result.ok, true, result.errors.join('\n'))
@@ -57,7 +57,8 @@ test('journey verifier confirms the five registered native page bundles', () => 
     'pages/journey/journey',
     'pages/stage-detail/stage-detail',
     'pages/progress/progress',
-    'pages/companion/companion'
+    'pages/companion/companion',
+    'pages/support-group/support-group'
   ])
 })
 

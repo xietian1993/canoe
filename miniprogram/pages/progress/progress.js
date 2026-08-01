@@ -290,6 +290,7 @@ function createProgressPageDefinition(options) {
 
     onNavSelect(event) {
       if (event && event.detail && event.detail.id === 'journey') navigateFromBottomNav()
+      else if (event && event.detail && event.detail.id === 'groups') callWx('navigateTo', { url: '/pages/support-group/support-group' })
     },
 
     onFuture() {

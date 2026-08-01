@@ -28,3 +28,4 @@
 .stage-detail__future-card { background: linear-gradient(135deg, #f9efe3, #eff3eb); }
 .stage-detail__future-title { color: var(--ink); font-size: 30rpx; font-weight: 600; }
 .stage-detail__future-body { margin-top: 11rpx; color: var(--muted-ink); font-size: 25rpx; line-height: 1.7; }
+.stage-detail__group-button { min-height: 82rpx; margin-top: 22rpx; border-radius: 24rpx; background: #789076; color: #fffdf8; font-size: 25rpx; line-height: 82rpx; }

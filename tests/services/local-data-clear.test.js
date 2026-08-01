@@ -34,6 +34,7 @@ test('shared local clear confirmation uses the calm explicit local-only contract
   assert.match(modalOptions.content, /全部私密记录/)
   assert.match(modalOptions.content, /自定义感受标签/)
   assert.match(modalOptions.content, /最近一次陪伴感受/)
+  assert.match(modalOptions.content, /安心小组本机名单/)
   assert.match(modalOptions.content, /无法恢复/)
   assert.match(modalOptions.content, /只清除当前设备/)
 })

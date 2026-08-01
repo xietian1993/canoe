@@ -19,6 +19,9 @@ function unavailableRepository() {
     saveCustomMood: unavailable,
     getCompanionFeeling: unavailable,
     saveCompanionFeeling: unavailable,
+    getSupportGroupMembership: unavailable,
+    saveSupportGroupMembership: unavailable,
+    leaveSupportGroupMembership: unavailable,
     listJourneyRecords: unavailable,
     addJourneyRecord: unavailable,
     clearLocalDemoData: unavailable

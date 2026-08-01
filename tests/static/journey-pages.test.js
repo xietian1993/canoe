@@ -12,7 +12,7 @@ const journeyStyle = path.join(rootDir, 'miniprogram/pages/journey/journey.wxss'
 const journeyConfig = path.join(rootDir, 'miniprogram/pages/journey/journey.json')
 const detailPage = path.join(rootDir, 'miniprogram/pages/stage-detail/stage-detail.wxml')
 
-test('journey verifier confirms all five registered pages have complete native bundles', () => {
+test('journey verifier confirms all six registered pages have complete native bundles', () => {
   const result = verifyJourneyPages(rootDir)
 
   assert.equal(result.ok, true, result.errors.join('\n'))
@@ -21,7 +21,8 @@ test('journey verifier confirms all five registered pages have complete native b
     'pages/journey/journey',
     'pages/stage-detail/stage-detail',
     'pages/progress/progress',
-    'pages/companion/companion'
+    'pages/companion/companion',
+    'pages/support-group/support-group'
   ])
 })
 
@@ -38,7 +39,7 @@ test('journey home renders the approved watercolor garden as native interactive 
     '安心小组',
     '查看这个阶段',
     '记录今天的一小步',
-    '下一阶段开放'
+    '进入同阶段名单'
   ]) {
     assert.match(source, new RegExp(copy))
   }
@@ -91,7 +92,8 @@ test('stage detail presents attributed educational cards without treatment recom
     '清华大学出版社',
     '9787302512752',
     '独立改写，不是原文摘录',
-    '安心小组将在下一阶段开放'
+    '想看看同阶段的安心小组吗',
+    '查看同阶段名单'
   ]) {
     assert.match(source, new RegExp(copy))
   }
@@ -99,5 +101,5 @@ test('stage detail presents attributed educational cards without treatment recom
   assert.match(source, /item\.title/)
   assert.match(source, /item\.body/)
   assert.doesNotMatch(source, /这里以后会有什么|原型演示内容/)
-  assert.doesNotMatch(source, /加入小组|立即进群|医生排名|用药剂量|治疗方案推荐/)
+  assert.doesNotMatch(source, /立即进群|医生排名|用药剂量|治疗方案推荐/)
 })

@@ -71,7 +71,7 @@
 
     <view class="progress__privacy-card">
       <text class="progress__privacy-title">本机数据与隐私</text>
-      <text class="progress__privacy-copy">只清除当前设备上的阶段、隐私同意、自定义感受标签和私密记录。本版没有云同步。</text>
+      <text class="progress__privacy-copy">只清除当前设备上的阶段、隐私同意、自定义感受标签、安心小组本机名单和私密记录。本版没有云同步。</text>
       <text wx:if="{{clearError}}" class="progress__clear-error" role="alert">{{clearError}}</text>
       <text wx:if="{{clearNotice}}" class="progress__clear-notice" role="status">{{clearNotice}}</text>
       <button class="progress__clear" loading="{{isClearing}}" disabled="{{isClearing || isSaving}}" bindtap="onClearLocalData">清除本机数据</button>

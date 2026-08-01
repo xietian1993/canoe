@@ -1,0 +1,264 @@
+const { isAcceptedConsent } = require('../../domain/consent')
+const { getCanonicalStage } = require('../../domain/journey-view-model')
+const {
+  MAX_GROUP_ALIAS_LENGTH,
+  SUPPORT_STATUSES,
+  getSupportStatus,
+  validateSupportGroupMembership
+} = require('../../domain/support-group')
+const { getJourneyRepository } = require('../../repositories/journey-repository')
+
+const JOURNEY_ROUTE = '/pages/journey/journey'
+const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
+
+const EXAMPLE_MEMBERS = Object.freeze([
+  Object.freeze({ id: 'example-xiaoman', alias: '小满', statusId: 'share', example: true }),
+  Object.freeze({ id: 'example-qinghe', alias: '青禾', statusId: 'encourage', example: true })
+])
+
+function failure(message) {
+  return { ok: false, error: { message } }
+}
+
+function canEnterSupportGroup(profile) {
+  return Boolean(profile)
+    && Boolean(getCanonicalStage(profile.stageId))
+    && isAcceptedConsent(profile.consent)
+}
+
+function decorateMember(member, stageLabel) {
+  const status = getSupportStatus(member.statusId)
+  return {
+    id: member.id || 'self',
+    alias: member.alias,
+    initial: Array.from(member.alias || '?')[0] || '?',
+    statusLabel: status ? status.label : '',
+    stageLabel,
+    self: member.self === true,
+    example: member.example === true
+  }
+}
+
+function buildMemberList(stage, membership) {
+  if (!stage) return []
+  const members = []
+  if (membership && membership.stageId === stage.id) {
+    members.push(decorateMember(Object.assign({ self: true }, membership), stage.label))
+  }
+  return members.concat(EXAMPLE_MEMBERS.map((member) => decorateMember(member, stage.label)))
+}
+
+async function safelyCall(repository, method, args, message) {
+  try {
+    if (!repository || typeof repository[method] !== 'function') return failure(message)
+    const result = await repository[method](...(args || []))
+    if (result && (result.ok === true || result.ok === false)) return result
+    return failure(message)
+  } catch (error) {
+    return failure(message)
+  }
+}
+
+function createSupportGroupController(options) {
+  const repository = options && options.repository
+  return {
+    async load() {
+      const profileResult = await safelyCall(repository, 'getProfile', [], '暂时没能读取你的阶段，请重新加载。')
+      if (!profileResult.ok) return profileResult
+      if (!canEnterSupportGroup(profileResult.data)) {
+        return { ok: true, data: { redirectToOnboarding: true } }
+      }
+      const membershipResult = await safelyCall(repository, 'getSupportGroupMembership', [], '暂时没能读取小组名单，请重新加载。')
+      if (!membershipResult.ok) return membershipResult
+      const stage = getCanonicalStage(profileResult.data.stageId)
+      const membership = membershipResult.data && membershipResult.data.stageId === stage.id
+        ? membershipResult.data
+        : null
+      return {
+        ok: true,
+        data: {
+          redirectToOnboarding: false,
+          stage,
+          membership,
+          members: buildMemberList(stage, membership)
+        }
+      }
+    },
+
+    async join(input) {
+      const validation = validateSupportGroupMembership(input)
+      if (!validation.ok) return validation
+      return safelyCall(repository, 'saveSupportGroupMembership', [input], '暂时没有加入成功，请再试一次。')
+    },
+
+    async leave() {
+      return safelyCall(repository, 'leaveSupportGroupMembership', [], '暂时没有退出成功，请再试一次。')
+    }
+  }
+}
+
+function callWx(method, options) {
+  try {
+    if (typeof wx !== 'undefined' && typeof wx[method] === 'function') {
+      wx[method](options)
+      return true
+    }
+  } catch (error) {
+    return false
+  }
+  return false
+}
+
+function createSupportGroupPageDefinition(options) {
+  const getRepository = options && typeof options.getRepository === 'function'
+    ? options.getRepository
+    : getJourneyRepository
+  const confirmLeave = options && typeof options.confirmLeave === 'function'
+    ? options.confirmLeave
+    : () => new Promise((resolve) => {
+      if (!callWx('showModal', {
+        title: '退出本机小组预览？',
+        content: '退出后，本机保存的群内识别名和小组展示选择会被移除。',
+        confirmText: '确认退出',
+        cancelText: '先留下',
+        success: (result) => resolve(Boolean(result && result.confirm)),
+        fail: () => resolve(false)
+      })) resolve(false)
+    })
+
+  return {
+    data: {
+      viewState: 'loading',
+      errorMessage: '',
+      inlineError: '',
+      notice: '',
+      stage: null,
+      membership: null,
+      members: [],
+      statuses: SUPPORT_STATUSES,
+      maxAliasLength: MAX_GROUP_ALIAS_LENGTH,
+      form: { alias: '', statusId: '', displayConsent: false },
+      isSaving: false,
+      isLeaving: false
+    },
+
+    onShow() {
+      this.loadGroup()
+    },
+
+    async loadGroup() {
+      const token = (this._loadToken || 0) + 1
+      this._loadToken = token
+      this.setData({ viewState: 'loading', errorMessage: '', inlineError: '', notice: '' })
+      const result = await createSupportGroupController({ repository: getRepository() }).load()
+      if (token !== this._loadToken) return
+      if (!result.ok) {
+        this.setData({ viewState: 'error', errorMessage: result.error.message })
+        return
+      }
+      if (result.data.redirectToOnboarding) {
+        callWx('reLaunch', { url: ONBOARDING_ROUTE })
+        return
+      }
+      const membership = result.data.membership
+      this.setData({
+        viewState: 'ready',
+        stage: result.data.stage,
+        membership,
+        members: result.data.members,
+        form: membership
+          ? { alias: membership.alias, statusId: membership.statusId, displayConsent: true }
+          : { alias: '', statusId: '', displayConsent: false }
+      })
+    },
+
+    onRetry() {
+      this.loadGroup()
+    },
+
+    onAliasInput(event) {
+      if (this.data.isSaving) return
+      this.setData({
+        form: Object.assign({}, this.data.form, { alias: event && event.detail ? event.detail.value : '' }),
+        inlineError: '',
+        notice: ''
+      })
+    },
+
+    onStatusSelect(event) {
+      if (this.data.isSaving) return
+      const statusId = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.statusId
+      if (!getSupportStatus(statusId)) return
+      this.setData({ form: Object.assign({}, this.data.form, { statusId }), inlineError: '', notice: '' })
+    },
+
+    onConsentChange(event) {
+      if (this.data.isSaving) return
+      const values = event && event.detail && Array.isArray(event.detail.value) ? event.detail.value : []
+      this.setData({
+        form: Object.assign({}, this.data.form, { displayConsent: values.includes('display') }),
+        inlineError: '',
+        notice: ''
+      })
+    },
+
+    async onJoin() {
+      if (this.data.isSaving || !this.data.stage) return
+      const input = Object.assign({}, this.data.form, { stageId: this.data.stage.id })
+      const validation = validateSupportGroupMembership(input)
+      if (!validation.ok) {
+        this.setData({ inlineError: validation.error.message, notice: '' })
+        return
+      }
+      this.setData({ isSaving: true, inlineError: '', notice: '' })
+      const result = await createSupportGroupController({ repository: getRepository() }).join(input)
+      if (!result.ok) {
+        this.setData({ isSaving: false, inlineError: result.error.message })
+        return
+      }
+      this.setData({
+        isSaving: false,
+        membership: result.data,
+        members: buildMemberList(this.data.stage, result.data),
+        notice: '已加入本机验证名单。接入云端前，这些信息不会同步给其他病友。'
+      })
+    },
+
+    async onLeave() {
+      if (this.data.isLeaving || !this.data.membership || !(await confirmLeave())) return
+      this.setData({ isLeaving: true, inlineError: '', notice: '' })
+      const result = await createSupportGroupController({ repository: getRepository() }).leave()
+      if (!result.ok) {
+        this.setData({ isLeaving: false, inlineError: result.error.message })
+        return
+      }
+      this.setData({
+        isLeaving: false,
+        membership: null,
+        members: buildMemberList(this.data.stage, null),
+        form: { alias: '', statusId: '', displayConsent: false },
+        notice: '已从本机验证名单退出。'
+      })
+    },
+
+    onNavSelect(event) {
+      if (event && event.detail && event.detail.id === 'journey') callWx('reLaunch', { url: JOURNEY_ROUTE })
+    },
+
+    onFuture() {
+      callWx('showToast', { title: '下一阶段开放', icon: 'none' })
+    }
+  }
+}
+
+if (typeof Page === 'function') Page(createSupportGroupPageDefinition())
+
+module.exports = {
+  EXAMPLE_MEMBERS,
+  JOURNEY_ROUTE,
+  ONBOARDING_ROUTE,
+  buildMemberList,
+  canEnterSupportGroup,
+  createSupportGroupController,
+  createSupportGroupPageDefinition
+}

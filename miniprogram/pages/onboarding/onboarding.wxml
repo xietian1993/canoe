@@ -60,10 +60,10 @@
         <image class="onboarding__companion onboarding__companion--small" src="/assets/companion/companion-breathe.png" mode="aspectFit" />
         <text class="onboarding__eyebrow">给彼此留一盏灯</text>
         <text class="onboarding__title">安心小组</text>
-        <text class="onboarding__body">未来，你会看到和你处在同一阶段的病友分享与鼓励；所有人都可以按自己的意愿出现或保持安静。</text>
+        <text class="onboarding__body">完成旅程设置后，你可以看到当前阶段的安心小组；只有主动加入的人才会出现，也可以继续保持安静。</text>
         <view class="onboarding__future-card">
-          <text class="onboarding__future-card-title">小组功能将在下一阶段开放</text>
-          <text class="onboarding__future-card-body">现在先从属于你的旅程和小小的陪伴开始。</text>
+          <text class="onboarding__future-card-title">先在微信群里认出彼此</text>
+          <text class="onboarding__future-card-body">首版只提供同阶段名单，不提供站内讨论；病友可以回到原微信群自行沟通。</text>
         </view>
         <view class="onboarding__actions">
           <button class="onboarding__secondary" bindtap="onBack" disabled="{{isSubmitting}}">上一步</button>
@@ -80,7 +80,7 @@
 
   <view class="onboarding__clear-card">
     <text class="onboarding__clear-title">本机数据与隐私</text>
-    <text class="onboarding__clear-copy">无需同意或选择阶段，也可以随时清除当前设备上的阶段、隐私同意和私密记录。本版没有云同步。</text>
+    <text class="onboarding__clear-copy">无需同意或选择阶段，也可以随时清除当前设备上的阶段、隐私同意、安心小组本机名单和私密记录。本版没有云同步。</text>
     <text wx:if="{{clearError}}" class="onboarding__clear-error" role="alert">{{clearError}}</text>
     <text wx:if="{{clearNotice}}" class="onboarding__clear-notice" role="status">{{clearNotice}}</text>
     <button class="onboarding__clear" loading="{{isClearing}}" disabled="{{isClearing || isSubmitting}}" bindtap="onClearLocalData">清除本机数据</button>

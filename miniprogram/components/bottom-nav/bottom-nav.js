@@ -12,7 +12,7 @@ function createBottomNavDefinition() {
     methods: {
       onTap(event) {
         const item = event.currentTarget.dataset.item
-        if (item.id === 'journey') this.triggerEvent('select', { id: item.id })
+        if (item.id === 'journey' || item.id === 'groups') this.triggerEvent('select', { id: item.id })
         else this.triggerEvent('future', { id: item.id, label: item.label })
       }
     }

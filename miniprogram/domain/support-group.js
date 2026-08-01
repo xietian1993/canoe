@@ -1,0 +1,86 @@
+const { STAGES } = require('./stages')
+
+const SUPPORT_GROUP_CONSENT_VERSION = 'support-group-v1'
+const MAX_GROUP_ALIAS_LENGTH = 12
+const SUPPORT_STATUSES = Object.freeze([
+  Object.freeze({ id: 'share', label: '愿意分享一点经验' }),
+  Object.freeze({ id: 'together', label: '想找同阶段伙伴' }),
+  Object.freeze({ id: 'encourage', label: '愿意互相打气' })
+])
+
+function failure(code, message) {
+  return { ok: false, error: { code, message } }
+}
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function normalizeGroupAlias(value) {
+  if (typeof value !== 'string') return failure('INVALID_GROUP_ALIAS', '请填写群内识别名。')
+  const alias = value.trim().replace(/\s+/g, ' ')
+  const length = Array.from(alias).length
+  if (length < 2 || length > MAX_GROUP_ALIAS_LENGTH) {
+    return failure('INVALID_GROUP_ALIAS', `群内识别名请填写 2—${MAX_GROUP_ALIAS_LENGTH} 个字。`)
+  }
+  return { ok: true, data: alias }
+}
+
+function isSupportedStage(stageId) {
+  return STAGES.some((stage) => stage.id === stageId)
+}
+
+function isSupportedStatus(statusId) {
+  return SUPPORT_STATUSES.some((status) => status.id === statusId)
+}
+
+function validateSupportGroupMembership(input) {
+  if (!isPlainObject(input) || !isSupportedStage(input.stageId)) {
+    return failure('INVALID_GROUP_STAGE', '请先确认当前治疗阶段。')
+  }
+  const aliasResult = normalizeGroupAlias(input.alias)
+  if (!aliasResult.ok) return aliasResult
+  if (!isSupportedStatus(input.statusId)) {
+    return failure('INVALID_GROUP_STATUS', '请选择希望在小组里怎样出现。')
+  }
+  if (input.displayConsent !== true) {
+    return failure('GROUP_DISPLAY_CONSENT_REQUIRED', '请先确认愿意展示这些信息。')
+  }
+  return {
+    ok: true,
+    data: {
+      stageId: input.stageId,
+      alias: aliasResult.data,
+      statusId: input.statusId,
+      visibility: 'stage-group',
+      consentVersion: SUPPORT_GROUP_CONSENT_VERSION
+    }
+  }
+}
+
+function isValidStoredSupportGroupMembership(value) {
+  if (!isPlainObject(value) || !Number.isSafeInteger(value.joinedAt) || value.joinedAt < 0) return false
+  const validation = validateSupportGroupMembership({
+    stageId: value.stageId,
+    alias: value.alias,
+    statusId: value.statusId,
+    displayConsent: value.consentVersion === SUPPORT_GROUP_CONSENT_VERSION
+  })
+  return validation.ok
+    && value.visibility === validation.data.visibility
+    && value.alias === validation.data.alias
+}
+
+function getSupportStatus(statusId) {
+  return SUPPORT_STATUSES.find((status) => status.id === statusId) || null
+}
+
+module.exports = {
+  MAX_GROUP_ALIAS_LENGTH,
+  SUPPORT_GROUP_CONSENT_VERSION,
+  SUPPORT_STATUSES,
+  getSupportStatus,
+  isValidStoredSupportGroupMembership,
+  normalizeGroupAlias,
+  validateSupportGroupMembership
+}

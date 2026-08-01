@@ -43,7 +43,8 @@
   </view>
 
   <view class="stage-detail__future-card">
-    <text class="stage-detail__future-title">安心小组将在下一阶段开放</text>
-    <text class="stage-detail__future-body">届时会以清楚的规则说明如何进入、分享与保护隐私；现在先把这段旅程留给自己。</text>
+    <text class="stage-detail__future-title">想看看同阶段的安心小组吗</text>
+    <text class="stage-detail__future-body">只有主动加入的人才会出现在名单里；首版不提供站内讨论，彼此仍在原微信群里自行联系。</text>
+    <button class="stage-detail__group-button" bindtap="onOpenSupportGroup">查看同阶段名单</button>
   </view>
 </view>

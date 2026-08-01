@@ -34,7 +34,7 @@ function successfulProfile(stageId, accepted) {
   })
 }
 
-test('onboarding page explains its non-diagnostic purpose, journey choice and future group', () => {
+test('onboarding page explains its non-diagnostic purpose, journey choice and opt-in group', () => {
   const source = fs.readFileSync(pagePath, 'utf8')
 
   for (const copy of [
@@ -42,7 +42,8 @@ test('onboarding page explains its non-diagnostic purpose, journey choice and fu
     '这里不是诊疗工具',
     '你现在走到哪里了？',
     '安心小组',
-    '小组功能将在下一阶段开放'
+    '先在微信群里认出彼此',
+    '首版只提供同阶段名单'
   ]) {
     assert.match(source, new RegExp(copy))
   }

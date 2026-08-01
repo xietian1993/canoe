@@ -4,6 +4,7 @@
     "pages/journey/journey",
     "pages/stage-detail/stage-detail",
     "pages/progress/progress",
-    "pages/companion/companion"
+    "pages/companion/companion",
+    "pages/support-group/support-group"
   ]
 }

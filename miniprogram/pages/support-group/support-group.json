@@ -1,0 +1,7 @@
+{
+  "usingComponents": {
+    "bottom-nav": "/components/bottom-nav/bottom-nav",
+    "state-panel": "/components/state-panel/state-panel"
+  },
+  "navigationBarTitleText": "安心小组"
+}
