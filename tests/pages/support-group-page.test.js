@@ -144,6 +144,32 @@ test('hospital map search stores only the selected name and not coordinates', as
   assert.match(page.data.notice, /地图坐标不会保存/)
 })
 
+test('returning from the hospital map keeps the selected hospital draft', async () => {
+  let resolveHospital
+  let reloadCount = 0
+  const definition = createSupportGroupPageDefinition({
+    chooseHospital: () => new Promise((resolve) => { resolveHospital = resolve })
+  })
+  const page = {
+    data: Object.assign({}, definition.data, { form: Object.assign({}, definition.data.form) }),
+    setData(patch) { Object.assign(this.data, patch) },
+    loadGroup() { reloadCount += 1 }
+  }
+
+  const choosing = definition.onChooseHospital.call(page)
+  definition.onHide.call(page)
+  resolveHospital({ name: '复旦大学附属肿瘤医院', address: '上海市徐汇区东安路270号' })
+  await choosing
+  definition.onShow.call(page)
+
+  assert.equal(reloadCount, 0)
+  assert.equal(page.data.form.hospital, '复旦大学附属肿瘤医院')
+  assert.equal(page.data.isChoosingHospital, false)
+
+  definition.onShow.call(page)
+  assert.equal(reloadCount, 1)
+})
+
 test('legacy group membership must renew consent before saving care-place details', async () => {
   const legacyMembership = {
     stageId: 'surgery-recovery',

@@ -186,7 +186,17 @@ function createSupportGroupPageDefinition(options) {
     },
 
     onShow() {
+      if (this._skipReloadAfterHospitalPicker) {
+        this._skipReloadAfterHospitalPicker = false
+        return
+      }
       this.loadGroup()
+    },
+
+    onHide() {
+      if (this.data.isChoosingHospital) {
+        this._skipReloadAfterHospitalPicker = true
+      }
     },
 
     async loadGroup() {
