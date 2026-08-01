@@ -78,16 +78,26 @@ test('journey home renders the approved watercolor garden as native interactive 
   }
 })
 
-test('stage detail keeps prototype cards transparent and excludes treatment or group-availability claims', () => {
+test('stage detail presents attributed educational cards without treatment recommendations', () => {
   const source = fs.readFileSync(detailPage, 'utf8')
 
   for (const copy of [
     '平台阶段说明',
-    '原型演示内容',
-    '个人经历，不构成医疗建议',
+    '先了解这一站',
+    '科普信息，不替代个体诊疗建议',
+    '内容来源与说明',
+    '《她说：菠萝解密乳腺癌》',
+    '李治中（菠萝）',
+    '清华大学出版社',
+    '9787302512752',
+    '独立改写，不是原文摘录',
     '安心小组将在下一阶段开放'
   ]) {
     assert.match(source, new RegExp(copy))
   }
+  assert.match(source, /wx:for="\{\{content\.science\}\}"/)
+  assert.match(source, /item\.title/)
+  assert.match(source, /item\.body/)
+  assert.doesNotMatch(source, /这里以后会有什么|原型演示内容/)
   assert.doesNotMatch(source, /加入小组|立即进群|医生排名|用药剂量|治疗方案推荐/)
 })

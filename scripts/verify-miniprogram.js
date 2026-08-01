@@ -23,7 +23,7 @@ const LOCAL_CLEAR_PAGES = ['pages/onboarding/onboarding', 'pages/progress/progre
 const REQUIRED_BOUNDARY_COPY = [
   '这里不是诊疗工具',
   '健康信息属于敏感个人信息',
-  '个人经历，不构成医疗建议',
+  '科普信息，不替代个体诊疗建议',
   '只记录给自己',
   '下一阶段开放',
   '重新加载',
@@ -746,7 +746,18 @@ function verifyJourneyPages(rootDir) {
   const progressFile = path.join(rootDir, 'miniprogram/pages/progress/progress.wxml')
   const companionFile = path.join(rootDir, 'miniprogram/pages/companion/companion.wxml')
   const requiredJourneyCopy = ['慢慢走，也是在向前', '查看这个阶段', '记录今天的一小步', '我想被陪一会儿', '下一阶段开放']
-  const requiredDetailCopy = ['平台阶段说明', '原型演示内容', '个人经历，不构成医疗建议', '安心小组将在下一阶段开放']
+  const requiredDetailCopy = [
+    '平台阶段说明',
+    '先了解这一站',
+    '科普信息，不替代个体诊疗建议',
+    '内容来源与说明',
+    '《她说：菠萝解密乳腺癌》',
+    '李治中（菠萝）',
+    '清华大学出版社',
+    '9787302512752',
+    '独立改写，不是原文摘录',
+    '安心小组将在下一阶段开放'
+  ]
   for (const [filePath, requiredCopy] of [[journeyFile, requiredJourneyCopy], [detailFile, requiredDetailCopy]]) {
     try {
       const source = fs.readFileSync(filePath, 'utf8')
