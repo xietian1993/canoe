@@ -48,7 +48,7 @@ function repositoryWith(overrides = {}) {
   }, overrides)
 }
 
-test('journey verifier confirms the six registered native page bundles', () => {
+test('journey verifier confirms the seven registered quick-release page bundles', () => {
   const result = verifyJourneyPages(rootDir)
 
   assert.equal(result.ok, true, result.errors.join('\n'))
@@ -58,7 +58,8 @@ test('journey verifier confirms the six registered native page bundles', () => {
     'pages/stage-detail/stage-detail',
     'pages/progress/progress',
     'pages/companion/companion',
-    'pages/support-group/support-group'
+    'pages/profile/profile',
+    'pages/privacy/privacy'
   ])
 })
 
@@ -431,7 +432,7 @@ test('local clear confirmation names every local category and requires explicit 
   assert.match(modalOptions.content, /自定义感受标签/)
   assert.match(modalOptions.content, /全部私密记录/)
   assert.match(modalOptions.content, /无法恢复/)
-  assert.match(modalOptions.content, /只清除当前设备/)
+  assert.match(modalOptions.content, /删除当前设备/)
 })
 
 test('local clear confirmation cancels safely when the native modal cannot be opened', async () => {
@@ -602,30 +603,36 @@ test('progress duplicate clear taps share one verified clear and one awaited rel
   assert.deepEqual(calls, ['clear', 'relaunch'])
 })
 
-test('progress and companion bottom navigation route journey once and show the exact future toast', () => {
+test('progress and companion bottom navigation expose only journey and profile', () => {
   const calls = []
+  const previousWx = global.wx
+  global.wx = {
+    reLaunch: ({ url }) => calls.push(['relaunch', url])
+  }
   const progress = createProgressPageDefinition({
-    navigateFromBottomNav: () => calls.push('progress-journey'),
-    showFutureToast: (title) => calls.push(['progress-future', title])
+    navigateFromBottomNav: () => calls.push('progress-journey')
   })
   const companion = createCompanionPageDefinition({
-    navigateFromBottomNav: () => calls.push('companion-journey'),
-    showFutureToast: (title) => calls.push(['companion-future', title])
+    navigateFromBottomNav: () => calls.push('companion-journey')
   })
 
-  progress.onNavSelect({ detail: { id: 'journey' } })
-  progress.onNavSelect({ detail: { id: 'groups' } })
-  progress.onFuture({ detail: { id: 'square' } })
-  companion.onNavSelect({ detail: { id: 'journey' } })
-  companion.onNavSelect({ detail: { id: 'profile' } })
-  companion.onFuture({ detail: { id: 'groups' } })
+  try {
+    progress.onNavSelect({ detail: { id: 'journey' } })
+    progress.onNavSelect({ detail: { id: 'profile' } })
+    progress.onNavSelect({ detail: { id: 'groups' } })
+    companion.onNavSelect({ detail: { id: 'journey' } })
+    companion.onNavSelect({ detail: { id: 'profile' } })
+    companion.onNavSelect({ detail: { id: 'square' } })
 
-  assert.deepEqual(calls, [
-    'progress-journey',
-    ['progress-future', '下一阶段开放'],
-    'companion-journey',
-    ['companion-future', '下一阶段开放']
-  ])
+    assert.deepEqual(calls, [
+      'progress-journey',
+      ['relaunch', '/pages/profile/profile'],
+      'companion-journey',
+      ['relaunch', '/pages/profile/profile']
+    ])
+  } finally {
+    global.wx = previousWx
+  }
 })
 
 test('companion selection updates every guidance block and saves the feeling for the journey', async () => {
@@ -709,7 +716,8 @@ test('progress and companion markup make privacy, canonical choices, calm care, 
   assert.match(progressSource, /本机数据与隐私/)
   assert.match(progressSource, /bindtap="onClearLocalData"[^>]*>清除本机数据/)
   assert.match(progressSource, /\{\{clearNotice\}\}/)
-  assert.match(progressSource, /<bottom-nav[^>]*bind:select="onNavSelect"[^>]*bind:future="onFuture"/)
+  assert.match(progressSource, /<bottom-nav[^>]*bind:select="onNavSelect"/)
+  assert.doesNotMatch(progressSource, /bind:future|onFuture|下一阶段开放/)
 
   assert.deepEqual(companion.data.feelings.map((item) => item.label), [
     '害怕', '难过', '疲惫', '只想安静一下', '平静', '安心', '有一点力量', '今天还不错'
@@ -721,7 +729,8 @@ test('progress and companion markup make privacy, canonical choices, calm care, 
   assert.match(companionSource, /任何时候想多一双耳朵/)
   assert.doesNotMatch(`${companionSource}\n${companionDomainSource}`, /危险|伤害/)
   assert.match(companionSource, /companion__urgent-card/)
-  assert.match(companionSource, /<bottom-nav[^>]*bind:select="onNavSelect"[^>]*bind:future="onFuture"/)
+  assert.match(companionSource, /<bottom-nav[^>]*bind:select="onNavSelect"/)
+  assert.doesNotMatch(companionSource, /bind:future|onFuture|下一阶段开放/)
   assert.doesNotMatch(companionSource, /<input|<textarea|<form|治疗方案|诊断|保证|医生排名/)
 })
 

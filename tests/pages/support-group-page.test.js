@@ -118,7 +118,7 @@ test('cloud group prefers same-hospital matches and exposes three scoped filters
   assert.deepEqual(page.data.members.map((member) => member.alias), ['群里的小满', '同城伙伴'])
 })
 
-test('support group page discloses capability, local-only and synthetic-member boundaries', () => {
+test('future support group page remains isolated from the quick-release package', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/support-group/support-group.wxml'), 'utf8')
   const appConfig = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../miniprogram/app.json'), 'utf8'))
 
@@ -144,8 +144,9 @@ test('support group page discloses capability, local-only and synthetic-member b
   assert.match(source, /bindinput="onLocationInput"/)
   assert.match(source, /bindinput="onHospitalInput"/)
   assert.doesNotMatch(source, /<textarea\b|添加微信/)
-  assert.ok(appConfig.requiredPrivateInfos.includes('chooseLocation'))
-  assert.match(appConfig.permission['scope.userLocation'].desc, /主动打开地图/)
+  assert.equal(appConfig.pages.includes('pages/support-group/support-group'), false)
+  assert.equal(Object.hasOwn(appConfig, 'requiredPrivateInfos'), false)
+  assert.equal(Object.hasOwn(appConfig, 'permission'), false)
 })
 
 test('nationwide province and city picker fills an editable care location', () => {

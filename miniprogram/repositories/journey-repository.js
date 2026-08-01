@@ -1,7 +1,5 @@
 const { createLocalJourneyRepository } = require('./local-journey-repository')
-const { createCloudSupportGroupRepository } = require('./cloud-support-group-repository')
 const { createWxStorage } = require('../services/storage')
-const cloudConfig = require('../config/cloud')
 
 let singleton
 
@@ -53,10 +51,7 @@ function getJourneyRepository() {
   const wxApi = typeof wx === 'undefined' ? null : wx
   const storage = createWxStorage(wxApi)
   const localRepository = storage ? createLocalJourneyRepository({ storage }) : unavailableRepository()
-  const cloudRepository = cloudConfig.supportGroupCloudEnabled
-    ? createCloudSupportGroupRepository({ wxApi, functionName: cloudConfig.functionName })
-    : null
-  singleton = composeJourneyRepository(localRepository, cloudRepository)
+  singleton = localRepository
   return singleton
 }
 

@@ -34,9 +34,10 @@ test('shared local clear confirmation uses the calm explicit local-only contract
   assert.match(modalOptions.content, /全部私密记录/)
   assert.match(modalOptions.content, /自定义感受标签/)
   assert.match(modalOptions.content, /最近一次陪伴感受/)
-  assert.match(modalOptions.content, /安心小组本机名单/)
+  assert.match(modalOptions.content, /旧版本留下的本机名单/)
+  assert.match(modalOptions.content, /首发体验版不上传跨用户数据/)
   assert.match(modalOptions.content, /无法恢复/)
-  assert.match(modalOptions.content, /只清除当前设备/)
+  assert.match(modalOptions.content, /删除当前设备/)
 })
 
 test('shared confirmation observes promise results and keeps the first callback or promise settlement', async () => {

@@ -6,19 +6,6 @@
         <view class="bottom-nav__journey-stop bottom-nav__journey-stop--start"></view>
         <view class="bottom-nav__journey-stop bottom-nav__journey-stop--end"></view>
       </view>
-      <view wx:elif="{{item.iconType === 'square'}}" class="bottom-nav__bubble">
-        <view class="bottom-nav__bubble-tail"></view>
-      </view>
-      <view wx:elif="{{item.iconType === 'groups'}}" class="bottom-nav__group">
-        <view class="bottom-nav__person bottom-nav__person--back">
-          <view class="bottom-nav__person-head"></view>
-          <view class="bottom-nav__person-body"></view>
-        </view>
-        <view class="bottom-nav__person bottom-nav__person--front">
-          <view class="bottom-nav__person-head"></view>
-          <view class="bottom-nav__person-body"></view>
-        </view>
-      </view>
       <view wx:elif="{{item.iconType === 'profile'}}" class="bottom-nav__profile">
         <view class="bottom-nav__profile-head"></view>
         <view class="bottom-nav__profile-body"></view>

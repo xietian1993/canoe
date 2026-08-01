@@ -9,6 +9,7 @@ const { resolveHeaderTopPx } = require('../../utils/safe-area')
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
 const DETAIL_ROUTE = '/pages/stage-detail/stage-detail'
 const EDIT_STAGE_ROUTE = `${ONBOARDING_ROUTE}?mode=edit-stage`
+const PROFILE_ROUTE = '/pages/profile/profile'
 const DEFAULT_COMPANION = Object.freeze({
   feelingId: null,
   pose: 'neutral',
@@ -212,16 +213,10 @@ function createJourneyPageDefinition(options) {
       callWx('navigateTo', { url: '/pages/companion/companion' })
     },
 
-    onOpenSupportGroup() {
-      callWx('navigateTo', { url: '/pages/support-group/support-group' })
-    },
-
     onNavSelect(event) {
-      if (event && event.detail && event.detail.id === 'groups') this.onOpenSupportGroup()
-    },
-
-    onFuture() {
-      callWx('showToast', { title: '下一阶段开放', icon: 'none' })
+      if (event && event.detail && event.detail.id === 'profile') {
+        callWx('reLaunch', { url: PROFILE_ROUTE })
+      }
     }
   }
 }
@@ -232,6 +227,7 @@ module.exports = {
   DETAIL_ROUTE,
   EDIT_STAGE_ROUTE,
   ONBOARDING_ROUTE,
+  PROFILE_ROUTE,
   createJourneyController,
   createJourneyPageDefinition,
   buildJourneyCompanion,

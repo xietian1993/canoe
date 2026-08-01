@@ -48,11 +48,11 @@
     </view>
 
     <view class="journey__shortcuts">
-      <button class="journey__shortcut journey__shortcut--mentor" bindtap="onViewCurrentStage" aria-label="问问过来人，查看当前阶段">
+      <button class="journey__shortcut journey__shortcut--mentor" bindtap="onViewCurrentStage" aria-label="了解当前治疗阶段">
         <image class="journey__shortcut-art" src="/assets/journey/shortcut-envelope.jpg" mode="aspectFill" />
         <view class="journey__shortcut-shade"></view>
-        <text class="journey__shortcut-title">问问过来人</text>
-        <text class="journey__shortcut-caption">看看她们走过这一程的留言</text>
+        <text class="journey__shortcut-title">了解这一站</text>
+        <text class="journey__shortcut-caption">查看阶段科普与温和提醒</text>
         <text class="journey__shortcut-arrow">›</text>
       </button>
 
@@ -63,19 +63,10 @@
         <text class="journey__shortcut-caption">{{latestRecord ? '今天也留下了自己的脚印' : '把今天的一小步写给自己'}}</text>
         <text class="journey__shortcut-arrow">›</text>
       </button>
-
-      <button class="journey__shortcut journey__shortcut--group" bindtap="onOpenSupportGroup" aria-label="进入安心小组">
-        <image class="journey__shortcut-art" src="/assets/journey/shortcut-group.jpg" mode="aspectFill" />
-        <view class="journey__group-shade"></view>
-        <text class="journey__shortcut-title">安心小组</text>
-        <text class="journey__group-caption">同阶段的她们，会在这里彼此陪伴</text>
-        <text class="journey__future-badge">进入同阶段名单</text>
-        <text class="journey__shortcut-arrow">›</text>
-      </button>
     </view>
   </block>
 
   <view class="journey__nav">
-    <bottom-nav active="journey" bind:select="onNavSelect" bind:future="onFuture" />
+    <bottom-nav active="journey" bind:select="onNavSelect" />
   </view>
 </view>

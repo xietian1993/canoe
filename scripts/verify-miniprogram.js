@@ -17,10 +17,11 @@ const EXPECTED_PAGES = [
   'pages/stage-detail/stage-detail',
   'pages/progress/progress',
   'pages/companion/companion',
-  'pages/support-group/support-group'
+  'pages/profile/profile',
+  'pages/privacy/privacy'
 ]
 const EXPECTED_COMPONENTS = ['state-panel', 'privacy-card', 'bottom-nav', 'companion-card', 'stage-path']
-const LOCAL_CLEAR_PAGES = ['pages/onboarding/onboarding', 'pages/progress/progress']
+const LOCAL_CLEAR_PAGES = ['pages/onboarding/onboarding', 'pages/progress/progress', 'pages/profile/profile']
 const REQUIRED_BOUNDARY_COPY = [
   '这里不是诊疗工具',
   '健康信息属于敏感个人信息',
@@ -28,9 +29,12 @@ const REQUIRED_BOUNDARY_COPY = [
   '只记录给自己',
   '重新加载',
   '平台虚拟陪伴员',
-  '普通微信小程序不能自动读取完整群成员名单',
-  '平台示例 · 非真实病友',
-  '清除本机数据'
+  '首发体验版不开放跨用户交流',
+  '隐私与数据说明',
+  '清除本机数据',
+  '退出名单',
+  '联系我们',
+  '版本信息'
 ]
 const FORBIDDEN_UI_CONTROL_COPY = ['私聊', '添加微信', '上传病历', '医院排名', '医生推荐', '用药推荐', '积分', '连续签到']
 const ACCEPTED_PROTOTYPE_PNGS = {
@@ -87,6 +91,25 @@ function verifyProject(rootDir) {
 
   if (appConfig && !Array.isArray(appConfig.pages)) {
     errors.push('miniprogram/app.json pages must be an array')
+  }
+  if (appConfig && Object.hasOwn(appConfig, 'permission')) {
+    errors.push('quick-release app.json must not request runtime permissions')
+  }
+  if (appConfig && Object.hasOwn(appConfig, 'requiredPrivateInfos')) {
+    errors.push('quick-release app.json must not declare private APIs')
+  }
+
+  try {
+    const appSource = fs.readFileSync(path.join(miniprogramDir, 'app.js'), 'utf8')
+    if (/wx\.cloud|cloud\.init|supportGroupCloudEnabled/.test(appSource)) {
+      errors.push('quick-release app.js must not initialize or reference a cloud environment')
+    }
+  } catch (error) {
+    errors.push(`Unable to inspect quick-release app.js: ${error.message}`)
+  }
+
+  if (projectConfig.setting && projectConfig.setting.ignoreUploadUnusedFiles !== true) {
+    errors.push('project.config.json must exclude unused future-version files from uploads')
   }
 
   for (const page of pages) {
@@ -661,7 +684,7 @@ function scanMiniProgram(rootDir, options = {}) {
   errors.push(...projectResult.errors)
   const registeredPages = projectResult.pages
   if (JSON.stringify(registeredPages) !== JSON.stringify(EXPECTED_PAGES)) {
-    errors.push('miniprogram/app.json must register exactly the six MVP pages')
+    errors.push('miniprogram/app.json must register exactly the seven quick-release pages')
   }
   const componentsDir = path.join(rootDir, 'miniprogram', 'components')
   let actualComponentNames = []
@@ -730,17 +753,10 @@ function scanMiniProgram(rootDir, options = {}) {
 
 function verifyJourneyPages(rootDir) {
   const projectResult = verifyProject(rootDir)
-  const expectedPages = [
-    'pages/onboarding/onboarding',
-    'pages/journey/journey',
-    'pages/stage-detail/stage-detail',
-    'pages/progress/progress',
-    'pages/companion/companion',
-    'pages/support-group/support-group'
-  ]
+  const expectedPages = EXPECTED_PAGES
   const errors = [...projectResult.errors]
   if (JSON.stringify(projectResult.pages) !== JSON.stringify(expectedPages)) {
-    errors.push('miniprogram/app.json must register exactly the six MVP pages')
+    errors.push('miniprogram/app.json must register exactly the seven quick-release pages')
   }
 
   const journeyFile = path.join(rootDir, 'miniprogram/pages/journey/journey.wxml')
@@ -748,8 +764,7 @@ function verifyJourneyPages(rootDir) {
   const detailFile = path.join(rootDir, 'miniprogram/pages/stage-detail/stage-detail.wxml')
   const progressFile = path.join(rootDir, 'miniprogram/pages/progress/progress.wxml')
   const companionFile = path.join(rootDir, 'miniprogram/pages/companion/companion.wxml')
-  const supportGroupFile = path.join(rootDir, 'miniprogram/pages/support-group/support-group.wxml')
-  const requiredJourneyCopy = ['慢慢走，也是在向前', '查看这个阶段', '记录今天的一小步', '我想被陪一会儿', '下一阶段开放']
+  const requiredJourneyCopy = ['慢慢走，也是在向前', '查看这个阶段', '记录今天的一小步', '我想被陪一会儿', '了解这一站']
   const requiredDetailCopy = [
     '平台阶段说明',
     '先了解这一站',
@@ -760,8 +775,7 @@ function verifyJourneyPages(rootDir) {
     '清华大学出版社',
     '9787302512752',
     '独立改写，不是原文摘录',
-    '想看看同阶段的安心小组吗',
-    '查看同阶段名单'
+    '资料整理日期'
   ]
   for (const [filePath, requiredCopy] of [[journeyFile, requiredJourneyCopy], [detailFile, requiredDetailCopy]]) {
     try {
@@ -778,24 +792,6 @@ function verifyJourneyPages(rootDir) {
     } catch (error) {
       errors.push(`Unable to inspect journey page: ${filePath}`)
     }
-  }
-  try {
-    const source = fs.readFileSync(supportGroupFile, 'utf8')
-    for (const copy of [
-      '普通微信小程序不能自动读取完整群成员名单',
-      '只展示主动加入并愿意被看见的人',
-      '当前为本机验证版',
-      '平台示例 · 非真实病友',
-      '加入当前阶段小组',
-      '没有站内聊天入口'
-    ]) {
-      if (!source.includes(copy)) errors.push(`Missing support group boundary copy: ${copy}`)
-    }
-    if (/<textarea\b|bindtap="[^"]*(chat|message|discussion)[^"]*"/i.test(source)) {
-      errors.push('support group includes an unavailable internal discussion control')
-    }
-  } catch (error) {
-    errors.push(`Unable to inspect support group page: ${supportGroupFile}`)
   }
   try {
     const progressSource = fs.readFileSync(progressFile, 'utf8')

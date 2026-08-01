@@ -12,7 +12,7 @@ const journeyStyle = path.join(rootDir, 'miniprogram/pages/journey/journey.wxss'
 const journeyConfig = path.join(rootDir, 'miniprogram/pages/journey/journey.json')
 const detailPage = path.join(rootDir, 'miniprogram/pages/stage-detail/stage-detail.wxml')
 
-test('journey verifier confirms all six registered pages have complete native bundles', () => {
+test('journey verifier confirms all seven quick-release pages have complete native bundles', () => {
   const result = verifyJourneyPages(rootDir)
 
   assert.equal(result.ok, true, result.errors.join('\n'))
@@ -22,7 +22,8 @@ test('journey verifier confirms all six registered pages have complete native bu
     'pages/stage-detail/stage-detail',
     'pages/progress/progress',
     'pages/companion/companion',
-    'pages/support-group/support-group'
+    'pages/profile/profile',
+    'pages/privacy/privacy'
   ])
 })
 
@@ -34,12 +35,11 @@ test('journey home renders the approved watercolor garden as native interactive 
 
   for (const copy of [
     '慢慢走，也是在向前',
-    '问问过来人',
+    '了解这一站',
     '此刻想说',
-    '安心小组',
     '查看这个阶段',
     '记录今天的一小步',
-    '进入同阶段名单'
+    '了解这一站'
   ]) {
     assert.match(source, new RegExp(copy))
   }
@@ -77,8 +77,7 @@ test('journey home renders the approved watercolor garden as native interactive 
   for (const asset of [
     'journey-map.jpg',
     'shortcut-envelope.jpg',
-    'shortcut-journal.jpg',
-    'shortcut-group.jpg'
+    'shortcut-journal.jpg'
   ]) {
     const assetPath = path.join(rootDir, 'miniprogram/assets/journey', asset)
     assert.equal(fs.existsSync(assetPath), true, `${asset} should be packaged locally`)
@@ -102,8 +101,7 @@ test('stage detail presents attributed educational cards without treatment recom
     '清华大学出版社',
     '9787302512752',
     '独立改写，不是原文摘录',
-    '想看看同阶段的安心小组吗',
-    '查看同阶段名单'
+    '资料整理日期'
   ]) {
     assert.match(source, new RegExp(copy))
   }

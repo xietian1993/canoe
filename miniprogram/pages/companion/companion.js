@@ -2,6 +2,7 @@ const { SUPPORTED_FEELINGS, selectFeeling } = require('../../domain/companion-st
 const { getJourneyRepository } = require('../../repositories/journey-repository')
 
 const JOURNEY_ROUTE = '/pages/journey/journey'
+const PROFILE_ROUTE = '/pages/profile/profile'
 
 function callWx(method, options) {
   try {
@@ -22,9 +23,6 @@ function createCompanionPageDefinition(options) {
   const navigateFromBottomNav = options && typeof options.navigateFromBottomNav === 'function'
     ? options.navigateFromBottomNav
     : () => callWx('reLaunch', { url: JOURNEY_ROUTE })
-  const showFutureToast = options && typeof options.showFutureToast === 'function'
-    ? options.showFutureToast
-    : (title) => callWx('showToast', { title, icon: 'none' })
   const initial = selectFeeling('quiet').data
   return {
     data: {
@@ -76,15 +74,11 @@ function createCompanionPageDefinition(options) {
 
     onNavSelect(event) {
       if (event && event.detail && event.detail.id === 'journey') navigateFromBottomNav()
-      else if (event && event.detail && event.detail.id === 'groups') callWx('navigateTo', { url: '/pages/support-group/support-group' })
-    },
-
-    onFuture() {
-      showFutureToast('下一阶段开放')
+      else if (event && event.detail && event.detail.id === 'profile') callWx('reLaunch', { url: PROFILE_ROUTE })
     }
   }
 }
 
 if (typeof Page === 'function') Page(createCompanionPageDefinition())
 
-module.exports = { JOURNEY_ROUTE, createCompanionPageDefinition }
+module.exports = { JOURNEY_ROUTE, PROFILE_ROUTE, createCompanionPageDefinition }

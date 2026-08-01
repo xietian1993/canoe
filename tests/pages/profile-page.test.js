@@ -1,0 +1,65 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+
+const {
+  createProfileController,
+  createProfilePageDefinition,
+  resolveVersion
+} = require('../../miniprogram/pages/profile/profile')
+
+function completeProfile() {
+  return {
+    stageId: 'surgery-recovery',
+    consent: { accepted: true, version: 'v1', updatedAt: 1 }
+  }
+}
+
+test('profile controller loads the current stage while legacy membership remains optional', async () => {
+  const result = await createProfileController({
+    repository: {
+      getProfile: async () => ({ ok: true, data: completeProfile() }),
+      getSupportGroupMembership: async () => ({ ok: false, error: { message: '旧名单不可用' } })
+    }
+  }).load()
+
+  assert.equal(result.ok, true)
+  assert.equal(result.data.stage.label, '手术与恢复')
+  assert.equal(result.data.legacyMembership, null)
+  assert.equal(result.data.serviceNotice, '旧名单不可用')
+})
+
+test('profile page exposes the complete minimum account and data-rights surface', () => {
+  const source = fs.readFileSync(
+    path.resolve(__dirname, '../../miniprogram/pages/profile/profile.wxml'),
+    'utf8'
+  )
+
+  for (const copy of [
+    '当前治疗阶段',
+    '隐私与数据说明',
+    '清除本机数据',
+    '退出名单',
+    '联系我们',
+    '版本信息'
+  ]) assert.match(source, new RegExp(copy))
+
+  assert.match(source, /open-type="feedback"/)
+  assert.match(source, /bindtap="onClearLocalData"/)
+  assert.doesNotMatch(source, /广场|加入小组|查看名单/)
+})
+
+test('profile version uses release metadata and journey navigation stays in scope', () => {
+  const calls = []
+  const wxApi = {
+    getAccountInfoSync: () => ({ miniProgram: { version: '1.0.0', envVersion: 'release' } }),
+    reLaunch: ({ url }) => calls.push(url)
+  }
+  const definition = createProfilePageDefinition({ getWxApi: () => wxApi })
+  definition.onNavSelect({ detail: { id: 'journey' } })
+  definition.onNavSelect({ detail: { id: 'square' } })
+
+  assert.equal(resolveVersion(wxApi), '1.0.0')
+  assert.deepEqual(calls, ['/pages/journey/journey'])
+})

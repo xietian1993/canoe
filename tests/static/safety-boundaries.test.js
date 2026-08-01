@@ -23,6 +23,8 @@ function removeFixture(fixtureRoot) {
 
 test('registered mini-program UI exposes required boundaries without out-of-scope controls', () => {
   const result = scanMiniProgram(projectRoot)
+  const appConfig = JSON.parse(fs.readFileSync(path.join(projectRoot, 'miniprogram/app.json'), 'utf8'))
+  const appSource = fs.readFileSync(path.join(projectRoot, 'miniprogram/app.js'), 'utf8')
 
   assert.deepEqual(result.missingRequiredCopy, [])
   assert.deepEqual(result.missingLocalClearPages, [])
@@ -33,10 +35,14 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
     'pages/stage-detail/stage-detail',
     'pages/progress/progress',
     'pages/companion/companion',
-    'pages/support-group/support-group'
+    'pages/profile/profile',
+    'pages/privacy/privacy'
   ])
   assert.equal(result.registeredComponents.length, 5)
   assert.equal(result.assets.length, 11)
+  assert.equal(Object.hasOwn(appConfig, 'permission'), false)
+  assert.equal(Object.hasOwn(appConfig, 'requiredPrivateInfos'), false)
+  assert.doesNotMatch(appSource, /wx\.cloud|cloud\.init|supportGroupCloudEnabled/)
 })
 
 test('scanner reports an available forbidden control in a registered page fixture', () => {
@@ -165,6 +171,9 @@ test('required boundary copy inside a WXML comment does not satisfy the scanner'
     const onboardingWxml = path.join(fixtureRoot, 'miniprogram/pages/onboarding/onboarding.wxml')
     const source = fs.readFileSync(onboardingWxml, 'utf8')
     fs.writeFileSync(onboardingWxml, source.replace('这里不是诊疗工具', '<!-- 这里不是诊疗工具 -->'))
+    const privacyWxml = path.join(fixtureRoot, 'miniprogram/pages/privacy/privacy.wxml')
+    const privacySource = fs.readFileSync(privacyWxml, 'utf8')
+    fs.writeFileSync(privacyWxml, privacySource.replace('这里不是诊疗工具', '<!-- 这里不是诊疗工具 -->'))
 
     const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
 
@@ -400,7 +409,7 @@ test('verifier CLI prints deterministic handoff counts and pass result', () => {
   })
 
   assert.equal(run.status, 0, run.stderr)
-  assert.match(run.stdout, /^pages=6$/m)
+  assert.match(run.stdout, /^pages=7$/m)
   assert.match(run.stdout, /^components=5$/m)
   assert.match(run.stdout, /^assets=11$/m)
   assert.match(run.stdout, /^package_bytes=\d+$/m)

@@ -34,16 +34,16 @@ function successfulProfile(stageId, accepted) {
   })
 }
 
-test('onboarding page explains its non-diagnostic purpose, journey choice and opt-in group', () => {
+test('onboarding page explains its non-diagnostic and local-only quick-release purpose', () => {
   const source = fs.readFileSync(pagePath, 'utf8')
 
   for (const copy of [
     '欢迎来到这里',
     '这里不是诊疗工具',
     '你现在走到哪里了？',
-    '安心小组',
-    '先在微信群里认出彼此',
-    '首版只提供同阶段名单'
+    '只属于你的旅程',
+    '首发体验版不开放跨用户交流',
+    '如果暂时不同意也没关系'
   ]) {
     assert.match(source, new RegExp(copy))
   }

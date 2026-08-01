@@ -33,7 +33,7 @@
         <text class="onboarding__eyebrow">陪你慢慢走</text>
         <text class="onboarding__title">欢迎来到这里</text>
         <text class="onboarding__lead">这里不是诊疗工具</text>
-        <text class="onboarding__body">它是一段可以按自己节奏走的旅程。你可以用自定义昵称与头像出现，不需要留下电话、位置或病历。</text>
+        <text class="onboarding__body">它是一段可以按自己节奏走的个人旅程。不需要留下电话、位置、头像或病历。</text>
         <view class="onboarding__soft-card">
           <text class="onboarding__soft-card-title">先照顾好此刻的自己</text>
           <text class="onboarding__soft-card-body">我们会从你所在的治疗阶段开始，把复杂的路拆成一个个可以呼吸的小片段。</text>
@@ -49,7 +49,7 @@
           <stage-path stages="{{stages}}" current-stage-id="{{onboarding.stageId || ''}}" bind:select="onStageSelect" />
         </view>
         <privacy-card checked="{{onboarding.consentAccepted}}" bind:change="onConsentChange" />
-        <text class="onboarding__privacy-note">请单独勾选后再继续；你的阶段信息仅保存在这台设备上。</text>
+        <text class="onboarding__privacy-note">请单独勾选后再继续；你的阶段信息仅保存在这台设备上。如果暂时不同意也没关系，我们不会写入这些信息，你可以直接退出。</text>
         <view class="onboarding__actions">
           <button class="onboarding__secondary" bindtap="onBack">上一步</button>
           <button class="onboarding__primary onboarding__primary--half" bindtap="onContinue" disabled="{{!onboarding.stageId}}" aria-label="确认所选治疗阶段">继续</button>
@@ -58,12 +58,12 @@
 
       <view wx:if="{{onboarding.step === 3}}" class="onboarding__step onboarding__step--group">
         <image class="onboarding__companion onboarding__companion--small" src="/assets/companion/companion-breathe.png" mode="aspectFit" />
-        <text class="onboarding__eyebrow">给彼此留一盏灯</text>
-        <text class="onboarding__title">安心小组</text>
-        <text class="onboarding__body">完成旅程设置后，你可以看到当前阶段的安心小组；只有主动加入的人才会出现，也可以继续保持安静。</text>
+        <text class="onboarding__eyebrow">先照顾自己的节奏</text>
+        <text class="onboarding__title">只属于你的旅程</text>
+        <text class="onboarding__body">完成设置后，你可以查看阶段科普、记录每天的一小步，并在需要时打开情感陪伴。首发体验版不开放跨用户交流。</text>
         <view class="onboarding__future-card">
-          <text class="onboarding__future-card-title">先在微信群里认出彼此</text>
-          <text class="onboarding__future-card-body">首版只提供同阶段名单，不提供站内讨论；病友可以回到原微信群自行沟通。</text>
+          <text class="onboarding__future-card-title">健康信息留在当前设备</text>
+          <text class="onboarding__future-card-body">阶段、心情和文字记录默认只保存在本机，不会展示给其他用户；你可以在“我的”里随时清除。</text>
         </view>
         <view class="onboarding__actions">
           <button class="onboarding__secondary" bindtap="onBack" disabled="{{isSubmitting}}">上一步</button>
@@ -80,7 +80,7 @@
 
   <view class="onboarding__clear-card">
     <text class="onboarding__clear-title">本机数据与隐私</text>
-    <text class="onboarding__clear-copy">无需同意或选择阶段，也可以随时清除当前设备上的阶段、隐私同意、安心小组本机名单和私密记录。本版没有云同步。</text>
+    <text class="onboarding__clear-copy">无需同意或选择阶段，也可以随时清除当前设备上的阶段、隐私同意、自定义感受和私密记录。首发体验版不上传跨用户数据。</text>
     <text wx:if="{{clearError}}" class="onboarding__clear-error" role="alert">{{clearError}}</text>
     <text wx:if="{{clearNotice}}" class="onboarding__clear-notice" role="status">{{clearNotice}}</text>
     <button class="onboarding__clear" loading="{{isClearing}}" disabled="{{isClearing || isSubmitting}}" bindtap="onClearLocalData">清除本机数据</button>

@@ -2,7 +2,6 @@ const { getCanonicalStage } = require('../../domain/journey-view-model')
 const { getStageDetailContent } = require('../../content/stage-detail-content')
 
 const JOURNEY_ROUTE = '/pages/journey/journey'
-const SUPPORT_GROUP_ROUTE = '/pages/support-group/support-group'
 
 function decodeStageId(value) {
   if (typeof value !== 'string' || value.length === 0) return null
@@ -49,18 +48,8 @@ if (typeof Page === 'function') {
         return
       }
       this.setData({ viewState: 'success', stage: detail.stage, content: detail.content })
-    },
-
-    onOpenSupportGroup() {
-      try {
-        if (typeof wx !== 'undefined' && typeof wx.navigateTo === 'function') {
-          wx.navigateTo({ url: SUPPORT_GROUP_ROUTE })
-        }
-      } catch (error) {
-        // Navigation remains best-effort if the native runtime is unavailable.
-      }
     }
   })
 }
 
-module.exports = { JOURNEY_ROUTE, SUPPORT_GROUP_ROUTE, decodeStageId, resolveStageDetail }
+module.exports = { JOURNEY_ROUTE, decodeStageId, resolveStageDetail }

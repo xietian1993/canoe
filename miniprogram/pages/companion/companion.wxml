@@ -35,5 +35,5 @@
   <view class="companion__support-note">
     <text>任何时候想多一双耳朵，都可以联系 12356 全国统一心理援助热线；若需要有人来到身边，也可以联系信任的人、当地急救服务或就近医疗机构。</text>
   </view>
-  <bottom-nav active="journey" bind:select="onNavSelect" bind:future="onFuture" />
+  <bottom-nav active="journey" bind:select="onNavSelect" />
 </view>

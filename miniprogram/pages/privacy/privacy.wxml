@@ -1,0 +1,45 @@
+<view class="privacy-page">
+  <image class="privacy-page__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
+  <text class="privacy-page__eyebrow">清楚、克制、由你决定</text>
+  <text class="privacy-page__title">隐私与数据说明</text>
+  <text class="privacy-page__lead">这里不是诊疗工具。首发体验版只提供个人治疗旅程记录、阶段科普和情感陪伴，不开放跨用户交流。</text>
+
+  <text wx:if="{{networkNotice}}" class="privacy-page__notice" role="status">{{networkNotice}}</text>
+
+  <view class="privacy-page__card">
+    <text class="privacy-page__card-title">保存哪些信息</text>
+    <text class="privacy-page__copy">治疗阶段、自定义感受、每天的一小步文字，以及最近一次选择的陪伴感受。它们属于医疗健康相关信息，仅保存在当前设备的微信小程序缓存中。</text>
+  </view>
+
+  <view class="privacy-page__card">
+    <text class="privacy-page__card-title">不会收集什么</text>
+    <text class="privacy-page__copy">首发体验版不读取手机号、通讯录、相册、相机、微信昵称或真实头像，不申请定位，也不上传病历、诊断报告或用药信息。</text>
+  </view>
+
+  <view class="privacy-page__card">
+    <text class="privacy-page__card-title">如何使用与保存</text>
+    <text class="privacy-page__copy">这些信息只用于恢复你的本机旅程、展示个人时间线和匹配对应的陪伴文案，不会展示给其他用户，不用于广告或个性化营销，也不会出售。</text>
+  </view>
+
+  <view class="privacy-page__card">
+    <text class="privacy-page__card-title">你的权利</text>
+    <text class="privacy-page__copy">你可以随时调整治疗阶段、停止使用、撤回后续记录，并在“我的”或记录页一键清除全部本机数据。清除后无法恢复。</text>
+  </view>
+
+  <view class="privacy-page__card">
+    <text class="privacy-page__card-title">科普与陪伴边界</text>
+    <text class="privacy-page__copy">阶段内容是一般科普信息，不替代医生针对个人情况给出的诊断、治疗和用药建议；虚拟陪伴员不是医生、真人客服或紧急救援服务。</text>
+  </view>
+
+  <view class="privacy-page__card">
+    <text class="privacy-page__card-title">内容治理与纠错</text>
+    <text class="privacy-page__copy">首发体验版没有公开发布、评论或跨用户名单。平台科普内容标明来源和整理日期，不提供个体化诊断或用药结论。如发现错误、失效信息或不适宜内容，可通过下方反馈通道申请更正或下架。</text>
+  </view>
+
+  <view class="privacy-page__actions">
+    <button class="privacy-page__button" bindtap="onOpenOfficialContract">查看微信平台隐私保护指引</button>
+    <button class="privacy-page__button privacy-page__button--secondary" open-type="feedback">联系开发者</button>
+  </view>
+  <text wx:if="{{contractNotice}}" class="privacy-page__contract-notice" role="status">{{contractNotice}}</text>
+  <text class="privacy-page__footer">运营主体、联系方式及完整处理规则，以小程序资料页和微信平台《用户隐私保护指引》载明的信息为准。</text>
+</view>

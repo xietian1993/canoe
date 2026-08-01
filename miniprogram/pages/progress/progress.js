@@ -18,6 +18,7 @@ const {
 
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
 const JOURNEY_ROUTE = '/pages/journey/journey'
+const PROFILE_ROUTE = '/pages/profile/profile'
 const SAVE_ERROR = '没有保存成功，请再试一次'
 const PARTIAL_SAVE_DETAIL = '治疗阶段可能已经更新，但今天的记录尚未确认；再次保存可以安全重试，不会重复记录。'
 
@@ -179,9 +180,6 @@ function createProgressPageDefinition(options) {
   const navigateFromBottomNav = options && typeof options.navigateFromBottomNav === 'function'
     ? options.navigateFromBottomNav
     : () => callWx('reLaunch', { url: JOURNEY_ROUTE })
-  const showFutureToast = options && typeof options.showFutureToast === 'function'
-    ? options.showFutureToast
-    : (title) => callWx('showToast', { title, icon: 'none' })
 
   function invalidateSettledSubmission(page) {
     if (page._submission && page._submission.settled && page._submission.fingerprint !== formFingerprint(page.data.form)) {
@@ -290,11 +288,7 @@ function createProgressPageDefinition(options) {
 
     onNavSelect(event) {
       if (event && event.detail && event.detail.id === 'journey') navigateFromBottomNav()
-      else if (event && event.detail && event.detail.id === 'groups') callWx('navigateTo', { url: '/pages/support-group/support-group' })
-    },
-
-    onFuture() {
-      showFutureToast('下一阶段开放')
+      else if (event && event.detail && event.detail.id === 'profile') callWx('reLaunch', { url: PROFILE_ROUTE })
     },
 
     onReturnToJourney() {
@@ -478,6 +472,7 @@ if (typeof Page === 'function') Page(createProgressPageDefinition())
 module.exports = {
   JOURNEY_ROUTE,
   ONBOARDING_ROUTE,
+  PROFILE_ROUTE,
   SAVE_ERROR,
   PARTIAL_SAVE_DETAIL,
   CLEAR_CONFIRM_CONTENT,
