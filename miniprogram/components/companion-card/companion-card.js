@@ -1,6 +1,10 @@
 const ASSETS = {
+  afraid: '/assets/companion/companion-afraid.png',
   breathe: '/assets/companion/companion-breathe.png',
-  neutral: '/assets/companion/companion-neutral.png'
+  neutral: '/assets/companion/companion-neutral.png',
+  quiet: '/assets/companion/companion-quiet.png',
+  sad: '/assets/companion/companion-sad.png',
+  tired: '/assets/companion/companion-tired.png'
 }
 
 Component({

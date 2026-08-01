@@ -5,13 +5,16 @@ const { selectFeeling, SUPPORTED_FEELINGS } = require('../../miniprogram/domain/
 
 test('each supported feeling maps to fixed non-medical grounding care', () => {
   const expectedLabels = ['害怕', '难过', '疲惫', '只想安静一下']
+  const expectedPoses = ['afraid', 'sad', 'tired', 'quiet']
 
   assert.deepEqual(SUPPORTED_FEELINGS.map((feeling) => feeling.label), expectedLabels)
+  assert.deepEqual(SUPPORTED_FEELINGS.map((feeling) => feeling.pose), expectedPoses)
+  assert.equal(new Set(SUPPORTED_FEELINGS.map((feeling) => feeling.pose)).size, 4)
   for (const feeling of SUPPORTED_FEELINGS) {
     const result = selectFeeling(feeling.id)
     assert.equal(result.ok, true)
     assert.equal(result.data.includesDiagnosis, false)
-    assert.equal(result.data.pose === 'neutral' || result.data.pose === 'breathe', true)
+    assert.equal(expectedPoses.includes(result.data.pose), true)
     assert.equal(result.data.copy.includes('诊断'), false)
     assert.equal(result.data.copy.includes('治疗'), false)
     assert.match(result.data.copy, /如果愿意|如果舒服/)
@@ -26,7 +29,7 @@ test('quiet feeling produces a genuinely quiet fixed response', () => {
     data: {
       id: 'quiet',
       label: '只想安静一下',
-      pose: 'neutral',
+      pose: 'quiet',
       includesDiagnosis: false,
       copy: '我在这里陪你。如果舒服，我们可以先不说话，只安静待一会儿。'
     }

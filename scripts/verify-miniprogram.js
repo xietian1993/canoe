@@ -707,8 +707,8 @@ function scanMiniProgram(rootDir, options = {}) {
     .map((filePath) => path.relative(rootDir, filePath).split(path.sep).join('/'))
     .sort()
   const expectedAssetFiles = assetResult.assets.map((asset) => asset.file).sort()
-  if (JSON.stringify(assetFiles) !== JSON.stringify(expectedAssetFiles) || assetResult.assets.length !== 3) {
-    errors.push('miniprogram/assets must contain exactly the three generated MVP PNG assets')
+  if (JSON.stringify(assetFiles) !== JSON.stringify(expectedAssetFiles) || assetResult.assets.length !== 7) {
+    errors.push('miniprogram/assets must contain exactly the seven generated MVP PNG assets')
   }
   const packageResult = verifyPackageSize(rootDir)
   errors.push(...packageResult.errors)
@@ -881,6 +881,10 @@ function verifyVisualAssets(rootDir) {
   const expectations = [
     { file: 'miniprogram/assets/companion/companion-neutral.png', maxWidth: 512, maxHeight: 512 },
     { file: 'miniprogram/assets/companion/companion-breathe.png', maxWidth: 512, maxHeight: 512 },
+    { file: 'miniprogram/assets/companion/companion-afraid.png', maxWidth: 384, maxHeight: 384 },
+    { file: 'miniprogram/assets/companion/companion-sad.png', maxWidth: 384, maxHeight: 384 },
+    { file: 'miniprogram/assets/companion/companion-tired.png', maxWidth: 384, maxHeight: 384 },
+    { file: 'miniprogram/assets/companion/companion-quiet.png', maxWidth: 384, maxHeight: 384 },
     { file: 'miniprogram/assets/botanicals/corner-sage.png', maxWidth: 640, maxHeight: 360 }
   ]
   const errors = []

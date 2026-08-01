@@ -76,11 +76,22 @@ test('companion card always renders the platform virtual companion identity itse
   assert.doesNotMatch(source, /\{\{[^}]*平台虚拟陪伴员/)
 })
 
+test('companion card maps every supported feeling to its own expression asset', () => {
+  const source = fs.readFileSync(
+    path.resolve(__dirname, '../../miniprogram/components/companion-card/companion-card.js'),
+    'utf8'
+  )
+
+  for (const pose of ['afraid', 'sad', 'tired', 'quiet']) {
+    assert.match(source, new RegExp(`${pose}: '/assets/companion/companion-${pose}\\.png'`))
+  }
+})
+
 test('visual assets ship with alpha, bounded dimensions and a small package budget', () => {
   const result = verifyVisualAssets(path.resolve(__dirname, '../..'))
 
   assert.equal(result.ok, true, result.errors.join('\n'))
-  assert.equal(result.assets.length, 3)
+  assert.equal(result.assets.length, 7)
 })
 
 test('stage topology preserves the main treatment spine and attaches optional treatment as a branch', () => {
