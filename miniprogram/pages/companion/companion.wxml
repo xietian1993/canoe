@@ -20,15 +20,20 @@
   <view class="companion__care-card">
     <companion-card pose="{{care.pose}}" title="{{care.label}}" description="{{care.copy}}" />
   </view>
+  <text wx:if="{{saveNotice}}" class="companion__save-notice" role="status">{{saveNotice}}</text>
 
   <view class="companion__quiet-card">
-    <text class="companion__quiet-title">如果舒服，就安静待一会儿</text>
-    <text class="companion__quiet-copy">不需要回复，也不用马上做任何决定。此刻先让身体有一个可以停靠的地方。</text>
+    <text class="companion__quiet-title">{{care.guidanceTitle}}</text>
+    <text class="companion__quiet-copy">{{care.guidanceCopy}}</text>
   </view>
 
-  <view class="companion__urgent-card">
-    <text class="companion__urgent-title">想马上多一份陪伴时</text>
-    <text class="companion__urgent-copy">如果这一刻让你觉得难以独自承受，请先去到有人的、让你安心的地方，邀请一位信任的人陪在身边。你也可以联系正在照护你的医护人员、当地急救服务或就近医疗机构；12356 全国统一心理援助热线也愿意倾听。你不必一个人撑着，先让自己被好好陪伴。</text>
+  <view class="companion__urgent-card companion__urgent-card--{{care.supportTone}}">
+    <text class="companion__urgent-title">{{care.supportTitle}}</text>
+    <text class="companion__urgent-copy">{{care.supportCopy}}</text>
+  </view>
+
+  <view class="companion__support-note">
+    <text>任何时候想多一双耳朵，都可以联系 12356 全国统一心理援助热线；若需要有人来到身边，也可以联系信任的人、当地急救服务或就近医疗机构。</text>
   </view>
   <bottom-nav active="journey" bind:select="onNavSelect" bind:future="onFuture" />
 </view>

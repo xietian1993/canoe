@@ -23,6 +23,7 @@ const {
 const rootDir = path.resolve(__dirname, '../..')
 const progressPage = path.join(rootDir, 'miniprogram/pages/progress/progress.wxml')
 const companionPage = path.join(rootDir, 'miniprogram/pages/companion/companion.wxml')
+const companionDomain = path.join(rootDir, 'miniprogram/domain/companion-state.js')
 const PENDING_CONFIRMATION = Symbol('pending confirmation')
 
 function settleConfirmationWithoutHanging(promise) {
@@ -626,6 +627,49 @@ test('progress and companion bottom navigation route journey once and show the e
   ])
 })
 
+test('companion selection updates every guidance block and saves the feeling for the journey', async () => {
+  const saves = []
+  const definition = createCompanionPageDefinition({
+    getRepository: () => ({
+      saveCompanionFeeling: async (feelingId) => {
+        saves.push(feelingId)
+        return { ok: true, data: { feelingId, updatedAt: 1 } }
+      }
+    })
+  })
+  const page = {
+    data: Object.assign({}, definition.data),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  await definition.onFeelingSelect.call(page, {
+    currentTarget: { dataset: { feelingId: 'okay' } }
+  })
+
+  assert.equal(page.data.selectedFeelingId, 'okay')
+  assert.equal(page.data.care.guidanceTitle, '允许今天就是还不错')
+  assert.equal(page.data.care.supportTitle, '想把这份轻松保存下来')
+  assert.equal(page.data.care.journeyCopy, '把今天的好收下')
+  assert.deepEqual(saves, ['okay'])
+})
+
+test('companion restores the latest locally saved feeling when reopened', async () => {
+  const definition = createCompanionPageDefinition({
+    getRepository: () => ({
+      getCompanionFeeling: async () => ({ ok: true, data: { feelingId: 'reassured', updatedAt: 1 } })
+    })
+  })
+  const page = {
+    data: Object.assign({}, definition.data),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  await definition.loadSavedFeeling.call(page)
+
+  assert.equal(page.data.selectedFeelingId, 'reassured')
+  assert.equal(page.data.care.pose, 'reassured')
+})
+
 test('returnToJourney falls back to a journey relaunch when native back navigation fails', () => {
   const previousWx = global.wx
   const calls = []
@@ -648,6 +692,7 @@ test('returnToJourney falls back to a journey relaunch when native back navigati
 test('progress and companion markup make privacy, canonical choices, calm care, and urgent support observable', () => {
   const progressSource = fs.readFileSync(progressPage, 'utf8')
   const companionSource = fs.readFileSync(companionPage, 'utf8')
+  const companionDomainSource = fs.readFileSync(companionDomain, 'utf8')
   const companion = createCompanionPageDefinition()
 
   assert.match(progressSource, /<stage-path[^>]*stages="{{stages}}"/)
@@ -668,10 +713,12 @@ test('progress and companion markup make privacy, canonical choices, calm care, 
   assert.deepEqual(companion.data.feelings.map((item) => item.label), [
     '害怕', '难过', '疲惫', '只想安静一下', '平静', '安心', '有一点力量', '今天还不错'
   ])
-  for (const copy of ['我在这里陪你', '先陪自己慢慢呼吸', '想马上多一份陪伴时', '先去到有人的、让你安心的地方', '你不必一个人撑着', '12356']) {
+  for (const copy of ['我在这里陪你', '先陪自己慢慢呼吸', 'guidanceTitle', 'guidanceCopy', 'supportTitle', 'supportCopy']) {
     assert.match(companionSource, new RegExp(copy))
   }
-  assert.doesNotMatch(companionSource, /危险|伤害/)
+  assert.match(companionDomainSource, /12356/)
+  assert.match(companionSource, /任何时候想多一双耳朵/)
+  assert.doesNotMatch(`${companionSource}\n${companionDomainSource}`, /危险|伤害/)
   assert.match(companionSource, /companion__urgent-card/)
   assert.match(companionSource, /<bottom-nav[^>]*bind:select="onNavSelect"[^>]*bind:future="onFuture"/)
   assert.doesNotMatch(companionSource, /<input|<textarea|<form|治疗方案|诊断|保证|医生排名/)

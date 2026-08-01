@@ -93,6 +93,29 @@ test('custom mood labels require consent and custom records remain self describi
   assert.deepEqual((await repo.listJourneyRecords()).data, [recordResult.data])
 })
 
+test('latest companion feeling is consent-gated, validated and persisted locally', async () => {
+  const storage = createMemoryStorage()
+  const repo = createLocalJourneyRepository({ storage, now: () => 1200 })
+
+  assert.equal((await repo.saveCompanionFeeling('calm')).error.code, 'CONSENT_REQUIRED')
+  await repo.saveConsent({ accepted: true, version: 'v1' })
+  assert.equal((await repo.saveCompanionFeeling('unknown')).error.code, 'INVALID_FEELING')
+
+  const saved = await repo.saveCompanionFeeling('stronger')
+  const loaded = await repo.getCompanionFeeling()
+
+  assert.deepEqual(saved, { ok: true, data: { feelingId: 'stronger', updatedAt: 1200 } })
+  assert.deepEqual(loaded, saved)
+})
+
+test('malformed companion feeling cache is rejected as a controlled read failure', async () => {
+  const repo = createLocalJourneyRepository({ storage: createMemoryStorage({
+    'canoe:v1:companion-feeling': { feelingId: 'unknown', updatedAt: 1 }
+  }) })
+
+  assert.equal((await repo.getCompanionFeeling()).error.code, 'STORAGE_READ_FAILED')
+})
+
 test('declining consent keeps sensitive data gated and malformed consent is rejected', async () => {
   const repo = createLocalJourneyRepository({ storage: createMemoryStorage(), now: () => 1000 })
 
@@ -235,6 +258,7 @@ test('clearing local demo data removes profile consent and records', async () =>
   await repo.saveConsent({ accepted: true, version: 'v1' })
   await repo.saveStage('surgery-recovery')
   await repo.saveCustomMood('松了一口气')
+  await repo.saveCompanionFeeling('reassured')
   await repo.addJourneyRecord({ stageId: 'surgery-recovery', moodId: 'calm', note: '' })
 
   assert.deepEqual(await repo.clearLocalDemoData(), { ok: true, data: null })
@@ -268,7 +292,8 @@ test('clear attempts every key and fails calmly when one removal is partial', as
     'canoe:v1:profile',
     'canoe:v1:consent',
     'canoe:v1:journey-records',
-    'canoe:v1:custom-moods'
+    'canoe:v1:custom-moods',
+    'canoe:v1:companion-feeling'
   ])
   assert.equal(result.ok, false)
   assert.equal(result.error.code, 'STORAGE_WRITE_FAILED')
@@ -276,6 +301,7 @@ test('clear attempts every key and fails calmly when one removal is partial', as
   assert.equal(values.has('canoe:v1:consent'), false)
   assert.equal(values.has('canoe:v1:journey-records'), false)
   assert.equal(values.has('canoe:v1:custom-moods'), false)
+  assert.equal(values.has('canoe:v1:companion-feeling'), false)
 })
 
 test('clear verifies every key absent and reports residual values or read errors', async () => {
@@ -303,7 +329,8 @@ test('clear verifies every key absent and reports residual values or read errors
     'canoe:v1:profile',
     'canoe:v1:consent',
     'canoe:v1:journey-records',
-    'canoe:v1:custom-moods'
+    'canoe:v1:custom-moods',
+    'canoe:v1:companion-feeling'
   ])
 })
 

@@ -3,6 +3,7 @@ const { validateJourneyRecord } = require('../domain/journey-record')
 const { isAcceptedConsent, isSupportedConsentInput, isValidConsent } = require('../domain/consent')
 const { CLEAR_LOCAL_ERROR } = require('../services/local-data-clear')
 const { MOODS, createCustomMood, isValidCustomMood, normalizeCustomMoodLabel } = require('../domain/moods')
+const { selectFeeling } = require('../domain/companion-state')
 
 const MAX_CUSTOM_MOODS = 24
 
@@ -10,7 +11,8 @@ const STORAGE_KEYS = Object.freeze({
   profile: 'canoe:v1:profile',
   consent: 'canoe:v1:consent',
   journeyRecords: 'canoe:v1:journey-records',
-  customMoods: 'canoe:v1:custom-moods'
+  customMoods: 'canoe:v1:custom-moods',
+  companionFeeling: 'canoe:v1:companion-feeling'
 })
 
 function success(data) {
@@ -47,6 +49,13 @@ function isValidStoredRecord(record) {
     && typeof record.id === 'string'
     && (record.operationId === undefined || (typeof record.operationId === 'string' && /^op_[A-Za-z0-9_-]{16,64}$/.test(record.operationId)))
     && new RegExp(`^${record.createdAt}-[1-9]\\d*$`).test(record.id)
+}
+
+function isValidCompanionFeeling(value) {
+  return isPlainObject(value)
+    && selectFeeling(value.feelingId).ok
+    && Number.isSafeInteger(value.updatedAt)
+    && value.updatedAt >= 0
 }
 
 function sameRecordPayload(record, input) {
@@ -119,6 +128,10 @@ function createLocalJourneyRepository(options) {
       const labels = new Set(value.map((mood) => mood.label))
       return ids.size === value.length && labels.size === value.length
     })
+  }
+
+  function readCompanionFeeling() {
+    return read(STORAGE_KEYS.companionFeeling, null, (value) => value === null || isValidCompanionFeeling(value))
   }
 
   function currentTimestamp() {
@@ -210,6 +223,26 @@ function createLocalJourneyRepository(options) {
       const mood = createCustomMood(normalized.data)
       const writeResult = write(STORAGE_KEYS.customMoods, moodsResult.data.concat(mood))
       return Promise.resolve(writeResult.ok ? success(cloneValue(mood)) : writeResult)
+    },
+
+    getCompanionFeeling() {
+      return Promise.resolve(readCompanionFeeling())
+    },
+
+    saveCompanionFeeling(feelingId) {
+      const consentResult = hasAcceptedConsent()
+      if (!consentResult.ok) return Promise.resolve(consentResult)
+      if (!selectFeeling(feelingId).ok) {
+        return Promise.resolve(failure('INVALID_FEELING', '请选择一种现在的感受。'))
+      }
+      try {
+        return Promise.resolve(write(STORAGE_KEYS.companionFeeling, {
+          feelingId,
+          updatedAt: currentTimestamp()
+        }))
+      } catch (storageError) {
+        return Promise.resolve(failure('STORAGE_WRITE_FAILED', '没有保存成功，请再试一次。'))
+      }
     },
 
     addJourneyRecord(input) {

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 
 const {
   EDIT_STAGE_ROUTE,
+  createJourneyController,
   createJourneyPageDefinition,
   latestPrivateRecord,
   profileCanEnterJourney
@@ -75,4 +76,44 @@ test('journey garden stage buttons open the canonical stage detail page', () => 
   })
 
   assert.deepEqual(routes, ['/pages/stage-detail/stage-detail?stageId=follow-up-life'])
+})
+
+test('journey carries the latest companion feeling into its mascot expression and response', async () => {
+  const repository = {
+    getProfile: async () => ({
+      ok: true,
+      data: { stageId: 'surgery-recovery', consent: { accepted: true, version: 'v1', updatedAt: 1 } }
+    }),
+    listJourneyRecords: async () => ({ ok: true, data: [] }),
+    getCompanionFeeling: async () => ({ ok: true, data: { feelingId: 'sad', updatedAt: 2 } })
+  }
+
+  const result = await createJourneyController({ repository }).load()
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.data.companion, {
+    feelingId: 'sad',
+    pose: 'sad',
+    assetPath: '/assets/companion/companion-sad.png',
+    copy: '难过也有人陪'
+  })
+})
+
+test('journey uses a neutral companion when no saved feeling is available', async () => {
+  const repository = {
+    getProfile: async () => ({
+      ok: true,
+      data: { stageId: 'surgery-recovery', consent: { accepted: true, version: 'v1', updatedAt: 1 } }
+    }),
+    listJourneyRecords: async () => ({ ok: true, data: [] })
+  }
+
+  const result = await createJourneyController({ repository }).load()
+
+  assert.deepEqual(result.data.companion, {
+    feelingId: null,
+    pose: 'neutral',
+    assetPath: '/assets/companion/companion-neutral.png',
+    copy: '我想被陪一会儿'
+  })
 })

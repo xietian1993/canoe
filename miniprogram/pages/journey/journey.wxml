@@ -40,10 +40,10 @@
       <button
         class="journey__mascot journey__mascot--{{currentStage.order}}"
         bindtap="onOpenCompanion"
-        aria-label="我想被陪一会儿"
+        aria-label="再次打开陪伴页，{{companion.copy}}"
       >
-        <image class="journey__mascot-image" src="/assets/companion/companion-neutral.png" mode="aspectFit" />
-        <text class="journey__mascot-copy">我想被陪一会儿</text>
+        <image class="journey__mascot-image" src="{{companion.assetPath}}" mode="aspectFit" />
+        <text class="journey__mascot-copy">{{companion.copy}}</text>
       </button>
     </view>
 

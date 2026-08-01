@@ -741,6 +741,7 @@ function verifyJourneyPages(rootDir) {
   }
 
   const journeyFile = path.join(rootDir, 'miniprogram/pages/journey/journey.wxml')
+  const journeyLogicFile = path.join(rootDir, 'miniprogram/pages/journey/journey.js')
   const detailFile = path.join(rootDir, 'miniprogram/pages/stage-detail/stage-detail.wxml')
   const progressFile = path.join(rootDir, 'miniprogram/pages/progress/progress.wxml')
   const companionFile = path.join(rootDir, 'miniprogram/pages/companion/companion.wxml')
@@ -749,8 +750,11 @@ function verifyJourneyPages(rootDir) {
   for (const [filePath, requiredCopy] of [[journeyFile, requiredJourneyCopy], [detailFile, requiredDetailCopy]]) {
     try {
       const source = fs.readFileSync(filePath, 'utf8')
+      const inspectableSource = filePath === journeyFile
+        ? `${source}\n${fs.readFileSync(journeyLogicFile, 'utf8')}`
+        : source
       for (const copy of requiredCopy) {
-        if (!source.includes(copy)) errors.push(`Missing required journey copy: ${copy}`)
+        if (!inspectableSource.includes(copy)) errors.push(`Missing required journey copy: ${copy}`)
       }
       if (filePath === detailFile && /加入小组|立即进群|医生排名|用药剂量|治疗方案推荐/.test(source)) {
         errors.push('stage detail includes unavailable group or medical recommendation copy')
@@ -775,7 +779,8 @@ function verifyJourneyPages(rootDir) {
     errors.push(`Unable to inspect progress page: ${error}`)
   }
   try {
-    const companionSource = fs.readFileSync(companionFile, 'utf8')
+    const companionStateFile = path.join(rootDir, 'miniprogram/domain/companion-state.js')
+    const companionSource = `${fs.readFileSync(companionFile, 'utf8')}\n${fs.readFileSync(companionStateFile, 'utf8')}`
     for (const copy of ['我在这里陪你', '先陪自己慢慢呼吸', '12356']) {
       if (!companionSource.includes(copy)) errors.push(`Missing companion safety copy: ${copy}`)
     }

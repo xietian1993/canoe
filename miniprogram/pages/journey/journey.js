@@ -3,10 +3,17 @@ const { buildJourneyViewModel, getCanonicalStage } = require('../../domain/journ
 const { validateJourneyRecord } = require('../../domain/journey-record')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
 const { isAcceptedConsent } = require('../../domain/consent')
+const { selectFeeling } = require('../../domain/companion-state')
 
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
 const DETAIL_ROUTE = '/pages/stage-detail/stage-detail'
 const EDIT_STAGE_ROUTE = `${ONBOARDING_ROUTE}?mode=edit-stage`
+const DEFAULT_COMPANION = Object.freeze({
+  feelingId: null,
+  pose: 'neutral',
+  assetPath: '/assets/companion/companion-neutral.png',
+  copy: '我想被陪一会儿'
+})
 
 function failure(message) {
   return { ok: false, error: { message } }
@@ -43,6 +50,27 @@ async function safelyCall(repository, method, fallbackMessage) {
   }
 }
 
+async function loadOptionalCompanionFeeling(repository) {
+  try {
+    if (!repository || typeof repository.getCompanionFeeling !== 'function') return null
+    const result = await repository.getCompanionFeeling()
+    return result && result.ok === true ? result.data : null
+  } catch (error) {
+    return null
+  }
+}
+
+function buildJourneyCompanion(storedFeeling) {
+  const selected = selectFeeling(storedFeeling && storedFeeling.feelingId)
+  if (!selected.ok) return Object.assign({}, DEFAULT_COMPANION)
+  return {
+    feelingId: selected.data.id,
+    pose: selected.data.pose,
+    assetPath: selected.data.assetPath,
+    copy: selected.data.journeyCopy
+  }
+}
+
 function createJourneyController(options) {
   const repository = options && options.repository
 
@@ -56,6 +84,7 @@ function createJourneyController(options) {
 
       const recordsResult = await safelyCall(repository, 'listJourneyRecords', '暂时没能读取你的记录，请重新加载。')
       if (!recordsResult.ok) return recordsResult
+      const companionFeeling = await loadOptionalCompanionFeeling(repository)
 
       const currentStage = getCanonicalStage(profileResult.data.stageId)
       return {
@@ -64,7 +93,8 @@ function createJourneyController(options) {
           redirectToOnboarding: false,
           currentStage,
           stages: buildJourneyViewModel(STAGES, currentStage.id),
-          latestRecord: latestPrivateRecord(recordsResult.data)
+          latestRecord: latestPrivateRecord(recordsResult.data),
+          companion: buildJourneyCompanion(companionFeeling)
         }
       }
     }
@@ -93,7 +123,8 @@ function createJourneyPageDefinition(options) {
       errorMessage: '',
       stages: [],
       currentStage: null,
-      latestRecord: null
+      latestRecord: null,
+      companion: Object.assign({}, DEFAULT_COMPANION)
     },
 
     onShow() {
@@ -127,7 +158,8 @@ function createJourneyPageDefinition(options) {
         viewState: result.data.latestRecord ? 'success' : 'empty',
         stages: result.data.stages,
         currentStage: result.data.currentStage,
-        latestRecord: result.data.latestRecord
+        latestRecord: result.data.latestRecord,
+        companion: result.data.companion
       })
     },
 
@@ -179,6 +211,7 @@ module.exports = {
   ONBOARDING_ROUTE,
   createJourneyController,
   createJourneyPageDefinition,
+  buildJourneyCompanion,
   latestPrivateRecord,
   profileCanEnterJourney
 }

@@ -17,6 +17,8 @@ function unavailableRepository() {
     saveStage: unavailable,
     listCustomMoods: unavailable,
     saveCustomMood: unavailable,
+    getCompanionFeeling: unavailable,
+    saveCompanionFeeling: unavailable,
     listJourneyRecords: unavailable,
     addJourneyRecord: unavailable,
     clearLocalDemoData: unavailable

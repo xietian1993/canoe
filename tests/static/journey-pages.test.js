@@ -7,6 +7,7 @@ const { verifyJourneyPages } = require('../../scripts/verify-miniprogram')
 
 const rootDir = path.resolve(__dirname, '../..')
 const journeyPage = path.join(rootDir, 'miniprogram/pages/journey/journey.wxml')
+const journeyLogic = path.join(rootDir, 'miniprogram/pages/journey/journey.js')
 const journeyStyle = path.join(rootDir, 'miniprogram/pages/journey/journey.wxss')
 const journeyConfig = path.join(rootDir, 'miniprogram/pages/journey/journey.json')
 const detailPage = path.join(rootDir, 'miniprogram/pages/stage-detail/stage-detail.wxml')
@@ -26,6 +27,7 @@ test('journey verifier confirms all five registered pages have complete native b
 
 test('journey home renders the approved watercolor garden as native interactive layers', () => {
   const source = fs.readFileSync(journeyPage, 'utf8')
+  const logic = fs.readFileSync(journeyLogic, 'utf8')
   const style = fs.readFileSync(journeyStyle, 'utf8')
   const config = JSON.parse(fs.readFileSync(journeyConfig, 'utf8'))
 
@@ -36,11 +38,14 @@ test('journey home renders the approved watercolor garden as native interactive 
     '安心小组',
     '查看这个阶段',
     '记录今天的一小步',
-    '我想被陪一会儿',
     '下一阶段开放'
   ]) {
     assert.match(source, new RegExp(copy))
   }
+
+  assert.match(source, /src="\{\{companion\.assetPath\}\}"/)
+  assert.match(source, />\{\{companion\.copy\}\}<\/text>/)
+  assert.match(logic, /我想被陪一会儿/)
 
   assert.equal(config.navigationStyle, 'custom')
   assert.match(source, /src="\/assets\/journey\/journey-map\.jpg"/)
