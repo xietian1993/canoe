@@ -6,6 +6,7 @@ const path = require('node:path')
 const zlib = require('node:zlib')
 
 const { parsePng, verifyComponents, verifyVisualAssets } = require('../../scripts/verify-miniprogram')
+const { NAV_ITEMS } = require('../../miniprogram/components/bottom-nav/bottom-nav')
 const { buildStageTopology } = require('../../miniprogram/components/stage-path/stage-path')
 const { STAGES } = require('../../miniprogram/domain/stages')
 
@@ -43,6 +44,26 @@ test('shared components expose complete four-file sets', () => {
   ])
 
   assert.equal(result.ok, true, result.errors.join('\n'))
+})
+
+test('bottom navigation uses stable geometric icons instead of font glyphs', () => {
+  const source = fs.readFileSync(
+    path.resolve(__dirname, '../../miniprogram/components/bottom-nav/bottom-nav.wxml'),
+    'utf8'
+  )
+
+  assert.deepEqual(NAV_ITEMS, [
+    { id: 'journey', label: '旅程', iconType: 'journey' },
+    { id: 'square', label: '广场', iconType: 'square' },
+    { id: 'groups', label: '小组', iconType: 'groups' },
+    { id: 'profile', label: '我的', iconType: 'profile' }
+  ])
+  assert.equal(NAV_ITEMS.some((item) => Object.hasOwn(item, 'icon')), false)
+  assert.doesNotMatch(source, /item\.icon\}\}/)
+  for (const type of ['journey', 'square', 'groups', 'profile']) {
+    assert.match(source, new RegExp(`item\\.iconType === '${type}'`))
+  }
+  assert.match(source, /aria-hidden="true"/)
 })
 
 test('companion card always renders the platform virtual companion identity itself', () => {
