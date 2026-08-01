@@ -10,22 +10,38 @@ const {
   validateSupportGroupMembership
 } = require('../../domain/support-group')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
+const { NATIONAL_CITY_GROUPS, citiesForProvinceIndex } = require('../../data/national-cities')
 
 const JOURNEY_ROUTE = '/pages/journey/journey'
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
 
-const CARE_LOCATIONS = Object.freeze([
-  Object.freeze({ label: '北京', hospitals: Object.freeze(['中国医学科学院肿瘤医院', '北京大学肿瘤医院']) }),
-  Object.freeze({ label: '上海', hospitals: Object.freeze(['复旦大学附属肿瘤医院']) }),
-  Object.freeze({ label: '广州', hospitals: Object.freeze(['中山大学肿瘤防治中心']) }),
-  Object.freeze({ label: '杭州', hospitals: Object.freeze(['浙江省肿瘤医院']) }),
-  Object.freeze({ label: '武汉', hospitals: Object.freeze(['湖北省肿瘤医院']) }),
-  Object.freeze({ label: '其他地点（可直接填写）', hospitals: Object.freeze([]), custom: true })
-])
+function buildCityPickerRange(provinceIndex) {
+  return [
+    NATIONAL_CITY_GROUPS.map((item) => item.province),
+    citiesForProvinceIndex(provinceIndex)
+  ]
+}
 
-function buildHospitalOptions(location) {
-  const match = CARE_LOCATIONS.find((item) => !item.custom && item.label === location)
-  return match ? match.hospitals.map((label) => ({ label })) : []
+function formatCareLocation(province, city) {
+  if (!province || !city) return ''
+  return province === city ? city : `${province} ${city}`
+}
+
+function chooseHospitalWithWx() {
+  return new Promise((resolve) => {
+    try {
+      if (typeof wx === 'undefined' || typeof wx.chooseLocation !== 'function') {
+        resolve(null)
+        return
+      }
+      wx.chooseLocation({
+        success: (result) => resolve(result || null),
+        fail: () => resolve(null)
+      })
+    } catch (error) {
+      resolve(null)
+    }
+  })
 }
 
 const EXAMPLE_MEMBERS = Object.freeze([
@@ -144,6 +160,9 @@ function createSupportGroupPageDefinition(options) {
         fail: () => resolve(false)
       })) resolve(false)
     })
+  const chooseHospital = options && typeof options.chooseHospital === 'function'
+    ? options.chooseHospital
+    : chooseHospitalWithWx
 
   return {
     data: {
@@ -155,14 +174,15 @@ function createSupportGroupPageDefinition(options) {
       membership: null,
       members: [],
       statuses: SUPPORT_STATUSES,
-      locationOptions: CARE_LOCATIONS,
-      hospitalOptions: [],
+      locationPickerRange: buildCityPickerRange(0),
+      locationPickerValue: [0, 0],
       maxAliasLength: MAX_GROUP_ALIAS_LENGTH,
       maxLocationLength: MAX_GROUP_LOCATION_LENGTH,
       maxHospitalLength: MAX_GROUP_HOSPITAL_LENGTH,
       form: { alias: '', location: '', hospital: '', statusId: '', displayConsent: false },
       isSaving: false,
-      isLeaving: false
+      isLeaving: false,
+      isChoosingHospital: false
     },
 
     onShow() {
@@ -189,7 +209,6 @@ function createSupportGroupPageDefinition(options) {
         stage: result.data.stage,
         membership,
         members: result.data.members,
-        hospitalOptions: buildHospitalOptions(membership && membership.location),
         form: membership
           ? {
               alias: membership.alias,
@@ -217,18 +236,31 @@ function createSupportGroupPageDefinition(options) {
 
     onLocationPick(event) {
       if (this.data.isSaving || this.data.isLeaving) return
-      const index = Number(event && event.detail && event.detail.value)
-      const option = Number.isInteger(index) ? this.data.locationOptions[index] : null
-      if (!option) return
-      const location = option.custom ? this.data.form.location : option.label
+      const value = event && event.detail && Array.isArray(event.detail.value) ? event.detail.value : []
+      const provinceIndex = Number(value[0])
+      const cityIndex = Number(value[1])
+      const group = Number.isInteger(provinceIndex) ? NATIONAL_CITY_GROUPS[provinceIndex] : null
+      const city = group && Number.isInteger(cityIndex) ? group.cities[cityIndex] : null
+      if (!group || !city) return
       this.setData({
         form: Object.assign({}, this.data.form, {
-          location,
-          hospital: option.custom ? this.data.form.hospital : ''
+          location: formatCareLocation(group.province, city),
+          hospital: ''
         }),
-        hospitalOptions: buildHospitalOptions(location),
+        locationPickerValue: [provinceIndex, cityIndex],
         inlineError: '',
         notice: ''
+      })
+    },
+
+    onLocationColumnChange(event) {
+      if (this.data.isSaving || this.data.isLeaving) return
+      const column = Number(event && event.detail && event.detail.column)
+      const value = Number(event && event.detail && event.detail.value)
+      if (column !== 0 || !Number.isInteger(value) || !NATIONAL_CITY_GROUPS[value]) return
+      this.setData({
+        locationPickerRange: buildCityPickerRange(value),
+        locationPickerValue: [value, 0]
       })
     },
 
@@ -237,21 +269,24 @@ function createSupportGroupPageDefinition(options) {
       const location = event && event.detail ? event.detail.value : ''
       this.setData({
         form: Object.assign({}, this.data.form, { location }),
-        hospitalOptions: buildHospitalOptions(location.trim()),
         inlineError: '',
         notice: ''
       })
     },
 
-    onHospitalPick(event) {
-      if (this.data.isSaving || this.data.isLeaving) return
-      const index = Number(event && event.detail && event.detail.value)
-      const option = Number.isInteger(index) ? this.data.hospitalOptions[index] : null
-      if (!option) return
+    async onChooseHospital() {
+      if (this.data.isSaving || this.data.isLeaving || this.data.isChoosingHospital) return
+      this.setData({ isChoosingHospital: true, inlineError: '', notice: '' })
+      const result = await chooseHospital()
+      const hospital = result && typeof result.name === 'string' ? result.name.trim() : ''
+      if (!hospital) {
+        this.setData({ isChoosingHospital: false })
+        return
+      }
       this.setData({
-        form: Object.assign({}, this.data.form, { hospital: option.label }),
-        inlineError: '',
-        notice: ''
+        isChoosingHospital: false,
+        form: Object.assign({}, this.data.form, { hospital }),
+        notice: '已填入所选医院名称；地图坐标不会保存到小组资料。'
       })
     },
 
@@ -315,7 +350,6 @@ function createSupportGroupPageDefinition(options) {
         isLeaving: false,
         membership: null,
         members: buildMemberList(this.data.stage, null),
-        hospitalOptions: [],
         form: { alias: '', location: '', hospital: '', statusId: '', displayConsent: false },
         notice: '已从本机验证名单退出。'
       })
@@ -334,13 +368,14 @@ function createSupportGroupPageDefinition(options) {
 if (typeof Page === 'function') Page(createSupportGroupPageDefinition())
 
 module.exports = {
-  CARE_LOCATIONS,
+  NATIONAL_CITY_GROUPS,
   EXAMPLE_MEMBERS,
   JOURNEY_ROUTE,
   ONBOARDING_ROUTE,
   buildMemberList,
-  buildHospitalOptions,
+  buildCityPickerRange,
   canEnterSupportGroup,
   createSupportGroupController,
-  createSupportGroupPageDefinition
+  createSupportGroupPageDefinition,
+  formatCareLocation
 }

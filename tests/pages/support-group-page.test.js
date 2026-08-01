@@ -4,12 +4,13 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const {
-  CARE_LOCATIONS,
-  buildHospitalOptions,
+  NATIONAL_CITY_GROUPS,
+  buildCityPickerRange,
   buildMemberList,
   canEnterSupportGroup,
   createSupportGroupController,
-  createSupportGroupPageDefinition
+  createSupportGroupPageDefinition,
+  formatCareLocation
 } = require('../../miniprogram/pages/support-group/support-group')
 
 function validProfile(stageId = 'surgery-recovery') {
@@ -71,6 +72,7 @@ test('a membership from an old stage is not shown in the current stage list', as
 
 test('support group page discloses capability, local-only and synthetic-member boundaries', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/support-group/support-group.wxml'), 'utf8')
+  const appConfig = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../miniprogram/app.json'), 'utf8'))
 
   for (const copy of [
     '普通微信小程序不能自动读取完整群成员名单',
@@ -81,38 +83,65 @@ test('support group page discloses capability, local-only and synthetic-member b
     '没有站内聊天入口',
     '就诊地点（可选）',
     '就诊医院（可选）',
-    '不代表平台排名或推荐'
+    '不代表平台排名、推荐'
   ]) assert.match(source, new RegExp(copy))
   assert.match(source, /bindchange="onConsentChange"/)
-  assert.match(source, /<picker[^>]*bindchange="onLocationPick"/)
-  assert.match(source, /<picker[^>]*bindchange="onHospitalPick"/)
+  assert.match(source, /<picker[^>]*mode="multiSelector"[^>]*bindchange="onLocationPick"/)
+  assert.match(source, /bindcolumnchange="onLocationColumnChange"/)
+  assert.match(source, /bindtap="onChooseHospital"/)
   assert.match(source, /bindinput="onLocationInput"/)
   assert.match(source, /bindinput="onHospitalInput"/)
   assert.doesNotMatch(source, /<textarea\b|添加微信/)
+  assert.ok(appConfig.requiredPrivateInfos.includes('chooseLocation'))
+  assert.match(appConfig.permission['scope.userLocation'].desc, /主动打开地图/)
 })
 
-test('location and hospital suggestions fill editable group fields', () => {
+test('nationwide province and city picker fills an editable care location', () => {
+  assert.equal(NATIONAL_CITY_GROUPS.length, 34)
+  assert.ok(NATIONAL_CITY_GROUPS.reduce((sum, group) => sum + group.cities.length, 0) >= 370)
+  const guangdongIndex = NATIONAL_CITY_GROUPS.findIndex((item) => item.province === '广东省')
+  const guangzhouIndex = NATIONAL_CITY_GROUPS[guangdongIndex].cities.indexOf('广州市')
   const definition = createSupportGroupPageDefinition()
   const page = {
     data: Object.assign({}, definition.data, {
       form: Object.assign({}, definition.data.form),
-      locationOptions: CARE_LOCATIONS,
-      hospitalOptions: []
+      locationPickerRange: buildCityPickerRange(0),
+      locationPickerValue: [0, 0]
     }),
     setData(patch) { Object.assign(this.data, patch) }
   }
 
-  definition.onLocationPick.call(page, { detail: { value: '0' } })
-  assert.equal(page.data.form.location, '北京')
-  assert.deepEqual(page.data.hospitalOptions, buildHospitalOptions('北京'))
+  definition.onLocationColumnChange.call(page, { detail: { column: 0, value: guangdongIndex } })
+  assert.deepEqual(page.data.locationPickerRange, buildCityPickerRange(guangdongIndex))
+  definition.onLocationPick.call(page, { detail: { value: [guangdongIndex, guangzhouIndex] } })
+  assert.equal(page.data.form.location, formatCareLocation('广东省', '广州市'))
 
-  definition.onHospitalPick.call(page, { detail: { value: '1' } })
-  assert.equal(page.data.form.hospital, '北京大学肿瘤医院')
-
-  definition.onLocationInput.call(page, { detail: { value: '广州' } })
-  assert.deepEqual(page.data.hospitalOptions, buildHospitalOptions('广州'))
+  definition.onLocationInput.call(page, { detail: { value: '广东佛山' } })
+  assert.equal(page.data.form.location, '广东佛山')
   definition.onHospitalInput.call(page, { detail: { value: '我实际就诊的医院' } })
   assert.equal(page.data.form.hospital, '我实际就诊的医院')
+})
+
+test('hospital map search stores only the selected name and not coordinates', async () => {
+  const definition = createSupportGroupPageDefinition({
+    chooseHospital: async () => ({
+      name: '测试市人民医院',
+      address: '测试地址',
+      latitude: 30.1,
+      longitude: 120.2
+    })
+  })
+  const page = {
+    data: Object.assign({}, definition.data, { form: Object.assign({}, definition.data.form) }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  await definition.onChooseHospital.call(page)
+
+  assert.equal(page.data.form.hospital, '测试市人民医院')
+  assert.equal(Object.hasOwn(page.data.form, 'latitude'), false)
+  assert.equal(Object.hasOwn(page.data.form, 'longitude'), false)
+  assert.match(page.data.notice, /地图坐标不会保存/)
 })
 
 test('legacy group membership must renew consent before saving care-place details', async () => {

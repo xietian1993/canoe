@@ -51,17 +51,15 @@
       <input class="support-group__input" value="{{form.alias}}" maxlength="{{maxAliasLength}}" placeholder="例如：群里的昵称或常用称呼" bindinput="onAliasInput" disabled="{{isSaving || isLeaving}}" />
 
       <text class="support-group__form-label">就诊地点（可选）</text>
-      <picker range="{{locationOptions}}" range-key="label" bindchange="onLocationPick" disabled="{{isSaving || isLeaving}}">
-        <view class="support-group__picker">从常用地点选择<text class="support-group__picker-arrow">⌄</text></view>
+      <picker mode="multiSelector" range="{{locationPickerRange}}" value="{{locationPickerValue}}" bindcolumnchange="onLocationColumnChange" bindchange="onLocationPick" disabled="{{isSaving || isLeaving}}">
+        <view class="support-group__picker">从全国省市选择<text class="support-group__picker-arrow">⌄</text></view>
       </picker>
       <input class="support-group__input support-group__input--secondary" value="{{form.location}}" maxlength="{{maxLocationLength}}" placeholder="也可直接填写城市或地区" bindinput="onLocationInput" disabled="{{isSaving || isLeaving}}" />
 
       <text class="support-group__form-label">就诊医院（可选）</text>
-      <picker range="{{hospitalOptions}}" range-key="label" bindchange="onHospitalPick" disabled="{{isSaving || isLeaving || !hospitalOptions.length}}">
-        <view class="support-group__picker {{!hospitalOptions.length ? 'support-group__picker--disabled' : ''}}">{{hospitalOptions.length ? '从该地点的常用项选择' : '选择地点后显示常用项'}}<text class="support-group__picker-arrow">⌄</text></view>
-      </picker>
+      <button class="support-group__picker support-group__map-picker" bindtap="onChooseHospital" loading="{{isChoosingHospital}}" disabled="{{isSaving || isLeaving || isChoosingHospital}}">从地图搜索全国医院<text class="support-group__picker-arrow">›</text></button>
       <input class="support-group__input support-group__input--secondary" value="{{form.hospital}}" maxlength="{{maxHospitalLength}}" placeholder="也可直接填写医院全称" bindinput="onHospitalInput" disabled="{{isSaving || isLeaving}}" />
-      <text class="support-group__field-note">下拉项只为方便填写，不代表平台排名或推荐；未列出的地点和医院可直接输入。</text>
+      <text class="support-group__field-note">医院搜索由微信地点服务提供，只保存你确认的医院名称，不保存经纬度；搜索结果不代表平台排名、推荐或完整执业机构名录，未找到时可直接输入。</text>
 
       <text class="support-group__form-label">此刻希望怎样出现</text>
       <view class="support-group__statuses">

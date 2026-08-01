@@ -3,7 +3,7 @@ const { STAGES } = require('./stages')
 const SUPPORT_GROUP_CONSENT_VERSION = 'support-group-v2'
 const LEGACY_SUPPORT_GROUP_CONSENT_VERSION = 'support-group-v1'
 const MAX_GROUP_ALIAS_LENGTH = 12
-const MAX_GROUP_LOCATION_LENGTH = 24
+const MAX_GROUP_LOCATION_LENGTH = 40
 const MAX_GROUP_HOSPITAL_LENGTH = 40
 const SUPPORT_STATUSES = Object.freeze([
   Object.freeze({ id: 'share', label: '愿意分享一点经验' }),

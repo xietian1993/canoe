@@ -6,5 +6,13 @@
     "pages/progress/progress",
     "pages/companion/companion",
     "pages/support-group/support-group"
+  ],
+  "permission": {
+    "scope.userLocation": {
+      "desc": "仅在你主动打开地图时，用于搜索并选择就诊医院"
+    }
+  },
+  "requiredPrivateInfos": [
+    "chooseLocation"
   ]
 }
