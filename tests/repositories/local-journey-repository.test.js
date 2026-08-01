@@ -114,6 +114,8 @@ test('support group membership is separately consented, stage scoped and removab
   const input = {
     stageId: 'surgery-recovery',
     alias: '群里的小满',
+    location: '北京',
+    hospital: '北京大学肿瘤医院',
     statusId: 'share',
     displayConsent: true
   }

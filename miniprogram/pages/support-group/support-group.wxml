@@ -39,6 +39,7 @@
             <text wx:elif="{{item.example}}" class="support-group__member-mark support-group__member-mark--example">平台示例 · 非真实病友</text>
           </view>
           <text class="support-group__member-stage">{{item.stageLabel}}</text>
+          <text wx:if="{{item.carePlaceLabel}}" class="support-group__member-place">就诊地与医院：{{item.carePlaceLabel}}</text>
           <text class="support-group__member-status">{{item.statusLabel}}</text>
         </view>
       </view>
@@ -49,6 +50,19 @@
       <text class="support-group__form-label">微信群里容易认出你的名字</text>
       <input class="support-group__input" value="{{form.alias}}" maxlength="{{maxAliasLength}}" placeholder="例如：群里的昵称或常用称呼" bindinput="onAliasInput" disabled="{{isSaving || isLeaving}}" />
 
+      <text class="support-group__form-label">就诊地点（可选）</text>
+      <picker range="{{locationOptions}}" range-key="label" bindchange="onLocationPick" disabled="{{isSaving || isLeaving}}">
+        <view class="support-group__picker">从常用地点选择<text class="support-group__picker-arrow">⌄</text></view>
+      </picker>
+      <input class="support-group__input support-group__input--secondary" value="{{form.location}}" maxlength="{{maxLocationLength}}" placeholder="也可直接填写城市或地区" bindinput="onLocationInput" disabled="{{isSaving || isLeaving}}" />
+
+      <text class="support-group__form-label">就诊医院（可选）</text>
+      <picker range="{{hospitalOptions}}" range-key="label" bindchange="onHospitalPick" disabled="{{isSaving || isLeaving || !hospitalOptions.length}}">
+        <view class="support-group__picker {{!hospitalOptions.length ? 'support-group__picker--disabled' : ''}}">{{hospitalOptions.length ? '从该地点的常用项选择' : '选择地点后显示常用项'}}<text class="support-group__picker-arrow">⌄</text></view>
+      </picker>
+      <input class="support-group__input support-group__input--secondary" value="{{form.hospital}}" maxlength="{{maxHospitalLength}}" placeholder="也可直接填写医院全称" bindinput="onHospitalInput" disabled="{{isSaving || isLeaving}}" />
+      <text class="support-group__field-note">下拉项只为方便填写，不代表平台排名或推荐；未列出的地点和医院可直接输入。</text>
+
       <text class="support-group__form-label">此刻希望怎样出现</text>
       <view class="support-group__statuses">
         <button wx:for="{{statuses}}" wx:key="id" class="support-group__status {{form.statusId === item.id ? 'support-group__status--active' : ''}}" data-status-id="{{item.id}}" bindtap="onStatusSelect" disabled="{{isSaving || isLeaving}}">{{item.label}}</button>
@@ -57,7 +71,7 @@
       <checkbox-group bindchange="onConsentChange">
         <label class="support-group__consent">
           <checkbox value="display" checked="{{form.displayConsent}}" color="#789076" disabled="{{isSaving || isLeaving}}" />
-          <text>我愿意在当前阶段名单中展示群内识别名、治疗阶段和出现方式。它们属于敏感信息，我可以随时退出本机预览。</text>
+          <text>我愿意在当前阶段名单中展示群内识别名、治疗阶段、出现方式，以及我主动填写的就诊地点和医院。它们属于敏感信息，我可以随时修改或退出本机预览。</text>
         </label>
       </checkbox-group>
 

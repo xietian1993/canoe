@@ -2,6 +2,9 @@ const { isAcceptedConsent } = require('../../domain/consent')
 const { getCanonicalStage } = require('../../domain/journey-view-model')
 const {
   MAX_GROUP_ALIAS_LENGTH,
+  MAX_GROUP_HOSPITAL_LENGTH,
+  MAX_GROUP_LOCATION_LENGTH,
+  SUPPORT_GROUP_CONSENT_VERSION,
   SUPPORT_STATUSES,
   getSupportStatus,
   validateSupportGroupMembership
@@ -10,6 +13,20 @@ const { getJourneyRepository } = require('../../repositories/journey-repository'
 
 const JOURNEY_ROUTE = '/pages/journey/journey'
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
+
+const CARE_LOCATIONS = Object.freeze([
+  Object.freeze({ label: '北京', hospitals: Object.freeze(['中国医学科学院肿瘤医院', '北京大学肿瘤医院']) }),
+  Object.freeze({ label: '上海', hospitals: Object.freeze(['复旦大学附属肿瘤医院']) }),
+  Object.freeze({ label: '广州', hospitals: Object.freeze(['中山大学肿瘤防治中心']) }),
+  Object.freeze({ label: '杭州', hospitals: Object.freeze(['浙江省肿瘤医院']) }),
+  Object.freeze({ label: '武汉', hospitals: Object.freeze(['湖北省肿瘤医院']) }),
+  Object.freeze({ label: '其他地点（可直接填写）', hospitals: Object.freeze([]), custom: true })
+])
+
+function buildHospitalOptions(location) {
+  const match = CARE_LOCATIONS.find((item) => !item.custom && item.label === location)
+  return match ? match.hospitals.map((label) => ({ label })) : []
+}
 
 const EXAMPLE_MEMBERS = Object.freeze([
   Object.freeze({ id: 'example-xiaoman', alias: '小满', statusId: 'share', example: true }),
@@ -28,11 +45,13 @@ function canEnterSupportGroup(profile) {
 
 function decorateMember(member, stageLabel) {
   const status = getSupportStatus(member.statusId)
+  const carePlaceLabel = [member.location, member.hospital].filter(Boolean).join(' · ')
   return {
     id: member.id || 'self',
     alias: member.alias,
     initial: Array.from(member.alias || '?')[0] || '?',
     statusLabel: status ? status.label : '',
+    carePlaceLabel,
     stageLabel,
     self: member.self === true,
     example: member.example === true
@@ -118,7 +137,7 @@ function createSupportGroupPageDefinition(options) {
     : () => new Promise((resolve) => {
       if (!callWx('showModal', {
         title: '退出本机小组预览？',
-        content: '退出后，本机保存的群内识别名和小组展示选择会被移除。',
+        content: '退出后，本机保存的群内识别名、就诊地点、医院和小组展示选择会被移除。',
         confirmText: '确认退出',
         cancelText: '先留下',
         success: (result) => resolve(Boolean(result && result.confirm)),
@@ -136,8 +155,12 @@ function createSupportGroupPageDefinition(options) {
       membership: null,
       members: [],
       statuses: SUPPORT_STATUSES,
+      locationOptions: CARE_LOCATIONS,
+      hospitalOptions: [],
       maxAliasLength: MAX_GROUP_ALIAS_LENGTH,
-      form: { alias: '', statusId: '', displayConsent: false },
+      maxLocationLength: MAX_GROUP_LOCATION_LENGTH,
+      maxHospitalLength: MAX_GROUP_HOSPITAL_LENGTH,
+      form: { alias: '', location: '', hospital: '', statusId: '', displayConsent: false },
       isSaving: false,
       isLeaving: false
     },
@@ -166,9 +189,16 @@ function createSupportGroupPageDefinition(options) {
         stage: result.data.stage,
         membership,
         members: result.data.members,
+        hospitalOptions: buildHospitalOptions(membership && membership.location),
         form: membership
-          ? { alias: membership.alias, statusId: membership.statusId, displayConsent: true }
-          : { alias: '', statusId: '', displayConsent: false }
+          ? {
+              alias: membership.alias,
+              location: membership.location || '',
+              hospital: membership.hospital || '',
+              statusId: membership.statusId,
+              displayConsent: membership.consentVersion === SUPPORT_GROUP_CONSENT_VERSION
+            }
+          : { alias: '', location: '', hospital: '', statusId: '', displayConsent: false }
       })
     },
 
@@ -180,6 +210,55 @@ function createSupportGroupPageDefinition(options) {
       if (this.data.isSaving) return
       this.setData({
         form: Object.assign({}, this.data.form, { alias: event && event.detail ? event.detail.value : '' }),
+        inlineError: '',
+        notice: ''
+      })
+    },
+
+    onLocationPick(event) {
+      if (this.data.isSaving || this.data.isLeaving) return
+      const index = Number(event && event.detail && event.detail.value)
+      const option = Number.isInteger(index) ? this.data.locationOptions[index] : null
+      if (!option) return
+      const location = option.custom ? this.data.form.location : option.label
+      this.setData({
+        form: Object.assign({}, this.data.form, {
+          location,
+          hospital: option.custom ? this.data.form.hospital : ''
+        }),
+        hospitalOptions: buildHospitalOptions(location),
+        inlineError: '',
+        notice: ''
+      })
+    },
+
+    onLocationInput(event) {
+      if (this.data.isSaving || this.data.isLeaving) return
+      const location = event && event.detail ? event.detail.value : ''
+      this.setData({
+        form: Object.assign({}, this.data.form, { location }),
+        hospitalOptions: buildHospitalOptions(location.trim()),
+        inlineError: '',
+        notice: ''
+      })
+    },
+
+    onHospitalPick(event) {
+      if (this.data.isSaving || this.data.isLeaving) return
+      const index = Number(event && event.detail && event.detail.value)
+      const option = Number.isInteger(index) ? this.data.hospitalOptions[index] : null
+      if (!option) return
+      this.setData({
+        form: Object.assign({}, this.data.form, { hospital: option.label }),
+        inlineError: '',
+        notice: ''
+      })
+    },
+
+    onHospitalInput(event) {
+      if (this.data.isSaving || this.data.isLeaving) return
+      this.setData({
+        form: Object.assign({}, this.data.form, { hospital: event && event.detail ? event.detail.value : '' }),
         inlineError: '',
         notice: ''
       })
@@ -236,7 +315,8 @@ function createSupportGroupPageDefinition(options) {
         isLeaving: false,
         membership: null,
         members: buildMemberList(this.data.stage, null),
-        form: { alias: '', statusId: '', displayConsent: false },
+        hospitalOptions: [],
+        form: { alias: '', location: '', hospital: '', statusId: '', displayConsent: false },
         notice: '已从本机验证名单退出。'
       })
     },
@@ -254,10 +334,12 @@ function createSupportGroupPageDefinition(options) {
 if (typeof Page === 'function') Page(createSupportGroupPageDefinition())
 
 module.exports = {
+  CARE_LOCATIONS,
   EXAMPLE_MEMBERS,
   JOURNEY_ROUTE,
   ONBOARDING_ROUTE,
   buildMemberList,
+  buildHospitalOptions,
   canEnterSupportGroup,
   createSupportGroupController,
   createSupportGroupPageDefinition

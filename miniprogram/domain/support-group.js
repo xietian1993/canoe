@@ -1,7 +1,10 @@
 const { STAGES } = require('./stages')
 
-const SUPPORT_GROUP_CONSENT_VERSION = 'support-group-v1'
+const SUPPORT_GROUP_CONSENT_VERSION = 'support-group-v2'
+const LEGACY_SUPPORT_GROUP_CONSENT_VERSION = 'support-group-v1'
 const MAX_GROUP_ALIAS_LENGTH = 12
+const MAX_GROUP_LOCATION_LENGTH = 24
+const MAX_GROUP_HOSPITAL_LENGTH = 40
 const SUPPORT_STATUSES = Object.freeze([
   Object.freeze({ id: 'share', label: '愿意分享一点经验' }),
   Object.freeze({ id: 'together', label: '想找同阶段伙伴' }),
@@ -26,6 +29,24 @@ function normalizeGroupAlias(value) {
   return { ok: true, data: alias }
 }
 
+function normalizeOptionalGroupField(value, fieldName, maxLength, code) {
+  if (value === undefined || value === null || value === '') return { ok: true, data: '' }
+  if (typeof value !== 'string') return failure(code, `请正确填写${fieldName}。`)
+  const normalized = value.trim().replace(/\s+/g, ' ')
+  if (Array.from(normalized).length > maxLength) {
+    return failure(code, `${fieldName}请控制在 ${maxLength} 个字以内。`)
+  }
+  return { ok: true, data: normalized }
+}
+
+function normalizeGroupLocation(value) {
+  return normalizeOptionalGroupField(value, '就诊地点', MAX_GROUP_LOCATION_LENGTH, 'INVALID_GROUP_LOCATION')
+}
+
+function normalizeGroupHospital(value) {
+  return normalizeOptionalGroupField(value, '就诊医院', MAX_GROUP_HOSPITAL_LENGTH, 'INVALID_GROUP_HOSPITAL')
+}
+
 function isSupportedStage(stageId) {
   return STAGES.some((stage) => stage.id === stageId)
 }
@@ -40,6 +61,10 @@ function validateSupportGroupMembership(input) {
   }
   const aliasResult = normalizeGroupAlias(input.alias)
   if (!aliasResult.ok) return aliasResult
+  const locationResult = normalizeGroupLocation(input.location)
+  if (!locationResult.ok) return locationResult
+  const hospitalResult = normalizeGroupHospital(input.hospital)
+  if (!hospitalResult.ok) return hospitalResult
   if (!isSupportedStatus(input.statusId)) {
     return failure('INVALID_GROUP_STATUS', '请选择希望在小组里怎样出现。')
   }
@@ -51,6 +76,8 @@ function validateSupportGroupMembership(input) {
     data: {
       stageId: input.stageId,
       alias: aliasResult.data,
+      location: locationResult.data,
+      hospital: hospitalResult.data,
       statusId: input.statusId,
       visibility: 'stage-group',
       consentVersion: SUPPORT_GROUP_CONSENT_VERSION
@@ -60,15 +87,23 @@ function validateSupportGroupMembership(input) {
 
 function isValidStoredSupportGroupMembership(value) {
   if (!isPlainObject(value) || !Number.isSafeInteger(value.joinedAt) || value.joinedAt < 0) return false
+  const currentConsent = value.consentVersion === SUPPORT_GROUP_CONSENT_VERSION
+  const legacyConsent = value.consentVersion === LEGACY_SUPPORT_GROUP_CONSENT_VERSION
+    && (value.location === undefined || value.location === '')
+    && (value.hospital === undefined || value.hospital === '')
   const validation = validateSupportGroupMembership({
     stageId: value.stageId,
     alias: value.alias,
+    location: value.location,
+    hospital: value.hospital,
     statusId: value.statusId,
-    displayConsent: value.consentVersion === SUPPORT_GROUP_CONSENT_VERSION
+    displayConsent: currentConsent || legacyConsent
   })
   return validation.ok
     && value.visibility === validation.data.visibility
     && value.alias === validation.data.alias
+    && (value.location || '') === validation.data.location
+    && (value.hospital || '') === validation.data.hospital
 }
 
 function getSupportStatus(statusId) {
@@ -77,10 +112,14 @@ function getSupportStatus(statusId) {
 
 module.exports = {
   MAX_GROUP_ALIAS_LENGTH,
+  MAX_GROUP_HOSPITAL_LENGTH,
+  MAX_GROUP_LOCATION_LENGTH,
   SUPPORT_GROUP_CONSENT_VERSION,
   SUPPORT_STATUSES,
   getSupportStatus,
   isValidStoredSupportGroupMembership,
   normalizeGroupAlias,
+  normalizeGroupHospital,
+  normalizeGroupLocation,
   validateSupportGroupMembership
 }
