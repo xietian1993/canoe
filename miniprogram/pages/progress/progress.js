@@ -150,9 +150,7 @@ function callWx(method, options) {
 }
 
 function returnToJourney() {
-  const reLaunch = () => callWx('reLaunch', { url: JOURNEY_ROUTE })
-  const didRequestBack = callWx('navigateBack', { delta: 1, fail: reLaunch })
-  if (!didRequestBack) reLaunch()
+  callWx('reLaunch', { url: JOURNEY_ROUTE })
 }
 
 function createProgressPageDefinition(options) {

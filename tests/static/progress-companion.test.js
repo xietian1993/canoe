@@ -678,20 +678,16 @@ test('companion restores the latest locally saved feeling when reopened', async 
   assert.equal(page.data.care.pose, 'reassured')
 })
 
-test('returnToJourney falls back to a journey relaunch when native back navigation fails', () => {
+test('returnToJourney always opens journey regardless of the page entry route', () => {
   const previousWx = global.wx
   const calls = []
   global.wx = {
-    navigateBack(options) {
-      calls.push(['back', options.delta])
-      options.fail()
-    },
     reLaunch(options) { calls.push(['relaunch', options.url]) }
   }
 
   try {
     returnToJourney()
-    assert.deepEqual(calls, [['back', 1], ['relaunch', '/pages/journey/journey']])
+    assert.deepEqual(calls, [['relaunch', '/pages/journey/journey']])
   } finally {
     global.wx = previousWx
   }
