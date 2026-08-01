@@ -11,7 +11,7 @@
 - 分支：`agent/mvp-prototypes`
 - 微信开发者工具：Stable 2.01.2510290
 - 模拟设备：iPhone 12/13（齐刘海与 Home Indicator）
-- 小程序 AppID：`wx1aae55cd7207f6fe`
+- 小程序 AppID：`wxb5e471c1eba2d869`
 - 基础库：3.17.0（开发者工具灰度基础库）
 
 ## 自动化结果

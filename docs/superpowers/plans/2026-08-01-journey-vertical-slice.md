@@ -11,7 +11,7 @@
 ## Global Constraints
 
 - Follow `docs/superpowers/specs/2026-08-01-journey-vertical-slice-engineering-design.md` and the approved product spec it references.
-- Use `miniprogram/` as `miniprogramRoot`; preserve AppID `wx1aae55cd7207f6fe`.
+- Use `miniprogram/` as `miniprogramRoot`; use the current AppID `wxb5e471c1eba2d869`.
 - Use native JavaScript/JSDoc with no runtime npm dependencies and no transpilation step.
 - Keep the complete `miniprogram/` package below 1.8 MiB in this cycle; the three generated PNG assets together stay below 900 KiB.
 - All repository methods return `Promise<{ ok: true, data: unknown } | { ok: false, error: { code: string, message: string } }>`.
@@ -89,7 +89,7 @@ Expected: FAIL because `scripts/verify-miniprogram.js` does not exist.
 {
   "miniprogramRoot": "miniprogram/",
   "compileType": "miniprogram",
-  "appid": "wx1aae55cd7207f6fe",
+  "appid": "wxb5e471c1eba2d869",
   "setting": {
     "es6": true,
     "postcss": true,

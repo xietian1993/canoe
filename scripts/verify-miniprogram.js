@@ -3,7 +3,7 @@ const path = require('node:path')
 const zlib = require('node:zlib')
 const crypto = require('node:crypto')
 
-const APP_ID = 'wx1aae55cd7207f6fe'
+const APP_ID = 'wxb5e471c1eba2d869'
 const PAGE_EXTENSIONS = ['.js', '.json', '.wxml', '.wxss']
 const COMPONENT_EXTENSIONS = ['.js', '.json', '.wxml', '.wxss']
 const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
