@@ -8,7 +8,7 @@
     <view class="record-page__header">
       <text class="record-page__eyebrow">只写下实际发生的事</text>
       <text class="record-page__title">{{mode === 'edit' ? '修改这条记录' : '今天想记哪一类？'}}</text>
-      <text class="record-page__lead">一条记录只放一件事，之后回看会更清楚。</text>
+      <text class="record-page__lead">同一时刻完成的多项检查或治疗，可以放在一条记录里慢慢回看。</text>
     </view>
 
     <view class="record-page__time-card">
@@ -49,19 +49,32 @@
       </view>
 
       <view wx:if="{{draft.eventType !== 'emotion'}}" class="record-page__card">
-        <text class="record-page__section-title">选择或填写名称</text>
+        <text class="record-page__section-title">选择或填写一个或多个名称</text>
         <text class="record-page__safety">以下是常见记录选项，不代表治疗建议，请按实际医嘱和已经发生的情况填写。</text>
+        <view wx:if="{{draft.items.length}}" class="record-page__selected-items">
+          <text class="record-page__sub-label">已经选择 {{draft.items.length}} 项</text>
+          <view wx:for="{{draft.items}}" wx:key="index" class="record-page__selected-item">
+            <view class="record-page__selected-item-copy">
+              <text class="record-page__selected-item-label">{{item.labelSnapshot}}</text>
+              <text class="record-page__selected-item-source">{{item.source === 'catalog' ? '标准词库' : '手动填写'}}</text>
+            </view>
+            <button class="record-page__remove-item" data-index="{{index}}" bindtap="onRemoveSelectedItem">移除</button>
+          </view>
+        </view>
         <input class="record-page__search" value="{{catalogQuery}}" placeholder="搜索常见名称" bindinput="onCatalogQuery" />
         <view wx:for="{{catalogSections}}" wx:key="id" class="record-page__catalog-section">
           <text class="record-page__catalog-title">{{item.title}}</text>
           <view class="record-page__chips">
             <block wx:for="{{item.items}}" wx:for-item="option" wx:key="itemId">
-              <button wx:if="{{!option.manual}}" class="record-page__chip {{draft.catalogItemId === option.itemId ? 'record-page__chip--active' : ''}}" data-item-id="{{option.itemId}}" data-label="{{option.label}}" bindtap="onCatalogSelect">{{option.label}}</button>
+              <button wx:if="{{!option.manual}}" class="record-page__chip {{selectedCatalogMap[option.itemId] ? 'record-page__chip--active' : ''}}" data-item-id="{{option.itemId}}" data-label="{{option.label}}" bindtap="onCatalogToggle">{{option.label}}</button>
               <button wx:else class="record-page__chip record-page__chip--manual" bindtap="onManualChoice">{{option.label}}</button>
             </block>
           </view>
         </view>
-        <input wx:if="{{customLabelMode}}" class="record-page__input" value="{{draft.labelSnapshot}}" maxlength="60" placeholder="填写实际名称" bindinput="onManualLabelInput" />
+        <view wx:if="{{customLabelMode}}" class="record-page__manual-row">
+          <input class="record-page__input record-page__manual-input" value="{{manualLabelDraft}}" maxlength="60" placeholder="填写实际名称" bindinput="onManualLabelInput" />
+          <button class="record-page__manual-add" bindtap="onAddManualItem">加入记录</button>
+        </view>
       </view>
 
       <view wx:if="{{draft.eventType === 'emotion'}}" class="record-page__card">

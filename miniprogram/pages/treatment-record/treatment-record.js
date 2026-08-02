@@ -34,8 +34,7 @@ function emptyDraft(eventType = '', stageId = '') {
   return {
     eventType: EVENT_TYPES.includes(eventType) ? eventType : '',
     stageId,
-    catalogItemId: null,
-    labelSnapshot: '',
+    items: [],
     details: clone(DETAILS_BY_TYPE[eventType] || {}),
     note: '',
     inputMethod: 'manual',
@@ -78,8 +77,11 @@ function draftFromReminder(reminder) {
   return {
     eventType: reminder.eventType,
     stageId: reminder.stageId,
-    catalogItemId: reminder.catalogItemId,
-    labelSnapshot: reminder.labelSnapshot,
+    items: [{
+      catalogItemId: reminder.catalogItemId,
+      labelSnapshot: reminder.labelSnapshot,
+      source: reminder.catalogItemId === null ? 'custom' : 'catalog'
+    }],
     details,
     note: reminder.note,
     inputMethod: 'manual',
@@ -202,8 +204,8 @@ function createTreatmentRecordController(options = {}) {
         ? await invoke(healthRepository, 'updateHealthEvent', [eventId, input, expectedRevision], '没有保存成功，请再试一次。')
         : await invoke(healthRepository, 'createHealthEvent', [input], '没有保存成功，请再试一次。')
       if (!result.ok) return result
-      if (input.catalogItemId) {
-        await invoke(healthRepository, 'markCatalogItemUsed', [input.eventType, input.catalogItemId], '常用选项暂时没有更新。')
+      for (const item of input.items.filter((candidate) => candidate.catalogItemId)) {
+        await invoke(healthRepository, 'markCatalogItemUsed', [input.eventType, item.catalogItemId], '常用选项暂时没有更新。')
       }
       if (reminderId) {
         const completion = await invoke(
@@ -231,6 +233,29 @@ function callWx(method, options) {
   return false
 }
 
+function defaultDuplicateLabelConfirmation() {
+  return new Promise((resolve) => {
+    if (typeof wx === 'undefined' || typeof wx.showModal !== 'function') {
+      resolve(false)
+      return
+    }
+    wx.showModal({
+      title: '保留同名项目吗？',
+      content: '标准选项中已经有同名内容，仍要保留手动填写项吗？',
+      confirmText: '仍然保留',
+      cancelText: '不重复记',
+      success: (result) => resolve(Boolean(result && result.confirm)),
+      fail: () => resolve(false)
+    })
+  })
+}
+
+function selectedCatalogMap(items) {
+  return Object.fromEntries((Array.isArray(items) ? items : [])
+    .filter((item) => typeof item.catalogItemId === 'string')
+    .map((item) => [item.catalogItemId, true]))
+}
+
 function createTreatmentRecordPageDefinition(options = {}) {
   const getJourney = typeof options.getJourneyRepository === 'function' ? options.getJourneyRepository : getJourneyRepository
   const getHealth = typeof options.getHealthEventRepository === 'function' ? options.getHealthEventRepository : getHealthEventRepository
@@ -244,6 +269,9 @@ function createTreatmentRecordPageDefinition(options = {}) {
   const reLaunch = typeof options.reLaunch === 'function'
     ? options.reLaunch
     : (navigationOptions) => callWx('reLaunch', navigationOptions)
+  const confirmDuplicateLabel = typeof options.confirmDuplicateLabel === 'function'
+    ? options.confirmDuplicateLabel
+    : defaultDuplicateLabelConfirmation
   const initial = localDateAndTime(now())
 
   return {
@@ -258,6 +286,8 @@ function createTreatmentRecordPageDefinition(options = {}) {
       catalogQuery: '',
       catalogSections: [],
       customLabelMode: false,
+      manualLabelDraft: '',
+      selectedCatalogMap: {},
       isSaving: false,
       inlineError: '',
       eventId: '',
@@ -325,8 +355,11 @@ function createTreatmentRecordPageDefinition(options = {}) {
         draft = {
           eventType: stored.eventType,
           stageId: stored.stageId,
-          catalogItemId: stored.catalogItemId,
-          labelSnapshot: stored.labelSnapshot,
+          items: stored.items.map(({ catalogItemId, labelSnapshot, source }) => ({
+            catalogItemId,
+            labelSnapshot,
+            source
+          })),
           details: clone(stored.details),
           note: stored.note,
           inputMethod: 'manual',
@@ -346,6 +379,8 @@ function createTreatmentRecordPageDefinition(options = {}) {
         selectedDate: result.data.selectedDate,
         selectedTime: result.data.selectedTime,
         draft,
+        selectedCatalogMap: selectedCatalogMap(draft.items),
+        manualLabelDraft: '',
         moods: result.data.moods,
         stageIndex: Math.max(0, STAGES.findIndex((stage) => stage.id === draft.stageId)),
         catalogSections: buildCatalogSections({
@@ -373,6 +408,8 @@ function createTreatmentRecordPageDefinition(options = {}) {
         catalogQuery: '',
         catalogSections: buildCatalogSections({ type: eventType, stageId: draft.stageId }),
         customLabelMode: eventType === 'emotion',
+        manualLabelDraft: '',
+        selectedCatalogMap: {},
         inlineError: ''
       })
       const repository = getHealth()
@@ -438,31 +475,70 @@ function createTreatmentRecordPageDefinition(options = {}) {
       })
     },
 
-    onCatalogSelect(event) {
+    onCatalogToggle(event) {
       const dataset = event?.currentTarget?.dataset || {}
       if (typeof dataset.itemId !== 'string' || typeof dataset.label !== 'string') return
+      const items = Array.isArray(this.data.draft.items) ? this.data.draft.items : []
+      const selected = items.some((item) => item.catalogItemId === dataset.itemId)
+      const nextItems = selected
+        ? items.filter((item) => item.catalogItemId !== dataset.itemId)
+        : items.concat({ catalogItemId: dataset.itemId, labelSnapshot: dataset.label, source: 'catalog' })
       this.setData({
-        draft: {
-          ...this.data.draft,
-          catalogItemId: dataset.itemId,
-          labelSnapshot: dataset.label
-        },
-        customLabelMode: false,
+        draft: { ...this.data.draft, items: nextItems },
+        selectedCatalogMap: selectedCatalogMap(nextItems),
         inlineError: ''
       })
     },
 
     onManualChoice() {
       this.setData({
-        draft: { ...this.data.draft, catalogItemId: null, labelSnapshot: '' },
         customLabelMode: true,
+        manualLabelDraft: '',
         inlineError: ''
       })
     },
 
     onManualLabelInput(event) {
       this.setData({
-        draft: { ...this.data.draft, catalogItemId: null, labelSnapshot: event?.detail?.value || '' },
+        manualLabelDraft: event?.detail?.value || '',
+        inlineError: ''
+      })
+    },
+
+    async onAddManualItem() {
+      const labelSnapshot = String(this.data.manualLabelDraft || '').trim()
+      if (!labelSnapshot) {
+        this.setData({ inlineError: '请先填写想记录的实际名称。' })
+        return false
+      }
+      const items = Array.isArray(this.data.draft.items) ? this.data.draft.items : []
+      const normalized = labelSnapshot.toLocaleLowerCase()
+      if (items.some((item) => item.source === 'custom' && item.labelSnapshot.trim().toLocaleLowerCase() === normalized)) {
+        this.setData({ inlineError: '同一个手动填写项目不需要重复添加。' })
+        return false
+      }
+      if (items.some((item) => item.source === 'catalog' && item.labelSnapshot.trim().toLocaleLowerCase() === normalized)) {
+        const confirmed = await confirmDuplicateLabel(labelSnapshot)
+        if (!confirmed) return false
+      }
+      const nextItems = items.concat({ catalogItemId: null, labelSnapshot, source: 'custom' })
+      this.setData({
+        draft: { ...this.data.draft, items: nextItems },
+        manualLabelDraft: '',
+        customLabelMode: false,
+        inlineError: ''
+      })
+      return true
+    },
+
+    onRemoveSelectedItem(event) {
+      const index = Number(event?.currentTarget?.dataset?.index)
+      const items = Array.isArray(this.data.draft.items) ? this.data.draft.items : []
+      if (!Number.isInteger(index) || index < 0 || index >= items.length) return
+      const nextItems = items.filter((item, itemIndex) => itemIndex !== index)
+      this.setData({
+        draft: { ...this.data.draft, items: nextItems },
+        selectedCatalogMap: selectedCatalogMap(nextItems),
         inlineError: ''
       })
     },
@@ -486,8 +562,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
       this.setData({
         draft: {
           ...this.data.draft,
-          catalogItemId: null,
-          labelSnapshot: mood.label,
+          items: [{ catalogItemId: null, labelSnapshot: mood.label, source: 'custom' }],
           details: { ...this.data.draft.details, moodId: mood.id }
         },
         inlineError: ''

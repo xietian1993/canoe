@@ -36,7 +36,8 @@ function dependencies(healthOverrides = {}) {
     getHealthEventRepository: () => healthRepository,
     getTreatmentReminderRepository: () => reminderRepository,
     now: () => new Date(2026, 7, 2, 10, 20).getTime(),
-    redirectTo: () => true
+    redirectTo: () => true,
+    confirmDuplicateLabel: async () => true
   }
 }
 
@@ -69,8 +70,7 @@ function readyMedicationPage(definition) {
   page.data.draft = {
     eventType: 'medication',
     stageId: 'radio-chemo-adjuvant',
-    catalogItemId: null,
-    labelSnapshot: '来曲唑',
+    items: [{ catalogItemId: null, labelSnapshot: '来曲唑', source: 'custom' }],
     details: { doseValue: '1', doseUnit: '片', route: '口服' },
     note: '',
     inputMethod: 'manual',
@@ -105,8 +105,7 @@ test('empty drafts reserve cloud and OCR-compatible fields without enabling them
   assert.deepEqual(emptyDraft('surgery', 'surgery-recovery'), {
     eventType: 'surgery',
     stageId: 'surgery-recovery',
-    catalogItemId: null,
-    labelSnapshot: '',
+    items: [],
     details: { hospital: '' },
     note: '',
     inputMethod: 'manual',
@@ -114,18 +113,52 @@ test('empty drafts reserve cloud and OCR-compatible fields without enabling them
   })
 })
 
-test('catalog choice keeps id and historical label snapshot', () => {
+test('catalog choices toggle multiple ids with historical label snapshots', () => {
   const definition = createTreatmentRecordPageDefinition(dependencies())
   const page = pageFor(definition)
-  definition.onCatalogSelect.call(page, {
+  page.data.draft = emptyDraft('examination', 'check-waiting')
+  definition.onCatalogToggle.call(page, {
     currentTarget: { dataset: { itemId: 'exam-breast-ultrasound', label: '乳腺超声' } }
   })
+  definition.onCatalogToggle.call(page, {
+    currentTarget: { dataset: { itemId: 'exam-blood-routine', label: '血常规' } }
+  })
 
-  assert.equal(page.data.draft.catalogItemId, 'exam-breast-ultrasound')
-  assert.equal(page.data.draft.labelSnapshot, '乳腺超声')
+  assert.deepEqual(page.data.draft.items, [
+    { catalogItemId: 'exam-breast-ultrasound', labelSnapshot: '乳腺超声', source: 'catalog' },
+    { catalogItemId: 'exam-blood-routine', labelSnapshot: '血常规', source: 'catalog' }
+  ])
+  definition.onCatalogToggle.call(page, {
+    currentTarget: { dataset: { itemId: 'exam-breast-ultrasound', label: '乳腺超声' } }
+  })
+  assert.deepEqual(page.data.draft.items.map((item) => item.labelSnapshot), ['血常规'])
 })
 
-test('controller saves exactly one event and records a standard item as recent', async () => {
+test('manual items trim input, reject custom duplicates and confirm catalog label collisions', async () => {
+  let confirmations = 0
+  const definition = createTreatmentRecordPageDefinition({
+    ...dependencies(),
+    confirmDuplicateLabel: async () => { confirmations += 1; return false }
+  })
+  const page = pageFor(definition)
+  page.data.draft = {
+    ...emptyDraft('examination', 'check-waiting'),
+    items: [{ catalogItemId: 'exam-blood-routine', labelSnapshot: '血常规', source: 'catalog' }]
+  }
+  page.data.manualLabelDraft = '  血常规  '
+  await definition.onAddManualItem.call(page)
+  assert.equal(confirmations, 1)
+  assert.equal(page.data.draft.items.length, 1)
+
+  page.data.manualLabelDraft = ' 专项检查 '
+  await definition.onAddManualItem.call(page)
+  assert.equal(page.data.draft.items[1].labelSnapshot, '专项检查')
+  page.data.manualLabelDraft = '专项检查'
+  await definition.onAddManualItem.call(page)
+  assert.match(page.data.inlineError, /不需要重复添加/)
+})
+
+test('controller saves exactly one event and records every standard item as recent', async () => {
   const calls = []
   const deps = dependencies({
     createHealthEvent: async (input) => {
@@ -148,12 +181,15 @@ test('controller saves exactly one event and records a standard item as recent',
     localDate: '2026-08-02',
     localTime: '08:30',
     timezoneOffset: new Date(2026, 7, 2, 8, 30).getTimezoneOffset(),
-    catalogItemId: 'med-endocrine-letrozole'
+    items: [
+      { catalogItemId: 'med-endocrine-letrozole', labelSnapshot: '来曲唑', source: 'catalog' },
+      { catalogItemId: 'med-chemo-paclitaxel', labelSnapshot: '紫杉醇', source: 'catalog' }
+    ]
   }
   const result = await controller.save({ mode: 'create', input })
 
   assert.equal(result.ok, true)
-  assert.deepEqual(calls.map((call) => call[0]), ['create', 'recent'])
+  assert.deepEqual(calls.map((call) => call[0]), ['create', 'recent', 'recent'])
 })
 
 test('failed save preserves the complete draft', async () => {
@@ -214,8 +250,11 @@ test('reminder prefill keeps snapshot but defaults actual occurrence to now', as
   }).load({ reminderId: reminder.reminderId })
 
   assert.equal(result.ok, true)
-  assert.equal(result.data.draft.catalogItemId, 'med-endocrine-letrozole')
-  assert.equal(result.data.draft.labelSnapshot, '来曲唑')
+  assert.deepEqual(result.data.draft.items, [{
+    catalogItemId: 'med-endocrine-letrozole',
+    labelSnapshot: '来曲唑',
+    source: 'catalog'
+  }])
   assert.equal(result.data.selectedDate, '2026-08-02')
   assert.equal(result.data.selectedTime, '10:20')
   assert.equal(result.data.sourceReminderRevision, 3)
