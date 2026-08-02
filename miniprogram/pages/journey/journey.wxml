@@ -42,7 +42,11 @@
         bindtap="onOpenCompanion"
         aria-label="再次打开陪伴页，{{companion.copy}}"
       >
-        <image class="journey__mascot-image" src="{{companion.assetPath}}" mode="aspectFit" />
+        <image
+          class="journey__mascot-image journey__mascot-image--{{companion.motionProfile}}"
+          src="{{companion.assetPath}}"
+          mode="aspectFit"
+        />
         <text class="journey__mascot-copy">{{companion.copy}}</text>
       </button>
     </view>

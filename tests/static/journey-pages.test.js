@@ -97,6 +97,19 @@ test('journey home renders the approved watercolor garden as native interactive 
   }
 })
 
+test('journey companion applies emotion motion only to the inner image', () => {
+  const source = fs.readFileSync(journeyPage, 'utf8')
+
+  assert.match(
+    source,
+    /<image\s+class="journey__mascot-image journey__mascot-image--\{\{companion\.motionProfile\}\}"/
+  )
+  assert.doesNotMatch(
+    source,
+    /<button[^>]*class="[^"]*journey__mascot-image--\{\{companion\.motionProfile\}\}/s
+  )
+})
+
 test('stage detail presents offline science library cards without treatment recommendations', () => {
   const source = fs.readFileSync(detailPage, 'utf8')
 

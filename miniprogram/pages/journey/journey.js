@@ -17,7 +17,8 @@ const DEFAULT_COMPANION = Object.freeze({
   feelingId: null,
   pose: 'neutral',
   assetPath: '/assets/companion/companion-neutral.png',
-  copy: '我想被陪一会儿'
+  copy: '我想被陪一会儿',
+  motionProfile: 'steady'
 })
 
 function failure(message) {
@@ -99,7 +100,8 @@ function buildJourneyCompanion(storedFeeling) {
     feelingId: selected.data.id,
     pose: selected.data.pose,
     assetPath: selected.data.assetPath,
-    copy: selected.data.journeyCopy
+    copy: selected.data.journeyCopy,
+    motionProfile: selected.data.motionProfile
   }
 }
 

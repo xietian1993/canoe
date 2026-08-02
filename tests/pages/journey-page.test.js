@@ -119,7 +119,8 @@ test('journey carries the latest companion feeling into its mascot expression an
     feelingId: 'sad',
     pose: 'sad',
     assetPath: '/assets/companion/companion-sad.png',
-    copy: '难过也有人陪'
+    copy: '难过也有人陪',
+    motionProfile: 'grounding'
   })
 })
 
@@ -142,7 +143,8 @@ test('journey uses a neutral companion when no saved feeling is available', asyn
     feelingId: null,
     pose: 'neutral',
     assetPath: '/assets/companion/companion-neutral.png',
-    copy: '我想被陪一会儿'
+    copy: '我想被陪一会儿',
+    motionProfile: 'steady'
   })
 })
 
