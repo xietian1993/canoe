@@ -18,7 +18,8 @@ const STORAGE_KEYS = Object.freeze({
   healthEvents: 'canoe:v2:health-events',
   healthEventSyncMeta: 'canoe:v2:health-event-sync-meta',
   journeyMigration: 'canoe:v2:journey-migration',
-  treatmentCatalogRecent: 'canoe:v2:treatment-catalog-recent'
+  treatmentCatalogRecent: 'canoe:v2:treatment-catalog-recent',
+  onboardingGuidance: 'canoe:v2:onboarding-guidance'
 })
 
 function success(data) {
@@ -60,6 +61,14 @@ function isValidStoredRecord(record) {
 function isValidCompanionFeeling(value) {
   return isPlainObject(value)
     && selectFeeling(value.feelingId).ok
+    && Number.isSafeInteger(value.updatedAt)
+    && value.updatedAt >= 0
+}
+
+function isValidOnboardingGuidance(value) {
+  return isPlainObject(value)
+    && value.schemaVersion === 1
+    && (value.status === 'completed' || value.status === 'skipped')
     && Number.isSafeInteger(value.updatedAt)
     && value.updatedAt >= 0
 }
@@ -142,6 +151,14 @@ function createLocalJourneyRepository(options) {
 
   function readSupportGroupMembership() {
     return read(STORAGE_KEYS.supportGroupMembership, null, (value) => value === null || isValidStoredSupportGroupMembership(value))
+  }
+
+  function readOnboardingGuidance() {
+    return read(
+      STORAGE_KEYS.onboardingGuidance,
+      { schemaVersion: 1, status: 'pending', updatedAt: null },
+      isValidOnboardingGuidance
+    )
   }
 
   function currentTimestamp() {
@@ -239,6 +256,25 @@ function createLocalJourneyRepository(options) {
 
     getCompanionFeeling() {
       return Promise.resolve(readCompanionFeeling())
+    },
+
+    getOnboardingGuidance() {
+      return Promise.resolve(readOnboardingGuidance())
+    },
+
+    saveOnboardingGuidance(status) {
+      if (status !== 'completed' && status !== 'skipped') {
+        return Promise.resolve(failure('INVALID_GUIDANCE_STATUS', '请使用有效的操作引导状态。'))
+      }
+      try {
+        return Promise.resolve(write(STORAGE_KEYS.onboardingGuidance, {
+          schemaVersion: 1,
+          status,
+          updatedAt: currentTimestamp()
+        }))
+      } catch (storageError) {
+        return Promise.resolve(failure('STORAGE_WRITE_FAILED', '没有保存成功，请再试一次。'))
+      }
     },
 
     saveCompanionFeeling(feelingId) {

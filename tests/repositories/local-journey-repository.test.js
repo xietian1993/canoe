@@ -108,6 +108,35 @@ test('latest companion feeling is consent-gated, validated and persisted locally
   assert.deepEqual(loaded, saved)
 })
 
+test('onboarding guidance defaults to pending and persists only completed or skipped device state', async () => {
+  const storage = createMemoryStorage()
+  const repo = createLocalJourneyRepository({ storage, now: () => 1785657008000 })
+
+  assert.deepEqual(await repo.getOnboardingGuidance(), {
+    ok: true,
+    data: { schemaVersion: 1, status: 'pending', updatedAt: null }
+  })
+  assert.equal((await repo.saveOnboardingGuidance('made-up')).error.code, 'INVALID_GUIDANCE_STATUS')
+  assert.deepEqual(await repo.saveOnboardingGuidance('skipped'), {
+    ok: true,
+    data: { schemaVersion: 1, status: 'skipped', updatedAt: 1785657008000 }
+  })
+  assert.deepEqual(await repo.getOnboardingGuidance(), {
+    ok: true,
+    data: { schemaVersion: 1, status: 'skipped', updatedAt: 1785657008000 }
+  })
+})
+
+test('malformed onboarding guidance fails closed instead of replaying or skipping unpredictably', async () => {
+  const repo = createLocalJourneyRepository({
+    storage: createMemoryStorage({
+      'canoe:v2:onboarding-guidance': { schemaVersion: 1, status: 'completed', updatedAt: -1 }
+    })
+  })
+
+  assert.equal((await repo.getOnboardingGuidance()).error.code, 'STORAGE_READ_FAILED')
+})
+
 test('support group membership is separately consented, stage scoped and removable', async () => {
   const storage = createMemoryStorage()
   const repo = createLocalJourneyRepository({ storage, now: () => 1300 })
@@ -326,7 +355,8 @@ test('clear attempts every key and fails calmly when one removal is partial', as
     'canoe:v2:health-events',
     'canoe:v2:health-event-sync-meta',
     'canoe:v2:journey-migration',
-    'canoe:v2:treatment-catalog-recent'
+    'canoe:v2:treatment-catalog-recent',
+    'canoe:v2:onboarding-guidance'
   ])
   assert.equal(result.ok, false)
   assert.equal(result.error.code, 'STORAGE_WRITE_FAILED')
@@ -368,7 +398,8 @@ test('clear verifies every key absent and reports residual values or read errors
     'canoe:v2:health-events',
     'canoe:v2:health-event-sync-meta',
     'canoe:v2:journey-migration',
-    'canoe:v2:treatment-catalog-recent'
+    'canoe:v2:treatment-catalog-recent',
+    'canoe:v2:onboarding-guidance'
   ])
 })
 
@@ -377,13 +408,28 @@ test('clear removes cloud-ready health events, tombstones and device-only metada
     'canoe:v2:health-events',
     'canoe:v2:health-event-sync-meta',
     'canoe:v2:journey-migration',
-    'canoe:v2:treatment-catalog-recent'
+    'canoe:v2:treatment-catalog-recent',
+    'canoe:v2:onboarding-guidance'
   ]
   const storage = createMemoryStorage(Object.fromEntries(v2Keys.map((key) => [key, { present: true }])))
   const repo = createLocalJourneyRepository({ storage })
 
   assert.deepEqual(await repo.clearLocalDemoData(), { ok: true, data: null })
-  assert.deepEqual(v2Keys.map((key) => storage.get(key)), [undefined, undefined, undefined, undefined])
+  assert.deepEqual(v2Keys.map((key) => storage.get(key)), [undefined, undefined, undefined, undefined, undefined])
+})
+
+test('clear removes onboarding guidance metadata with every v1 and v2 key', async () => {
+  const storage = createMemoryStorage({
+    'canoe:v2:onboarding-guidance': {
+      schemaVersion: 1,
+      status: 'completed',
+      updatedAt: 1785657008000
+    }
+  })
+  const repo = createLocalJourneyRepository({ storage })
+
+  assert.deepEqual(await repo.clearLocalDemoData(), { ok: true, data: null })
+  assert.equal(storage.get('canoe:v2:onboarding-guidance'), undefined)
 })
 
 test('a partially failed clear remains retryable and succeeds only after verification', async () => {
