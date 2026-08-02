@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "记一笔治疗记录",
+  "usingComponents": {
+    "state-panel": "/components/state-panel/state-panel"
+  }
+}

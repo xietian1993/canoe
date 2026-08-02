@@ -1,0 +1,171 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+
+const {
+  createTreatmentRecordController,
+  createTreatmentRecordPageDefinition,
+  emptyDraft
+} = require('../../miniprogram/pages/treatment-record/treatment-record')
+
+function dependencies(healthOverrides = {}) {
+  const journeyRepository = {
+    getProfile: async () => ({
+      ok: true,
+      data: {
+        stageId: 'radio-chemo-adjuvant',
+        consent: { accepted: true, version: 'v1', updatedAt: 1 }
+      }
+    }),
+    listCustomMoods: async () => ({ ok: true, data: [] })
+  }
+  const healthRepository = Object.assign({
+    getHealthEvent: async () => ({ ok: false, error: { code: 'NOT_FOUND', message: '记录不存在。' } }),
+    createHealthEvent: async (input) => ({ ok: true, data: Object.assign({ eventId: 'evt_20260802_saved123' }, input) }),
+    updateHealthEvent: async (eventId, input) => ({ ok: true, data: Object.assign({ eventId }, input) }),
+    listRecentCatalogItems: async () => ({ ok: true, data: [] }),
+    markCatalogItemUsed: async () => ({ ok: true, data: [] })
+  }, healthOverrides)
+  return {
+    getJourneyRepository: () => journeyRepository,
+    getHealthEventRepository: () => healthRepository,
+    now: () => new Date(2026, 7, 2, 10, 20).getTime(),
+    redirectTo: () => true
+  }
+}
+
+function pageFor(definition) {
+  return {
+    data: JSON.parse(JSON.stringify(definition.data)),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+}
+
+function readyMedicationPage(definition) {
+  const page = pageFor(definition)
+  page.data.step = 'form'
+  page.data.selectedDate = '2026-08-02'
+  page.data.selectedTime = '08:30'
+  page.data.draft = {
+    eventType: 'medication',
+    stageId: 'radio-chemo-adjuvant',
+    catalogItemId: null,
+    labelSnapshot: '来曲唑',
+    details: { doseValue: '1', doseUnit: '片', route: '口服' },
+    note: '',
+    inputMethod: 'manual',
+    attachments: []
+  }
+  return page
+}
+
+test('plain create starts on type step and emotion deep link starts on form', () => {
+  const definition = createTreatmentRecordPageDefinition(dependencies())
+  const plain = pageFor(definition)
+  definition.onLoad.call(plain, { date: '2026-08-02' })
+  assert.equal(plain.data.step, 'type')
+
+  const emotion = pageFor(definition)
+  definition.onLoad.call(emotion, { date: '2026-08-02', eventType: 'emotion' })
+  assert.equal(emotion.data.step, 'form')
+  assert.equal(emotion.data.draft.eventType, 'emotion')
+})
+
+test('empty drafts reserve cloud and OCR-compatible fields without enabling them', () => {
+  assert.deepEqual(emptyDraft('surgery', 'surgery-recovery'), {
+    eventType: 'surgery',
+    stageId: 'surgery-recovery',
+    catalogItemId: null,
+    labelSnapshot: '',
+    details: { hospital: '' },
+    note: '',
+    inputMethod: 'manual',
+    attachments: []
+  })
+})
+
+test('catalog choice keeps id and historical label snapshot', () => {
+  const definition = createTreatmentRecordPageDefinition(dependencies())
+  const page = pageFor(definition)
+  definition.onCatalogSelect.call(page, {
+    currentTarget: { dataset: { itemId: 'exam-breast-ultrasound', label: '乳腺超声' } }
+  })
+
+  assert.equal(page.data.draft.catalogItemId, 'exam-breast-ultrasound')
+  assert.equal(page.data.draft.labelSnapshot, '乳腺超声')
+})
+
+test('controller saves exactly one event and records a standard item as recent', async () => {
+  const calls = []
+  const deps = dependencies({
+    createHealthEvent: async (input) => {
+      calls.push(['create', input])
+      return { ok: true, data: { eventId: 'evt_20260802_saved123', ...input } }
+    },
+    markCatalogItemUsed: async (type, itemId) => {
+      calls.push(['recent', type, itemId])
+      return { ok: true, data: [itemId] }
+    }
+  })
+  const controller = createTreatmentRecordController({
+    journeyRepository: deps.getJourneyRepository(),
+    healthRepository: deps.getHealthEventRepository(),
+    now: deps.now
+  })
+  const input = {
+    ...readyMedicationPage(createTreatmentRecordPageDefinition(deps)).data.draft,
+    occurredAt: new Date(2026, 7, 2, 8, 30).getTime(),
+    localDate: '2026-08-02',
+    localTime: '08:30',
+    timezoneOffset: new Date(2026, 7, 2, 8, 30).getTimezoneOffset(),
+    catalogItemId: 'med-endocrine-letrozole'
+  }
+  const result = await controller.save({ mode: 'create', input })
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(calls.map((call) => call[0]), ['create', 'recent'])
+})
+
+test('failed save preserves the complete draft', async () => {
+  const definition = createTreatmentRecordPageDefinition(dependencies({
+    createHealthEvent: async () => ({ ok: false, error: { message: '没有保存成功，请再试一次。' } })
+  }))
+  const page = readyMedicationPage(definition)
+  const before = JSON.parse(JSON.stringify(page.data.draft))
+
+  await definition.onSave.call(page)
+
+  assert.deepEqual(page.data.draft, before)
+  assert.equal(page.data.inlineError, '没有保存成功，请再试一次。')
+})
+
+test('edit mode preserves revision and updates the existing stable id', async () => {
+  const calls = []
+  const controller = createTreatmentRecordController({
+    journeyRepository: dependencies().getJourneyRepository(),
+    healthRepository: dependencies({
+      updateHealthEvent: async (...args) => {
+        calls.push(args)
+        return { ok: true, data: { eventId: args[0], revision: args[2] + 1, ...args[1] } }
+      }
+    }).getHealthEventRepository(),
+    now: dependencies().now
+  })
+  const draft = readyMedicationPage(createTreatmentRecordPageDefinition(dependencies())).data.draft
+  const occurredAt = new Date(2026, 7, 2, 8, 30).getTime()
+  const result = await controller.save({
+    mode: 'edit',
+    eventId: 'evt_20260802_saved123',
+    expectedRevision: 4,
+    input: {
+      ...draft,
+      occurredAt,
+      localDate: '2026-08-02',
+      localTime: '08:30',
+      timezoneOffset: new Date(occurredAt).getTimezoneOffset()
+    }
+  })
+
+  assert.equal(result.ok, true)
+  assert.equal(calls[0][0], 'evt_20260802_saved123')
+  assert.equal(calls[0][2], 4)
+})
