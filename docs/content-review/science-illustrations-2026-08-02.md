@@ -72,3 +72,17 @@
 | postoperative-recovery | 休息、密封照护包、温和活动、散步与复诊沟通 | PASS | PASS | 154KB | approved |
 | lymphedema-risk-management | 长袖成人的皮肤照护、舒适活动、衣物与纯色记录令牌 | PASS | PASS | 151KB | approved |
 | body-image-after-surgery | 完全着装的镜前自我适应与伴侣、咨询师和陪伴员支持 | PASS | PASS | 165KB | approved |
+
+## 放化疗与辅助治疗
+
+| 文章 ID | 视觉概念 | 来源核对 | 禁止项 | 尺寸 | 状态 |
+| --- | --- | --- | --- | ---: | --- |
+| chemotherapy-drug-groups | 无品牌容器分组后连接医护方案与监测 | PASS | PASS | 161KB | approved |
+| chemotherapy-cycles-and-records | 空白日历的周期令牌与血液、反应和团队复核对齐 | PASS | PASS | 164KB | approved |
+| nutrition-during-chemotherapy | 多样均衡餐盘、小份分餐、补水和食品安全 | PASS | PASS | 157KB | approved |
+| chemotherapy-side-effects | 精力、胃口、体温和手足感受以温和令牌记录并联系医护 | PASS | PASS | 162KB | approved |
+| psychological-support-during-chemotherapy | 家人、病友和专业咨询三个对等支持圈与安静休息区 | PASS | PASS | 157KB | approved |
+| radiation-types-and-fractions | 放疗设备、计划设备和空白分次日历共同表达疗程概念 | PASS | PASS | 145KB | approved |
+| radiation-side-effects | 素颜照护罐、柔软衣物、休息、补水和医护沟通 | PASS | PASS | 160KB | approved |
+| psychological-support-during-radiation | 通勤、放疗、家中休息、信任的人与医护支持组成生活节奏 | PASS | PASS | 170KB | approved |
+| long-term-adjuvant-treatment-records | 四色令牌放入空白日历收纳页并带入医护复核 | PASS | PASS | 159KB | approved |

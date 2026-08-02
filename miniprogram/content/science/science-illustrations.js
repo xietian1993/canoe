@@ -133,7 +133,16 @@ const APPROVED_ARTICLE_IDS = new Set([
   'breast-reconstruction-basics',
   'postoperative-recovery',
   'lymphedema-risk-management',
-  'body-image-after-surgery'
+  'body-image-after-surgery',
+  'chemotherapy-drug-groups',
+  'chemotherapy-cycles-and-records',
+  'nutrition-during-chemotherapy',
+  'chemotherapy-side-effects',
+  'psychological-support-during-chemotherapy',
+  'radiation-types-and-fractions',
+  'radiation-side-effects',
+  'psychological-support-during-radiation',
+  'long-term-adjuvant-treatment-records'
 ])
 
 const ILLUSTRATION_KEYS = Object.freeze([
