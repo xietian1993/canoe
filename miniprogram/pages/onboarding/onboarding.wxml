@@ -45,14 +45,30 @@
         <text class="onboarding__eyebrow">先确认此刻的情况</text>
         <text class="onboarding__title onboarding__title--compact">我现在所处的阶段</text>
         <text class="onboarding__body">选择最贴近你现在情况的一站，之后随时可以调整。术前治疗是一条可跳过的支路，不代表每个人都要经历。</text>
-        <view class="onboarding__stage-card">
+        <view id="onboarding-stage-target" class="onboarding__stage-card onboarding__guide-target {{isGuideVisible && guideStep === 'stage' ? 'onboarding__guide-target--active' : ''}}">
           <stage-path stages="{{stages}}" current-stage-id="{{onboarding.stageId || ''}}" bind:select="onStageSelect" />
         </view>
-        <privacy-card checked="{{onboarding.consentAccepted}}" bind:change="onConsentChange" />
+        <view id="onboarding-privacy-target" class="onboarding__guide-target {{isGuideVisible && guideStep === 'privacy' ? 'onboarding__guide-target--active' : ''}}">
+          <privacy-card checked="{{onboarding.consentAccepted}}" bind:change="onConsentChange" />
+        </view>
         <text class="onboarding__privacy-note">请单独勾选后再继续；你的阶段信息仅保存在这台设备上。如果暂时不同意也没关系，我们不会写入这些信息，你可以直接退出。</text>
         <view class="onboarding__actions">
           <button class="onboarding__secondary" bindtap="onBack">上一步</button>
-          <button class="onboarding__primary onboarding__primary--half" bindtap="onContinue" disabled="{{!onboarding.stageId}}" aria-label="确认所选当前阶段">继续</button>
+          <button class="onboarding__primary onboarding__primary--half" bindtap="onContinue" disabled="{{!onboarding.stageId || !onboarding.consentAccepted}}" aria-label="确认当前阶段和本机保存说明">继续</button>
+        </view>
+
+        <view wx:if="{{isGuideVisible}}" class="onboarding__guide-backdrop"></view>
+        <view wx:if="{{isGuideVisible}}" class="onboarding__guide-card onboarding__guide-card--{{guideStep}}" role="status" aria-live="polite">
+          <text class="onboarding__guide-step">{{guideStep === 'stage' ? '1 / 2' : '2 / 2'}}</text>
+          <block wx:if="{{guideStep === 'stage'}}">
+            <text class="onboarding__guide-title">先选择你现在所处的阶段</text>
+            <text class="onboarding__guide-copy">点一下最贴近当前情况的选项。选好后，我们会带你找到本机保存说明。</text>
+          </block>
+          <block wx:else>
+            <text class="onboarding__guide-title">再阅读并自主勾选</text>
+            <text class="onboarding__guide-copy">我们不会自动替你同意。只有你主动勾选后，才能继续。</text>
+          </block>
+          <button class="onboarding__guide-skip" bindtap="onSkipGuide">跳过引导</button>
         </view>
       </view>
 

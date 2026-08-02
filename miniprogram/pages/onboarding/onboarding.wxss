@@ -29,6 +29,17 @@
 .onboarding__primary { margin-top: 44rpx; background: #8d82b5; box-shadow: 0 12rpx 18rpx rgba(111, 93, 145, 0.18); color: #fff; }
 .onboarding__primary[disabled] { background: #cfc7d7; color: rgba(255, 255, 255, 0.85); box-shadow: none; }
 .onboarding__stage-card { margin: 30rpx 0 24rpx; padding: 20rpx 20rpx 10rpx; border: 1rpx solid #e7ddd0; border-radius: var(--radius-card); background: rgba(255, 253, 248, 0.9); box-shadow: 0 12rpx 28rpx rgba(102, 84, 64, 0.05); }
+.onboarding__guide-target { position: relative; }
+.onboarding__guide-target--active { z-index: 4; border-radius: var(--radius-card); animation-name: onboarding-guide-pulse; animation-duration: 1200ms; animation-timing-function: ease-in-out; animation-iteration-count: 2; animation-fill-mode: forwards; }
+.onboarding__guide-backdrop { position: fixed; z-index: 3; top: 0; right: 0; bottom: 0; left: 0; background: rgba(48, 38, 34, 0.42); pointer-events: none; }
+.onboarding__guide-card { position: fixed; z-index: 5; right: 38rpx; left: 38rpx; padding: 28rpx 30rpx 24rpx; border: 1rpx solid rgba(226, 216, 203, 0.94); border-radius: 30rpx; background: #fffdf8; box-shadow: 0 22rpx 54rpx rgba(54, 41, 36, 0.24); text-align: left; }
+.onboarding__guide-card--stage { top: 150rpx; }
+.onboarding__guide-card--privacy { bottom: calc(env(safe-area-inset-bottom) + 34rpx); }
+.onboarding__guide-step, .onboarding__guide-title, .onboarding__guide-copy { display: block; }
+.onboarding__guide-step { width: max-content; padding: 6rpx 16rpx; border-radius: 999rpx; background: #eee9f7; color: #7667a3; font-size: 21rpx; font-weight: 600; }
+.onboarding__guide-title { margin-top: 16rpx; color: var(--ink); font-size: 30rpx; font-weight: 600; line-height: 1.45; }
+.onboarding__guide-copy { margin-top: 10rpx; color: var(--muted-ink); font-size: 24rpx; line-height: 1.62; }
+.onboarding__guide-skip { min-height: var(--touch-target); margin: 14rpx 0 0; padding: 0; background: transparent; color: #75698b; font-size: 24rpx; line-height: var(--touch-target); text-align: left; }
 .onboarding__privacy-note { margin: 16rpx 8rpx 0; color: #82766b; font-size: 23rpx; line-height: 1.55; }
 .onboarding__actions { display: flex; gap: 18rpx; margin-top: 38rpx; }
 .onboarding__actions .onboarding__primary, .onboarding__actions .onboarding__secondary { flex: 1; margin-top: 0; }
@@ -46,3 +57,4 @@
 .onboarding__clear { min-height: var(--touch-target); margin-top: 20rpx; border: 1rpx solid #c77b6d; border-radius: var(--radius-control); background: transparent; color: #a65349; font-size: 27rpx; line-height: var(--touch-target); }
 .onboarding__clear[disabled] { opacity: .58; }
 @keyframes onboarding-fade-in { from { opacity: 0; transform: translateY(12rpx); } to { opacity: 1; transform: translateY(0); } }
+@keyframes onboarding-guide-pulse { 0%, 100% { box-shadow: 0 0 0 4rpx rgba(231, 151, 127, 0.78), 0 12rpx 28rpx rgba(102, 84, 64, 0.05); } 50% { box-shadow: 0 0 0 14rpx rgba(231, 151, 127, 0.18), 0 12rpx 28rpx rgba(102, 84, 64, 0.05); } }

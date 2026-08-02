@@ -15,6 +15,8 @@ const { createLocalJourneyRepository } = require('../../miniprogram/repositories
 const { CLEAR_LOCAL_ERROR, CLEAR_SUCCESS_NOTICE } = require('../../miniprogram/services/local-data-clear')
 
 const pagePath = path.resolve(__dirname, '../../miniprogram/pages/onboarding/onboarding.wxml')
+const stylePath = path.resolve(__dirname, '../../miniprogram/pages/onboarding/onboarding.wxss')
+const privacyCardPath = path.resolve(__dirname, '../../miniprogram/components/privacy-card/privacy-card.wxml')
 const PENDING_CONFIRMATION = Symbol('pending confirmation')
 
 function settleConfirmationWithoutHanging(promise) {
@@ -77,6 +79,33 @@ test('onboarding renders the canonical shared treatment stages and excludes unne
   assert.match(source, /current-stage-id="\{\{onboarding\.stageId \|\| ''\}\}"/)
   assert.match(source, /<privacy-card[^>]*bind:change="onConsentChange"/)
   assert.doesNotMatch(source, /手机号|位置授权|上传病历/)
+})
+
+test('two-step spotlight keeps stage and consent explicit, accessible and compiler bounded', () => {
+  const source = fs.readFileSync(pagePath, 'utf8')
+  const styles = fs.readFileSync(stylePath, 'utf8')
+  const privacyCard = fs.readFileSync(privacyCardPath, 'utf8')
+
+  for (const copy of [
+    '先选择你现在所处的阶段',
+    '再阅读并自主勾选',
+    '我们不会自动替你同意',
+    '跳过引导'
+  ]) assert.match(source, new RegExp(copy))
+
+  assert.match(source, /id="onboarding-stage-target"/)
+  assert.match(source, /id="onboarding-privacy-target"/)
+  assert.match(source, /guideStep === 'stage'/)
+  assert.match(source, /guideStep === 'privacy'/)
+  assert.match(source, /bindtap="onSkipGuide"/)
+  assert.match(source, /role="status"[^>]*aria-live="polite"/)
+  assert.match(source, /disabled="\{\{!onboarding\.stageId \|\| !onboarding\.consentAccepted\}\}"/)
+  assert.match(styles, /\.onboarding__guide-backdrop[^}]*pointer-events:\s*none/)
+  assert.match(styles, /\.onboarding__guide-target--active[^}]*z-index:\s*4/)
+  assert.match(styles, /\.onboarding__guide-card[^}]*z-index:\s*5/)
+  assert.match(styles, /animation-iteration-count:\s*2/)
+  assert.match(privacyCard, /用于恢复你的乳腺健康记录/)
+  assert.doesNotMatch(privacyCard, /旅程/)
 })
 
 test('onboarding edit mode isolates stage controls from first-run consent and steps', () => {
