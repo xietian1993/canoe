@@ -11,6 +11,14 @@ const { migrateLegacyJourneyRecord } = require('../domain/legacy-health-event-mi
 const { findCatalogItem } = require('../domain/treatment-catalog')
 
 const HEALTH_EVENT_STORAGE_KEYS = Object.freeze({
+  events: 'canoe:v3:health-events',
+  syncMeta: 'canoe:v3:health-event-sync-meta',
+  migration: 'canoe:v3:journey-migration',
+  catalogRecent: 'canoe:v3:treatment-catalog-recent',
+  schemaMigration: 'canoe:v3:health-event-migration'
+})
+
+const V2_HEALTH_EVENT_STORAGE_KEYS = Object.freeze({
   events: 'canoe:v2:health-events',
   syncMeta: 'canoe:v2:health-event-sync-meta',
   migration: 'canoe:v2:journey-migration',
@@ -23,6 +31,12 @@ const LEGACY_STORAGE_KEYS = Object.freeze({
 })
 
 const MAX_RECENT_ITEMS = 8
+const V2_EVENT_FIELDS = Object.freeze([
+  'schemaVersion', 'eventId', 'eventType', 'occurredAt', 'localDate', 'localTime',
+  'timezoneOffset', 'stageId', 'catalogItemId', 'labelSnapshot', 'details', 'note',
+  'inputMethod', 'attachments', 'visibility', 'createdAt', 'updatedAt', 'revision',
+  'deletedAt', 'legacySourceId'
+])
 
 function success(data) {
   return { ok: true, data }
@@ -75,6 +89,13 @@ function isValidMigrationMarker(value) {
   )
 }
 
+function isValidSchemaMigrationMarker(value) {
+  return exactKeys(value, ['version', 'completedAt'])
+    && value.version === 3
+    && Number.isSafeInteger(value.completedAt)
+    && value.completedAt >= 0
+}
+
 function isValidRecentMap(value) {
   if (!isPlainObject(value)) return false
   return Object.entries(value).every(([type, itemIds]) => {
@@ -82,6 +103,55 @@ function isValidRecentMap(value) {
     if (new Set(itemIds).size !== itemIds.length) return false
     return itemIds.every((itemId) => findCatalogItem(itemId)?.type === type)
   })
+}
+
+function migrateStoredV2Event(value) {
+  if (!exactKeys(value, V2_EVENT_FIELDS) || value.schemaVersion !== 2) return null
+  if (!Number.isSafeInteger(value.createdAt) || value.createdAt < 0) return null
+  if (!Number.isSafeInteger(value.updatedAt) || value.updatedAt < value.createdAt) return null
+  if (!Number.isSafeInteger(value.revision) || value.revision < 1) return null
+  if (value.deletedAt !== null && value.deletedAt !== value.updatedAt) return null
+
+  const created = createHealthEvent({
+    eventType: value.eventType,
+    occurredAt: value.occurredAt,
+    localDate: value.localDate,
+    localTime: value.localTime,
+    timezoneOffset: value.timezoneOffset,
+    stageId: value.stageId,
+    items: [{
+      catalogItemId: value.catalogItemId,
+      labelSnapshot: value.labelSnapshot,
+      source: value.catalogItemId === null ? 'custom' : 'catalog'
+    }],
+    details: value.details,
+    note: value.note,
+    inputMethod: value.inputMethod,
+    attachments: value.attachments
+  }, {
+    now: Math.max(value.occurredAt, value.createdAt, value.updatedAt),
+    eventId: value.eventId,
+    legacySourceId: value.legacySourceId
+  })
+  if (!created.ok || value.visibility !== 'private') return null
+  const migrated = {
+    ...created.data,
+    createdAt: value.createdAt,
+    updatedAt: value.updatedAt,
+    revision: value.revision,
+    deletedAt: value.deletedAt
+  }
+  return isStoredHealthEvent(migrated) ? migrated : null
+}
+
+function migrateV2EventArray(value) {
+  if (!Array.isArray(value)) return null
+  const migrated = value.map(migrateStoredV2Event)
+  if (migrated.some((event) => event === null)) return null
+  const eventIds = migrated.map((event) => event.eventId)
+  const legacyIds = migrated.filter((event) => event.legacySourceId !== null).map((event) => event.legacySourceId)
+  if (new Set(eventIds).size !== eventIds.length || new Set(legacyIds).size !== legacyIds.length) return null
+  return migrated
 }
 
 function createLocalHealthEventRepository(options = {}) {
@@ -120,6 +190,62 @@ function createLocalHealthEventRepository(options = {}) {
     return value
   }
 
+  function rawValue(key) {
+    try {
+      if (!storage || typeof storage.get !== 'function') throw new Error('Storage unavailable')
+      return success(storage.get(key))
+    } catch (error) {
+      return failure('STORAGE_READ_FAILED', '暂时没能读取治疗记录，请重新加载。')
+    }
+  }
+
+  function ensureSchemaV3() {
+    const markerRaw = rawValue(HEALTH_EVENT_STORAGE_KEYS.schemaMigration)
+    if (!markerRaw.ok) return markerRaw
+    if (markerRaw.data !== undefined && markerRaw.data !== null && markerRaw.data !== '') {
+      return isValidSchemaMigrationMarker(markerRaw.data)
+        ? success(null)
+        : failure('STORAGE_READ_FAILED', '暂时没能读取治疗记录，请重新加载。')
+    }
+
+    const v2EventsRaw = rawValue(V2_HEALTH_EVENT_STORAGE_KEYS.events)
+    if (!v2EventsRaw.ok) return v2EventsRaw
+    const rawEvents = v2EventsRaw.data === undefined || v2EventsRaw.data === null || v2EventsRaw.data === ''
+      ? []
+      : v2EventsRaw.data
+    const migratedEvents = migrateV2EventArray(rawEvents)
+    if (migratedEvents === null) return failure('STORAGE_READ_FAILED', '暂时没能读取治疗记录，请重新加载。')
+
+    const v2MetaRaw = rawValue(V2_HEALTH_EVENT_STORAGE_KEYS.syncMeta)
+    if (!v2MetaRaw.ok) return v2MetaRaw
+    const previousMeta = v2MetaRaw.data === undefined || v2MetaRaw.data === null || v2MetaRaw.data === ''
+      ? {}
+      : v2MetaRaw.data
+    if (!isValidSyncMeta(previousMeta)) return failure('STORAGE_READ_FAILED', '暂时没能读取治疗记录，请重新加载。')
+    const nextMeta = Object.fromEntries(migratedEvents.map((event) => [
+      event.eventId,
+      previousMeta[event.eventId] || { eventId: event.eventId, syncState: 'local-only', lastSyncedAt: null }
+    ]))
+
+    const v2RecentRaw = rawValue(V2_HEALTH_EVENT_STORAGE_KEYS.catalogRecent)
+    if (!v2RecentRaw.ok) return v2RecentRaw
+    const nextRecent = v2RecentRaw.data === undefined || v2RecentRaw.data === null || v2RecentRaw.data === ''
+      ? {}
+      : v2RecentRaw.data
+    if (!isValidRecentMap(nextRecent)) return failure('STORAGE_READ_FAILED', '暂时没能读取治疗记录，请重新加载。')
+
+    const current = timestamp()
+    if (current === null) return failure('INVALID_TIMESTAMP', '当前时间不可用，请稍后再试。')
+    const writes = [
+      write(HEALTH_EVENT_STORAGE_KEYS.events, migratedEvents),
+      write(HEALTH_EVENT_STORAGE_KEYS.syncMeta, nextMeta),
+      write(HEALTH_EVENT_STORAGE_KEYS.catalogRecent, nextRecent)
+    ]
+    const failedWrite = writes.find((result) => !result.ok)
+    if (failedWrite) return failedWrite
+    return write(HEALTH_EVENT_STORAGE_KEYS.schemaMigration, { version: 3, completedAt: current })
+  }
+
   function readConsent() {
     return read(LEGACY_STORAGE_KEYS.consent, null, isValidConsent)
   }
@@ -133,18 +259,26 @@ function createLocalHealthEventRepository(options = {}) {
   }
 
   function readEvents() {
+    const schema = ensureSchemaV3()
+    if (!schema.ok) return schema
     return read(HEALTH_EVENT_STORAGE_KEYS.events, [], isValidEventArray)
   }
 
   function readSyncMeta() {
+    const schema = ensureSchemaV3()
+    if (!schema.ok) return schema
     return read(HEALTH_EVENT_STORAGE_KEYS.syncMeta, {}, isValidSyncMeta)
   }
 
   function readMigrationMarker() {
+    const schema = ensureSchemaV3()
+    if (!schema.ok) return schema
     return read(HEALTH_EVENT_STORAGE_KEYS.migration, null, isValidMigrationMarker)
   }
 
   function readRecent() {
+    const schema = ensureSchemaV3()
+    if (!schema.ok) return schema
     return read(HEALTH_EVENT_STORAGE_KEYS.catalogRecent, {}, isValidRecentMap)
   }
 
@@ -350,10 +484,11 @@ function createLocalHealthEventRepository(options = {}) {
         return Promise.resolve(failure('STORAGE_WRITE_FAILED', '暂时没有清除成功，请再试一次。'))
       }
       let failed = false
-      for (const key of Object.values(HEALTH_EVENT_STORAGE_KEYS)) {
+      const keys = [...Object.values(HEALTH_EVENT_STORAGE_KEYS), ...Object.values(V2_HEALTH_EVENT_STORAGE_KEYS)]
+      for (const key of keys) {
         try { storage.remove(key) } catch (error) { failed = true }
       }
-      for (const key of Object.values(HEALTH_EVENT_STORAGE_KEYS)) {
+      for (const key of keys) {
         try {
           const remaining = storage.get(key)
           if (remaining !== undefined && remaining !== null && remaining !== '') failed = true
@@ -371,5 +506,6 @@ function createLocalHealthEventRepository(options = {}) {
 module.exports = {
   HEALTH_EVENT_STORAGE_KEYS,
   LEGACY_STORAGE_KEYS,
+  V2_HEALTH_EVENT_STORAGE_KEYS,
   createLocalHealthEventRepository
 }

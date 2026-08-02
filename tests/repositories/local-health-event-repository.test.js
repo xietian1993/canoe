@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 
 const {
   HEALTH_EVENT_STORAGE_KEYS,
+  V2_HEALTH_EVENT_STORAGE_KEYS,
   createLocalHealthEventRepository
 } = require('../../miniprogram/repositories/local-health-event-repository')
 
@@ -26,12 +27,37 @@ function validMedicationInput() {
     localTime: '08:30',
     timezoneOffset: new Date(occurredAt).getTimezoneOffset(),
     stageId: 'radio-chemo-adjuvant',
-    catalogItemId: null,
-    labelSnapshot: '来曲唑',
+    items: [{ catalogItemId: null, labelSnapshot: '来曲唑', source: 'custom' }],
     details: { doseValue: '1', doseUnit: '片', route: '口服' },
     note: '',
     inputMethod: 'manual',
     attachments: []
+  }
+}
+
+function storedV2Event(overrides = {}) {
+  return {
+    schemaVersion: 2,
+    eventId: 'evt_20260802_legacyv2event',
+    eventType: 'medication',
+    occurredAt: new Date(2026, 7, 2, 8, 30).getTime(),
+    localDate: '2026-08-02',
+    localTime: '08:30',
+    timezoneOffset: new Date(2026, 7, 2, 8, 30).getTimezoneOffset(),
+    stageId: 'radio-chemo-adjuvant',
+    catalogItemId: 'med-endocrine-letrozole',
+    labelSnapshot: '来曲唑',
+    details: { doseValue: '1', doseUnit: '片', route: '口服' },
+    note: '',
+    inputMethod: 'manual',
+    attachments: [],
+    visibility: 'private',
+    createdAt: NOW - 1000,
+    updatedAt: NOW - 1000,
+    revision: 1,
+    deletedAt: null,
+    legacySourceId: null,
+    ...overrides
   }
 }
 
@@ -74,8 +100,73 @@ test('mutations require accepted consent and reads return defensive copies', asy
   const ready = readyRepository()
   const created = (await ready.createHealthEvent(validMedicationInput())).data
   const listed = await ready.listHealthEvents()
-  listed.data[0].labelSnapshot = '被外部修改'
-  assert.equal((await ready.getHealthEvent(created.eventId)).data.labelSnapshot, '来曲唑')
+  listed.data[0].items[0].labelSnapshot = '被外部修改'
+  assert.equal((await ready.getHealthEvent(created.eventId)).data.items[0].labelSnapshot, '来曲唑')
+})
+
+test('migrates v2 events, sync metadata and recent items into v3 keys without deleting v2 data', async () => {
+  const active = storedV2Event()
+  const deleted = storedV2Event({
+    eventId: 'evt_20260802_deletedv2item',
+    eventType: 'emotion',
+    catalogItemId: null,
+    labelSnapshot: '平静',
+    details: { moodId: 'calm', intensity: 'mild' },
+    updatedAt: NOW - 500,
+    deletedAt: NOW - 500
+  })
+  const v2Events = [active, deleted]
+  const storage = createMemoryStorage({
+    'canoe:v1:consent': { accepted: true, version: 'v1', updatedAt: 1 },
+    [V2_HEALTH_EVENT_STORAGE_KEYS.events]: v2Events,
+    [V2_HEALTH_EVENT_STORAGE_KEYS.syncMeta]: {
+      [active.eventId]: { eventId: active.eventId, syncState: 'local-only', lastSyncedAt: null },
+      [deleted.eventId]: { eventId: deleted.eventId, syncState: 'local-only', lastSyncedAt: null }
+    },
+    [V2_HEALTH_EVENT_STORAGE_KEYS.catalogRecent]: { medication: ['med-endocrine-letrozole'] }
+  })
+  const repo = createLocalHealthEventRepository({ storage, now: () => NOW })
+
+  const listed = await repo.listHealthEvents({ includeDeleted: true })
+  assert.equal(listed.ok, true)
+  assert.equal(listed.data.length, 2)
+  const migratedActive = listed.data.find((event) => event.eventId === active.eventId)
+  const migratedDeleted = listed.data.find((event) => event.eventId === deleted.eventId)
+  assert.equal(migratedActive.schemaVersion, 3)
+  assert.deepEqual(migratedActive.items.map((item) => item.labelSnapshot), ['来曲唑'])
+  assert.equal(migratedDeleted.deletedAt, deleted.deletedAt)
+  assert.deepEqual(storage.get(V2_HEALTH_EVENT_STORAGE_KEYS.events), v2Events)
+  assert.equal(storage.get(HEALTH_EVENT_STORAGE_KEYS.schemaMigration).version, 3)
+  assert.deepEqual(await repo.listRecentCatalogItems('medication'), { ok: true, data: ['med-endocrine-letrozole'] })
+})
+
+test('retries marker-last v2 migration after a partial v3 write without duplicating events', async () => {
+  const active = storedV2Event()
+  const values = new Map(Object.entries({
+    'canoe:v1:consent': { accepted: true, version: 'v1', updatedAt: 1 },
+    [V2_HEALTH_EVENT_STORAGE_KEYS.events]: [active]
+  }))
+  let failSyncWrite = true
+  const storage = {
+    get: (key) => values.get(key),
+    set(key, value) {
+      if (key === HEALTH_EVENT_STORAGE_KEYS.syncMeta && failSyncWrite) {
+        failSyncWrite = false
+        throw new Error('write failed once')
+      }
+      values.set(key, value)
+    },
+    remove: (key) => values.delete(key)
+  }
+  const repo = createLocalHealthEventRepository({ storage, now: () => NOW })
+
+  assert.equal((await repo.listHealthEvents()).error.code, 'STORAGE_WRITE_FAILED')
+  assert.equal(storage.get(HEALTH_EVENT_STORAGE_KEYS.schemaMigration), undefined)
+  const retried = await repo.listHealthEvents()
+  assert.equal(retried.ok, true)
+  assert.equal(retried.data.length, 1)
+  assert.equal(new Set(retried.data.map((event) => event.eventId)).size, 1)
+  assert.equal(storage.get(HEALTH_EVENT_STORAGE_KEYS.schemaMigration).version, 3)
 })
 
 test('migration deduplicates retries and only then records completion', async () => {
@@ -152,7 +243,7 @@ test('recent standard catalog ids are deduplicated and ordered per event type', 
 
 test('malformed v2 storage fails closed instead of appearing empty', async () => {
   const repo = readyRepository({
-    [HEALTH_EVENT_STORAGE_KEYS.events]: [{ schemaVersion: 2, unexpected: true }]
+    [V2_HEALTH_EVENT_STORAGE_KEYS.events]: [{ schemaVersion: 2, unexpected: true }]
   })
   assert.equal((await repo.listHealthEvents()).error.code, 'STORAGE_READ_FAILED')
 })

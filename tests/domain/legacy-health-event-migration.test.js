@@ -21,7 +21,7 @@ test('legacy record migration is deterministic and lossless', () => {
   assert.deepEqual(migrateLegacyJourneyRecord(old), first)
   assert.equal(first.eventType, 'emotion')
   assert.equal(first.legacySourceId, old.id)
-  assert.equal(first.labelSnapshot, '平静')
+  assert.equal(first.items[0].labelSnapshot, '平静')
   assert.equal(first.note, old.note)
   assert.equal(first.occurredAt, old.createdAt)
   assert.equal(isStoredHealthEvent(first), true)
@@ -40,6 +40,6 @@ test('migration preserves custom mood snapshots and rejects malformed public rec
   })
 
   assert.equal(migrated.details.moodId, mood.id)
-  assert.equal(migrated.labelSnapshot, mood.label)
+  assert.equal(migrated.items[0].labelSnapshot, mood.label)
   assert.equal(migrateLegacyJourneyRecord({ ...migrated, visibility: 'public' }), null)
 })
