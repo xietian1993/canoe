@@ -5,6 +5,7 @@ const {
   DELETE_MODAL_OPTIONS,
   createTreatmentRecordDetailController,
   createTreatmentRecordDetailPageDefinition,
+  presentEvent,
   requestDeleteConfirmation
 } = require('../../miniprogram/pages/treatment-record-detail/treatment-record-detail')
 
@@ -38,6 +39,28 @@ test('edit route carries stable event id', () => {
   })
   definition.onEdit.call({ data: { event: { eventId: 'evt_20260802_a123456789' } } })
   assert.deepEqual(routes, ['/pages/treatment-record/treatment-record?eventId=evt_20260802_a123456789'])
+})
+
+test('detail presentation lists every combination item and its source', () => {
+  const display = presentEvent({
+    eventType: 'examination',
+    localDate: '2026-08-02',
+    localTime: '10:30',
+    stageId: 'radio-chemo-adjuvant',
+    items: [
+      { itemId: 'itm_12345678', catalogItemId: 'exam-blood-routine', labelSnapshot: '血常规', source: 'catalog' },
+      { itemId: 'itm_23456789', catalogItemId: null, labelSnapshot: '专项检查', source: 'custom' }
+    ],
+    details: { hospital: '示例医院', resultSummary: '' },
+    note: '',
+    updatedAt: new Date(2026, 7, 2, 11, 0).getTime()
+  })
+
+  assert.equal(display.title, '血常规、专项检查')
+  assert.deepEqual(display.items, [
+    { label: '血常规', sourceLabel: '标准词库' },
+    { label: '专项检查', sourceLabel: '手动填写' }
+  ])
 })
 
 test('cancelled delete does not touch repository', async () => {

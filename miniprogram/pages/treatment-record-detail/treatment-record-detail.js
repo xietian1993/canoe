@@ -1,6 +1,6 @@
 const { isStoredHealthEvent } = require('../../domain/health-event')
 const { STAGES } = require('../../domain/stages')
-const { TYPE_LABELS } = require('../../domain/treatment-calendar')
+const { TYPE_LABELS, summarizeEventItems } = require('../../domain/treatment-calendar')
 const { getHealthEventRepository } = require('../../repositories/health-event-repository')
 
 const EDIT_ROUTE = '/pages/treatment-record/treatment-record'
@@ -79,10 +79,14 @@ function buildDisplayFields(event) {
 function presentEvent(event) {
   const stage = STAGES.find((item) => item.id === event.stageId)
   return {
-    title: event.labelSnapshot,
+    title: summarizeEventItems(event.items),
     typeLabel: TYPE_LABELS[event.eventType],
     dateTimeLabel: `${event.localDate} · ${event.localTime}`,
     stageLabel: stage ? stage.label : '',
+    items: event.items.map((item) => ({
+      label: item.labelSnapshot,
+      sourceLabel: item.source === 'catalog' ? '标准词库' : '手动填写'
+    })),
     fields: buildDisplayFields(event),
     note: event.note,
     updatedLabel: formatTimestamp(event.updatedAt)

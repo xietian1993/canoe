@@ -13,6 +13,13 @@
     </view>
 
     <view class="detail-page__card">
+      <view class="detail-page__items-block">
+        <text class="detail-page__label">本次记录项目</text>
+        <view wx:for="{{display.items}}" wx:key="index" class="detail-page__item">
+          <text class="detail-page__item-label">{{item.label}}</text>
+          <text class="detail-page__item-source">{{item.sourceLabel}}</text>
+        </view>
+      </view>
       <view class="detail-page__row">
         <text class="detail-page__label">当时所处阶段</text>
         <text class="detail-page__value">{{display.stageLabel}}</text>

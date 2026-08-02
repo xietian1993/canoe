@@ -20,7 +20,7 @@ function event(eventId, eventType, localDate, localTime, deletedAt = null) {
     emotion: { moodId: 'calm', intensity: null }
   }
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     eventId,
     eventType,
     occurredAt,
@@ -28,8 +28,7 @@ function event(eventId, eventType, localDate, localTime, deletedAt = null) {
     localTime,
     timezoneOffset: new Date(occurredAt).getTimezoneOffset(),
     stageId: 'radio-chemo-adjuvant',
-    catalogItemId: null,
-    labelSnapshot: eventType,
+    items: [{ itemId: `itm_${eventId.slice(-8).toLowerCase()}`, catalogItemId: null, labelSnapshot: eventType, source: 'custom' }],
     details: detailsByType[eventType],
     note: '',
     inputMethod: 'manual',
@@ -158,7 +157,7 @@ test('calendar day mode distinguishes past, today and future without color', () 
 
 test('summary echoes literal stored values without interpreting them', () => {
   const medication = event('evt_20260802_a123456789', 'medication', '2026-08-02', '08:00')
-  medication.labelSnapshot = '来曲唑'
+  medication.items = [{ itemId: 'itm_12345678', catalogItemId: null, labelSnapshot: '来曲唑', source: 'custom' }]
   medication.details = { doseValue: '1', doseUnit: '片', route: '口服' }
   medication.note = '照实际记录'
 
@@ -172,6 +171,17 @@ test('summary echoes literal stored values without interpreting them', () => {
     detailLines: ['1 片', '口服'],
     note: '照实际记录'
   })
+})
+
+test('combination summaries show all one or two items and compact three or more', () => {
+  const examination = event('evt_20260802_b123456789', 'examination', '2026-08-02', '09:00')
+  examination.items = [
+    { itemId: 'itm_12345678', catalogItemId: 'exam-blood-routine', labelSnapshot: '血常规', source: 'catalog' },
+    { itemId: 'itm_23456789', catalogItemId: 'exam-liver-function', labelSnapshot: '肝功能', source: 'catalog' }
+  ]
+  assert.equal(summarizeHealthEvent(examination).label, '血常规、肝功能')
+  examination.items.push({ itemId: 'itm_34567890', catalogItemId: null, labelSnapshot: '心电图', source: 'custom' })
+  assert.equal(summarizeHealthEvent(examination).label, '血常规、肝功能等 3 项')
 })
 
 test('month shifting handles year boundaries without mutating inputs', () => {

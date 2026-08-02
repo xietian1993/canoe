@@ -119,6 +119,14 @@ function nonempty(values) {
   return values.filter((value) => typeof value === 'string' && value.trim())
 }
 
+function summarizeEventItems(items) {
+  const labels = Array.isArray(items)
+    ? items.map((item) => item && item.labelSnapshot).filter((label) => typeof label === 'string' && label.trim())
+    : []
+  if (labels.length <= 2) return labels.join('、')
+  return `${labels.slice(0, 2).join('、')}等 ${labels.length} 项`
+}
+
 function summarizeHealthEvent(event) {
   if (!event || !EVENT_TYPES.includes(event.eventType)) return null
 
@@ -142,7 +150,7 @@ function summarizeHealthEvent(event) {
     typeLabel: TYPE_LABELS[event.eventType],
     localDate: event.localDate,
     localTime: event.localTime,
-    label: event.labelSnapshot,
+    label: summarizeEventItems(event.items),
     detailLines,
     note: event.note
   }
@@ -170,6 +178,7 @@ module.exports = {
   buildReminderTimeline,
   calendarDayMode,
   shiftMonth,
+  summarizeEventItems,
   summarizeHealthEvent,
   summarizeReminder
 }
