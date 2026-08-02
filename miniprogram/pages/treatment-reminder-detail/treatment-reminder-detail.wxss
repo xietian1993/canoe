@@ -1,0 +1,12 @@
+@import "../treatment-record-detail/treatment-record-detail.wxss";
+
+.reminder-detail { background: linear-gradient(180deg, #f3eff9 0%, #fffaf4 56%, #eef2e9 100%); }
+.reminder-detail__card { border-color: #d8d0e5; background: rgba(251,249,255,.94); }
+.reminder-detail__calendar-state { position: relative; z-index: 1; display: flex; gap: 17rpx; margin-top: 22rpx; padding: 22rpx 24rpx; border: 1rpx solid #d6cde6; border-radius: 25rpx; background: #f5f2fa; color: #685d7d; font-size: 21rpx; line-height: 1.6; }
+.reminder-detail__bell { position: relative; width: 27rpx; height: 25rpx; flex: 0 0 27rpx; margin-top: 4rpx; border: 3rpx solid #80739f; border-top-left-radius: 17rpx; border-top-right-radius: 17rpx; border-bottom: 0; }
+.reminder-detail__bell view { position: absolute; left: 8rpx; bottom: -8rpx; width: 8rpx; height: 5rpx; border-radius: 50%; background: #80739f; }
+.reminder-detail__message { position: relative; z-index: 1; display: block; margin: 18rpx 6rpx 0; color: #61775c; font-size: 23rpx; line-height: 1.6; }
+.reminder-detail__calendar { background: #7d70a0; }
+.reminder-detail__convert, .reminder-detail__edit { position: relative; z-index: 1; width: 100%; min-height: 86rpx; border-radius: 25rpx; font-size: 26rpx; line-height: 86rpx; }
+.reminder-detail__convert { margin-top: 16rpx; border: 1rpx solid #9caf93; background: #edf3e9; color: #566f52; }
+.reminder-detail__edit { margin-top: 14rpx; border: 1rpx solid #d7cfe3; background: #faf8fd; color: #685d7d; }

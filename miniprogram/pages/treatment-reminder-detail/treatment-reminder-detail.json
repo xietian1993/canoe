@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "未来安排",
+  "usingComponents": {
+    "state-panel": "/components/state-panel/state-panel"
+  }
+}

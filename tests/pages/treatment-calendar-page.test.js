@@ -82,7 +82,7 @@ test('past, future and detail routes preserve selected date and stable id', () =
     '/pages/treatment-record/treatment-record?date=2026-08-01',
     '/pages/treatment-reminder/treatment-reminder?date=2026-08-03',
     '/pages/treatment-record-detail/treatment-record-detail?eventId=evt_20260802_a123456789',
-    '/pages/treatment-reminder/treatment-reminder?reminderId=rmd_20260803_a123456789'
+    '/pages/treatment-reminder-detail/treatment-reminder-detail?reminderId=rmd_20260803_a123456789'
   ])
 })
 

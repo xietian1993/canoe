@@ -5,6 +5,7 @@ const { STAGES } = require('../../domain/stages')
 const { buildCatalogSections } = require('../../domain/treatment-catalog')
 const { getHealthEventRepository } = require('../../repositories/health-event-repository')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
+const { getTreatmentReminderRepository } = require('../../repositories/treatment-reminder-repository')
 
 const CALENDAR_ROUTE = '/pages/treatment-calendar/treatment-calendar'
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
@@ -71,6 +72,21 @@ function eventInput(draft, selectedDate, selectedTime) {
   }
 }
 
+function draftFromReminder(reminder) {
+  const details = clone(reminder.details)
+  if (reminder.eventType === 'examination') details.resultSummary = ''
+  return {
+    eventType: reminder.eventType,
+    stageId: reminder.stageId,
+    catalogItemId: reminder.catalogItemId,
+    labelSnapshot: reminder.labelSnapshot,
+    details,
+    note: reminder.note,
+    inputMethod: 'manual',
+    attachments: []
+  }
+}
+
 function safeResult(result, fallbackMessage) {
   if (result && result.ok === true) return result
   if (result && result.error && typeof result.error.message === 'string') return result
@@ -89,6 +105,7 @@ async function invoke(repository, method, args, fallbackMessage) {
 function createTreatmentRecordController(options = {}) {
   const journeyRepository = options.journeyRepository
   const healthRepository = options.healthRepository
+  const reminderRepository = options.reminderRepository
   const now = typeof options.now === 'function' ? options.now : Date.now
 
   return {
@@ -101,6 +118,34 @@ function createTreatmentRecordController(options = {}) {
       }
       const moodsResult = await invoke(journeyRepository, 'listCustomMoods', [], '暂时没能读取自定义感受，请重新加载。')
       if (!moodsResult.ok) return moodsResult
+
+      if (query.reminderId) {
+        const reminderResult = await invoke(reminderRepository, 'getReminder', [query.reminderId], '暂时没能读取这项未来安排，请重新打开。')
+        if (!reminderResult.ok) return reminderResult
+        const reminder = reminderResult.data
+        if (reminder.status !== 'active') {
+          return { ok: false, error: { code: 'REMINDER_INACTIVE', message: '这项安排已经结束，不能重复记为已发生。' } }
+        }
+        const recentResult = await invoke(healthRepository, 'listRecentCatalogItems', [reminder.eventType], '暂时没能读取常用记录项。')
+        if (!recentResult.ok) return recentResult
+        const current = localDateAndTime(now())
+        return {
+          ok: true,
+          data: {
+            redirectToOnboarding: false,
+            mode: 'create',
+            eventId: '',
+            expectedRevision: null,
+            selectedDate: current.localDate,
+            selectedTime: current.localTime,
+            draft: draftFromReminder(reminder),
+            moods: MOODS.concat(moodsResult.data),
+            recentItemIds: recentResult.data,
+            sourceReminderId: reminder.reminderId,
+            sourceReminderRevision: reminder.revision
+          }
+        }
+      }
 
       if (query.eventId) {
         const eventResult = await invoke(healthRepository, 'getHealthEvent', [query.eventId], '暂时没能读取这条记录，请重新打开。')
@@ -145,18 +190,29 @@ function createTreatmentRecordController(options = {}) {
           selectedTime: current.localTime,
           draft: emptyDraft(eventType, profile.stageId),
           moods: MOODS.concat(moodsResult.data),
-          recentItemIds: recentResult.data
+          recentItemIds: recentResult.data,
+          sourceReminderId: '',
+          sourceReminderRevision: null
         }
       }
     },
 
-    async save({ mode, eventId, expectedRevision, input }) {
+    async save({ mode, eventId, expectedRevision, reminderId, sourceReminderRevision, input }) {
       const result = mode === 'edit'
         ? await invoke(healthRepository, 'updateHealthEvent', [eventId, input, expectedRevision], '没有保存成功，请再试一次。')
         : await invoke(healthRepository, 'createHealthEvent', [input], '没有保存成功，请再试一次。')
       if (!result.ok) return result
       if (input.catalogItemId) {
         await invoke(healthRepository, 'markCatalogItemUsed', [input.eventType, input.catalogItemId], '常用选项暂时没有更新。')
+      }
+      if (reminderId) {
+        const completion = await invoke(
+          reminderRepository,
+          'completeReminder',
+          [reminderId, result.data.eventId, sourceReminderRevision],
+          '治疗记录已保存，但未来安排状态暂时没有更新，请回到日历查看。'
+        )
+        if (!completion.ok) return completion
       }
       return result
     }
@@ -178,6 +234,9 @@ function callWx(method, options) {
 function createTreatmentRecordPageDefinition(options = {}) {
   const getJourney = typeof options.getJourneyRepository === 'function' ? options.getJourneyRepository : getJourneyRepository
   const getHealth = typeof options.getHealthEventRepository === 'function' ? options.getHealthEventRepository : getHealthEventRepository
+  const getReminders = typeof options.getTreatmentReminderRepository === 'function'
+    ? options.getTreatmentReminderRepository
+    : getTreatmentReminderRepository
   const now = typeof options.now === 'function' ? options.now : Date.now
   const redirectTo = typeof options.redirectTo === 'function'
     ? options.redirectTo
@@ -203,6 +262,8 @@ function createTreatmentRecordPageDefinition(options = {}) {
       inlineError: '',
       eventId: '',
       expectedRevision: null,
+      sourceReminderId: '',
+      sourceReminderRevision: null,
       typeOptions: TYPE_OPTIONS,
       selectedTypeLabel: '',
       stages: STAGES,
@@ -219,7 +280,8 @@ function createTreatmentRecordPageDefinition(options = {}) {
       this._query = {
         date: query.date,
         eventType: EVENT_TYPES.includes(query.eventType) ? query.eventType : '',
-        eventId: typeof query.eventId === 'string' ? query.eventId : ''
+        eventId: typeof query.eventId === 'string' ? query.eventId : '',
+        reminderId: typeof query.reminderId === 'string' ? query.reminderId : ''
       }
       const selectedDate = isValidDate(query.date) && query.date <= this.data.today ? query.date : this.data.today
       const selectedType = this._query.eventType
@@ -241,7 +303,10 @@ function createTreatmentRecordPageDefinition(options = {}) {
       this._loadToken = token
       this.setData({ viewState: 'loading', inlineError: '' })
       const controller = createTreatmentRecordController({
-        journeyRepository: getJourney(), healthRepository: getHealth(), now
+        journeyRepository: getJourney(),
+        healthRepository: getHealth(),
+        reminderRepository: getReminders(),
+        now
       })
       const result = await controller.load(this._query || {})
       if (token !== this._loadToken) return
@@ -276,6 +341,8 @@ function createTreatmentRecordPageDefinition(options = {}) {
         selectedTypeLabel: TYPE_OPTIONS.find((item) => item.id === draft.eventType)?.label || '',
         eventId: result.data.eventId,
         expectedRevision: result.data.expectedRevision,
+        sourceReminderId: result.data.sourceReminderId || '',
+        sourceReminderRevision: result.data.sourceReminderRevision ?? null,
         selectedDate: result.data.selectedDate,
         selectedTime: result.data.selectedTime,
         draft,
@@ -324,7 +391,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
     },
 
     onChangeType() {
-      if (this.data.mode === 'edit') return
+      if (this.data.mode === 'edit' || this.data.sourceReminderId) return
       this.setData({ step: 'type', inlineError: '' })
     },
 
@@ -447,12 +514,17 @@ function createTreatmentRecordPageDefinition(options = {}) {
       this.setData({ isSaving: true, inlineError: '' })
       const input = eventInput(draftBeforeSave, this.data.selectedDate, this.data.selectedTime)
       const controller = createTreatmentRecordController({
-        journeyRepository: getJourney(), healthRepository: getHealth(), now
+        journeyRepository: getJourney(),
+        healthRepository: getHealth(),
+        reminderRepository: getReminders(),
+        now
       })
       const pending = controller.save({
         mode: this.data.mode,
         eventId: this.data.eventId,
         expectedRevision: this.data.expectedRevision,
+        reminderId: this.data.sourceReminderId,
+        sourceReminderRevision: this.data.sourceReminderRevision,
         input
       })
       this._savePromise = pending
@@ -481,6 +553,7 @@ module.exports = {
   createTreatmentRecordController,
   createTreatmentRecordPageDefinition,
   emptyDraft,
+  draftFromReminder,
   eventInput,
   isValidDate,
   localDateAndTime

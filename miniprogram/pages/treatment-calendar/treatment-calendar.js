@@ -17,6 +17,7 @@ const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
 const RECORD_ROUTE = '/pages/treatment-record/treatment-record'
 const DETAIL_ROUTE = '/pages/treatment-record-detail/treatment-record-detail'
 const REMINDER_ROUTE = '/pages/treatment-reminder/treatment-reminder'
+const REMINDER_DETAIL_ROUTE = '/pages/treatment-reminder-detail/treatment-reminder-detail'
 const JOURNEY_ROUTE = '/pages/journey/journey'
 const PROFILE_ROUTE = '/pages/profile/profile'
 
@@ -338,7 +339,7 @@ function createTreatmentCalendarPageDefinition(options = {}) {
     onReminderSelect(event) {
       const reminderId = event?.currentTarget?.dataset?.reminderId
       if (typeof reminderId !== 'string' || !reminderId) return
-      navigateTo({ url: `${REMINDER_ROUTE}?reminderId=${encodeURIComponent(reminderId)}` })
+      navigateTo({ url: `${REMINDER_DETAIL_ROUTE}?reminderId=${encodeURIComponent(reminderId)}` })
     },
 
     onNavSelect(event) {
@@ -355,6 +356,7 @@ module.exports = {
   DETAIL_ROUTE,
   LEGEND_ITEMS,
   RECORD_ROUTE,
+  REMINDER_DETAIL_ROUTE,
   REMINDER_ROUTE,
   createTreatmentCalendarController,
   createTreatmentCalendarPageDefinition,

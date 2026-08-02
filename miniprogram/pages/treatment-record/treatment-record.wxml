@@ -26,6 +26,11 @@
       </view>
     </view>
 
+    <view wx:if="{{sourceReminderId}}" class="record-page__source-reminder">
+      <text class="record-page__source-title">从未来安排带入</text>
+      <text class="record-page__source-copy">名称和备注已帮你带入，请把日期、时间与实际发生的情况确认后再保存。</text>
+    </view>
+
     <view wx:if="{{step === 'type'}}" class="record-page__type-grid">
       <button wx:for="{{typeOptions}}" wx:key="id" class="record-page__type record-page__type--{{item.id}}" data-event-type="{{item.id}}" bindtap="onTypeSelect">
         <view class="record-page__type-mark"><view class="record-page__type-mark-inner"></view></view>
@@ -40,7 +45,7 @@
     <block wx:else>
       <view class="record-page__selected-type">
         <text class="record-page__selected-label">当前记录：{{selectedTypeLabel}}</text>
-        <button wx:if="{{mode !== 'edit'}}" class="record-page__change" bindtap="onChangeType">换一种</button>
+        <button wx:if="{{mode !== 'edit' && !sourceReminderId}}" class="record-page__change" bindtap="onChangeType">换一种</button>
       </view>
 
       <view wx:if="{{draft.eventType !== 'emotion'}}" class="record-page__card">

@@ -27,11 +27,30 @@ function dependencies(healthOverrides = {}) {
     listRecentCatalogItems: async () => ({ ok: true, data: [] }),
     markCatalogItemUsed: async () => ({ ok: true, data: [] })
   }, healthOverrides)
+  const reminderRepository = {
+    getReminder: async () => ({ ok: false, error: { code: 'NOT_FOUND', message: '提醒不存在。' } }),
+    completeReminder: async () => ({ ok: true, data: {} })
+  }
   return {
     getJourneyRepository: () => journeyRepository,
     getHealthEventRepository: () => healthRepository,
+    getTreatmentReminderRepository: () => reminderRepository,
     now: () => new Date(2026, 7, 2, 10, 20).getTime(),
     redirectTo: () => true
+  }
+}
+
+function storedMedicationReminder() {
+  return {
+    reminderId: 'rmd_20260802_a123456789',
+    revision: 3,
+    status: 'active',
+    eventType: 'medication',
+    stageId: 'radio-chemo-adjuvant',
+    catalogItemId: 'med-endocrine-letrozole',
+    labelSnapshot: '来曲唑',
+    details: { doseValue: '1', doseUnit: '片', route: '口服' },
+    note: '原提醒内容'
   }
 }
 
@@ -180,4 +199,90 @@ test('edit mode preserves revision and updates the existing stable id', async ()
   assert.equal(result.ok, true)
   assert.equal(calls[0][0], 'evt_20260802_saved123')
   assert.equal(calls[0][2], 4)
+})
+
+test('reminder prefill keeps snapshot but defaults actual occurrence to now', async () => {
+  const deps = dependencies()
+  const reminder = storedMedicationReminder()
+  const result = await createTreatmentRecordController({
+    journeyRepository: deps.getJourneyRepository(),
+    healthRepository: deps.getHealthEventRepository(),
+    reminderRepository: {
+      getReminder: async () => ({ ok: true, data: reminder })
+    },
+    now: deps.now
+  }).load({ reminderId: reminder.reminderId })
+
+  assert.equal(result.ok, true)
+  assert.equal(result.data.draft.catalogItemId, 'med-endocrine-letrozole')
+  assert.equal(result.data.draft.labelSnapshot, '来曲唑')
+  assert.equal(result.data.selectedDate, '2026-08-02')
+  assert.equal(result.data.selectedTime, '10:20')
+  assert.equal(result.data.sourceReminderRevision, 3)
+})
+
+test('failed health-event save leaves source reminder active', async () => {
+  let completionCalls = 0
+  const deps = dependencies({
+    createHealthEvent: async () => ({ ok: false, error: { message: '没有保存成功，请再试一次。' } })
+  })
+  const controller = createTreatmentRecordController({
+    journeyRepository: deps.getJourneyRepository(),
+    healthRepository: deps.getHealthEventRepository(),
+    reminderRepository: {
+      completeReminder: async () => { completionCalls += 1; return { ok: true, data: {} } }
+    },
+    now: deps.now
+  })
+  const result = await controller.save({
+    mode: 'create',
+    reminderId: 'rmd_20260802_a123456789',
+    sourceReminderRevision: 3,
+    input: {
+      ...readyMedicationPage(createTreatmentRecordPageDefinition(deps)).data.draft,
+      occurredAt: deps.now(),
+      localDate: '2026-08-02',
+      localTime: '10:20',
+      timezoneOffset: new Date(deps.now()).getTimezoneOffset()
+    }
+  })
+  assert.equal(result.ok, false)
+  assert.equal(completionCalls, 0)
+})
+
+test('successful event save then completes the source reminder with the stable event id', async () => {
+  const calls = []
+  const deps = dependencies({
+    createHealthEvent: async (input) => {
+      calls.push(['event', input])
+      return { ok: true, data: { eventId: 'evt_20260802_saved123', ...input } }
+    }
+  })
+  const controller = createTreatmentRecordController({
+    journeyRepository: deps.getJourneyRepository(),
+    healthRepository: deps.getHealthEventRepository(),
+    reminderRepository: {
+      completeReminder: async (...args) => {
+        calls.push(['complete', ...args])
+        return { ok: true, data: { status: 'completed' } }
+      }
+    },
+    now: deps.now
+  })
+  const result = await controller.save({
+    mode: 'create',
+    reminderId: 'rmd_20260802_a123456789',
+    sourceReminderRevision: 3,
+    input: {
+      ...readyMedicationPage(createTreatmentRecordPageDefinition(deps)).data.draft,
+      occurredAt: deps.now(),
+      localDate: '2026-08-02',
+      localTime: '10:20',
+      timezoneOffset: new Date(deps.now()).getTimezoneOffset()
+    }
+  })
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(calls.map((call) => call[0]), ['event', 'complete'])
+  assert.deepEqual(calls[1].slice(1), ['rmd_20260802_a123456789', 'evt_20260802_saved123', 3])
 })

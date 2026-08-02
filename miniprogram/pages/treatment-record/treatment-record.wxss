@@ -12,6 +12,10 @@
 .record-page__picker { min-height: 76rpx; box-sizing: border-box; padding: 0 22rpx; border: 1rpx solid #d8cec0; border-radius: 22rpx; background: #fffaf4; color: var(--ink); font-size: 26rpx; line-height: 76rpx; }
 .record-page__picker--full { width: 100%; min-height: 88rpx; line-height: 88rpx; }
 .record-page__type-grid { display: grid; gap: 18rpx; margin-top: 24rpx; }
+.record-page__source-reminder { position: relative; z-index: 1; margin-top: 20rpx; padding: 22rpx 24rpx; border: 1rpx solid #cfd9c7; border-radius: 24rpx; background: #f1f6ed; }
+.record-page__source-title, .record-page__source-copy { display: block; }
+.record-page__source-title { color: #5f765a; font-size: 24rpx; font-weight: 600; }
+.record-page__source-copy { margin-top: 7rpx; color: #6f756a; font-size: 21rpx; line-height: 1.6; }
 .record-page__type { display: flex; width: 100%; min-height: 112rpx; box-sizing: border-box; align-items: center; margin: 0; padding: 20rpx 24rpx; border: 1rpx solid #ded4c7; border-radius: 28rpx; background: rgba(255,253,248,.94); text-align: left; box-shadow: 0 12rpx 26rpx rgba(90,72,54,.055); }
 .record-page__type-mark { display: flex; width: 62rpx; height: 62rpx; flex: 0 0 62rpx; align-items: center; justify-content: center; border-radius: 22rpx; background: #efeaf5; }
 .record-page__type-mark-inner { width: 22rpx; height: 22rpx; border: 4rpx solid #8e80ae; border-radius: 50%; }
