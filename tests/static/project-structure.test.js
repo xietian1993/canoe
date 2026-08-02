@@ -19,3 +19,24 @@ test('science library remains static, local and permission free', () => {
     .join('\n')
   assert.doesNotMatch(source, /wx\.request|wx\.cloud|web-view|requiredPrivateInfos|setStorage|setStorageSync/)
 })
+
+test('page modules only require paths that resolve to JavaScript files in the WeChat runtime', () => {
+  const pagesRoot = path.join(__dirname, '../../miniprogram/pages')
+  const pageScripts = fs.readdirSync(pagesRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => path.join(pagesRoot, entry.name, `${entry.name}.js`))
+    .filter((filename) => fs.existsSync(filename))
+
+  const unresolvedImports = []
+  for (const filename of pageScripts) {
+    const source = fs.readFileSync(filename, 'utf8')
+    for (const match of source.matchAll(/require\((['"])(\.{1,2}\/[^'"]+)\1\)/g)) {
+      const importPath = path.resolve(path.dirname(filename), match[2])
+      const resolvesToFile = [importPath, `${importPath}.js`]
+        .some((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile())
+      if (!resolvesToFile) unresolvedImports.push(`${path.relative(pagesRoot, filename)}: ${match[2]}`)
+    }
+  }
+
+  assert.deepEqual(unresolvedImports, [])
+})

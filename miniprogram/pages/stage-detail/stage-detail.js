@@ -1,6 +1,6 @@
 const { getCanonicalStage } = require('../../domain/journey-view-model')
 const { getStageDetailContent } = require('../../content/stage-detail-content')
-const { getStageScienceCards } = require('../../content/science')
+const { getStageScienceCards } = require('../../content/science/index')
 const { SHORT_DISCLAIMER } = require('../../content/science/science-sources')
 
 const JOURNEY_ROUTE = '/pages/journey/journey'

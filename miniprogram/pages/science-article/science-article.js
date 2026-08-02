@@ -1,5 +1,5 @@
 const { STAGES } = require('../../domain/stages')
-const { getScienceArticle } = require('../../content/science')
+const { getScienceArticle } = require('../../content/science/index')
 const { EXTENDED_READING, FULL_DISCLAIMER } = require('../../content/science/science-sources')
 
 function decodeArticleId(value) {
