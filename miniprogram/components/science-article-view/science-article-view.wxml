@@ -6,6 +6,8 @@
     <text class="science-view__reading">约 {{article.readingMinutes}} 分钟 · 可离线阅读</text>
   </view>
 
+  <science-reader article="{{article}}" disclaimer="{{disclaimer}}" />
+
   <view wx:if="{{illustration && !illustrationFailed}}" class="science-view__illustration-card">
     <image class="science-view__illustration" src="{{illustration.src}}" mode="aspectFill" aria-label="{{illustration.alt}}" binderror="onIllustrationError" />
     <text class="science-view__illustration-alt">{{illustration.alt}}</text>

@@ -27,7 +27,7 @@ const EXPECTED_PAGES = [
   'pages/treatment-reminder-detail/treatment-reminder-detail',
   'pages/science-article/science-article'
 ]
-const EXPECTED_COMPONENTS = ['state-panel', 'privacy-card', 'bottom-nav', 'companion-card', 'stage-path', 'science-article-view']
+const EXPECTED_COMPONENTS = ['state-panel', 'privacy-card', 'bottom-nav', 'companion-card', 'stage-path', 'science-article-view', 'science-reader']
 const LOCAL_CLEAR_PAGES = ['pages/onboarding/onboarding', 'pages/profile/profile']
 const REQUIRED_BOUNDARY_COPY = [
   '这里不是诊疗工具',
@@ -720,10 +720,10 @@ function scanMiniProgram(rootDir, options = {}) {
   const registeredComponents = registeredComponentBundles.map((component) => component.name)
   const expectedComponents = [...EXPECTED_COMPONENTS].sort()
   if (JSON.stringify(actualComponentNames) !== JSON.stringify(expectedComponents)) {
-    errors.push('Component directory inventory must contain exactly the six MVP components')
+    errors.push('Component directory inventory must contain exactly the seven MVP components')
   }
   if (JSON.stringify(registeredComponents) !== JSON.stringify(expectedComponents)) {
-    errors.push('Registered components must be exactly the six MVP components')
+    errors.push('Registered components must be exactly the seven MVP components')
   }
   const componentResult = verifyComponents(rootDir, expectedComponents)
   errors.push(...componentResult.errors)

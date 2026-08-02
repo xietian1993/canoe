@@ -74,7 +74,7 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
     'pages/treatment-reminder-detail/treatment-reminder-detail',
     'pages/science-article/science-article'
   ])
-  assert.equal(result.registeredComponents.length, 6)
+  assert.equal(result.registeredComponents.length, 7)
   assert.equal(result.assets.length, 11)
   assert.equal(Object.hasOwn(appConfig, 'permission'), false)
   assert.equal(Object.hasOwn(appConfig, 'requiredPrivateInfos'), false)
@@ -351,7 +351,7 @@ test('scanner follows nested usingComponents before scanning component controls'
 
     const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
 
-    assert.equal(result.registeredComponents.length, 6)
+    assert.equal(result.registeredComponents.length, 7)
     assert.deepEqual(result.forbiddenCopy, ['私聊'])
   } finally {
     removeFixture(fixtureRoot)
@@ -445,7 +445,7 @@ test('scanner rejects a component inventory that is not registered by the five p
 
     const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
 
-    assert.match(result.errors.join('\n'), /Registered components must be exactly the six MVP components/)
+    assert.match(result.errors.join('\n'), /Registered components must be exactly the seven MVP components/)
   } finally {
     removeFixture(fixtureRoot)
   }
@@ -479,7 +479,7 @@ test('verifier CLI prints deterministic handoff counts and pass result', () => {
 
   assert.equal(run.status, 0, run.stderr)
   assert.match(run.stdout, /^pages=13$/m)
-  assert.match(run.stdout, /^components=6$/m)
+  assert.match(run.stdout, /^components=7$/m)
   assert.match(run.stdout, /^assets=11$/m)
   assert.match(run.stdout, /^package_bytes=\d+$/m)
   assert.match(run.stdout, /^science_assets=61$/m)

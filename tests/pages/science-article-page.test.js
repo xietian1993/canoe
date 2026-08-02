@@ -15,7 +15,7 @@ test('resolves a published article with source snapshots and full disclaimer', (
   assert.ok(view.article.sources.length >= 2)
   assert.match(view.disclaimer, /不能替代执业医师/)
   assert.equal(view.extendedReading[0].publisher, '清华大学出版社')
-  assert.equal(view.illustration, null)
+  assert.equal(view.illustration.reviewStatus, 'approved')
 })
 
 test('shared article view owns illustration fallback and complete article body', () => {
@@ -30,6 +30,7 @@ test('shared article view owns illustration fallback and complete article body',
   assert.match(wxml, /公开来源/)
   assert.match(wxml, /科普示意图/)
   assert.match(wxml, /插图暂时无法显示/)
+  assert.match(wxml, /<science-reader/)
 })
 
 test('returns a recoverable state for unknown or malformed ids', () => {
