@@ -8,12 +8,13 @@
 
   <view class="privacy-page__card">
     <text class="privacy-page__card-title">保存哪些信息</text>
-    <text class="privacy-page__copy">治疗阶段、自定义感受、每天的一小步文字，以及最近一次选择的陪伴感受。它们属于医疗健康相关信息，仅保存在当前设备的微信小程序缓存中。</text>
+    <text class="privacy-page__copy">治疗阶段、自定义感受、治疗日历里的用药、检查、治疗、手术和情绪记录，以及最近一次选择的陪伴感受。它们属于医疗健康相关信息，仅保存在当前设备的微信小程序缓存中。当前记录不会上传。</text>
+    <text class="privacy-page__copy">本机缓存不是医疗档案备份。卸载小程序、清理微信数据或更换设备后，记录可能无法恢复。</text>
   </view>
 
   <view class="privacy-page__card">
     <text class="privacy-page__card-title">不会收集什么</text>
-    <text class="privacy-page__copy">首发体验版不读取手机号、通讯录、相册、相机、微信昵称或真实头像，不申请定位，也不上传病历、诊断报告或用药信息。</text>
+    <text class="privacy-page__copy">首发体验版不读取手机号、通讯录、微信昵称或真实头像，不申请定位，不请求相机、相册或 OCR，也不上传病历、诊断报告或用药信息。</text>
   </view>
 
   <view class="privacy-page__card">

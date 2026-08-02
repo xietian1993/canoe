@@ -12,7 +12,7 @@ const journeyStyle = path.join(rootDir, 'miniprogram/pages/journey/journey.wxss'
 const journeyConfig = path.join(rootDir, 'miniprogram/pages/journey/journey.json')
 const detailPage = path.join(rootDir, 'miniprogram/pages/stage-detail/stage-detail.wxml')
 
-test('journey verifier confirms all seven quick-release pages have complete native bundles', () => {
+test('journey verifier confirms all ten treatment-record pages have complete native bundles', () => {
   const result = verifyJourneyPages(rootDir)
 
   assert.equal(result.ok, true, result.errors.join('\n'))
@@ -23,7 +23,10 @@ test('journey verifier confirms all seven quick-release pages have complete nati
     'pages/progress/progress',
     'pages/companion/companion',
     'pages/profile/profile',
-    'pages/privacy/privacy'
+    'pages/privacy/privacy',
+    'pages/treatment-calendar/treatment-calendar',
+    'pages/treatment-record/treatment-record',
+    'pages/treatment-record-detail/treatment-record-detail'
   ])
 })
 

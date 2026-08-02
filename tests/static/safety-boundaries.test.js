@@ -36,7 +36,10 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
     'pages/progress/progress',
     'pages/companion/companion',
     'pages/profile/profile',
-    'pages/privacy/privacy'
+    'pages/privacy/privacy',
+    'pages/treatment-calendar/treatment-calendar',
+    'pages/treatment-record/treatment-record',
+    'pages/treatment-record-detail/treatment-record-detail'
   ])
   assert.equal(result.registeredComponents.length, 5)
   assert.equal(result.assets.length, 11)
@@ -198,7 +201,7 @@ test('scanner requires the registered companion component to disclose its platfo
   }
 })
 
-test('scanner requires the user-facing local data clear entry on both recovery surfaces', () => {
+test('scanner requires the user-facing local data clear entry on onboarding and profile', () => {
   const fixtureRoot = makeFixture()
   try {
     const onboardingPage = path.join(fixtureRoot, 'miniprogram/pages/onboarding/onboarding.wxml')
@@ -233,10 +236,10 @@ test('scanner rejects an onboarding clear label whose tap binding was removed', 
   }
 })
 
-test('scanner rejects a progress clear label bound to the wrong tap handler', () => {
+test('scanner rejects a profile clear label bound to the wrong tap handler', () => {
   const fixtureRoot = makeFixture()
   try {
-    const progressPage = path.join(fixtureRoot, 'miniprogram/pages/progress/progress.wxml')
+    const progressPage = path.join(fixtureRoot, 'miniprogram/pages/profile/profile.wxml')
     const source = fs.readFileSync(progressPage, 'utf8')
     const mutated = source.replace('bindtap="onClearLocalData"', 'bind:tap="onSomethingElse"')
     assert.match(mutated, /清除本机数据/)
@@ -244,8 +247,8 @@ test('scanner rejects a progress clear label bound to the wrong tap handler', ()
 
     const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
 
-    assert.deepEqual(result.missingLocalClearPages, ['pages/progress/progress'])
-    assert.match(result.errors.join('\n'), /Missing local clear action: pages\/progress\/progress/)
+    assert.deepEqual(result.missingLocalClearPages, ['pages/profile/profile'])
+    assert.match(result.errors.join('\n'), /Missing local clear action: pages\/profile\/profile/)
   } finally {
     removeFixture(fixtureRoot)
   }
@@ -254,7 +257,7 @@ test('scanner rejects a progress clear label bound to the wrong tap handler', ()
 test('scanner accepts the colon-form tap binding for an actionable clear control', () => {
   const fixtureRoot = makeFixture()
   try {
-    const progressPage = path.join(fixtureRoot, 'miniprogram/pages/progress/progress.wxml')
+    const progressPage = path.join(fixtureRoot, 'miniprogram/pages/profile/profile.wxml')
     const source = fs.readFileSync(progressPage, 'utf8')
     fs.writeFileSync(progressPage, source.replace('bindtap="onClearLocalData"', 'bind:tap="onClearLocalData"'))
 
@@ -409,7 +412,7 @@ test('verifier CLI prints deterministic handoff counts and pass result', () => {
   })
 
   assert.equal(run.status, 0, run.stderr)
-  assert.match(run.stdout, /^pages=7$/m)
+  assert.match(run.stdout, /^pages=10$/m)
   assert.match(run.stdout, /^components=5$/m)
   assert.match(run.stdout, /^assets=11$/m)
   assert.match(run.stdout, /^package_bytes=\d+$/m)

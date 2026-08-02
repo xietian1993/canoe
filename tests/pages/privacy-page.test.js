@@ -23,7 +23,10 @@ test('privacy page clearly documents local storage, user rights and content gove
     '你的权利',
     '内容治理与纠错',
     '不开放跨用户交流',
-    '不申请定位'
+    '不申请定位',
+    '本机缓存不是医疗档案备份',
+    '不请求相机、相册或 OCR',
+    '当前记录不会上传'
   ]) assert.match(source, new RegExp(copy))
 })
 

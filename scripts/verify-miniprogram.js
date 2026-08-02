@@ -18,15 +18,18 @@ const EXPECTED_PAGES = [
   'pages/progress/progress',
   'pages/companion/companion',
   'pages/profile/profile',
-  'pages/privacy/privacy'
+  'pages/privacy/privacy',
+  'pages/treatment-calendar/treatment-calendar',
+  'pages/treatment-record/treatment-record',
+  'pages/treatment-record-detail/treatment-record-detail'
 ]
 const EXPECTED_COMPONENTS = ['state-panel', 'privacy-card', 'bottom-nav', 'companion-card', 'stage-path']
-const LOCAL_CLEAR_PAGES = ['pages/onboarding/onboarding', 'pages/progress/progress', 'pages/profile/profile']
+const LOCAL_CLEAR_PAGES = ['pages/onboarding/onboarding', 'pages/profile/profile']
 const REQUIRED_BOUNDARY_COPY = [
   '这里不是诊疗工具',
   '健康信息属于敏感个人信息',
   '科普信息，不替代个体诊疗建议',
-  '只记录给自己',
+  '这些内容只保存在当前设备',
   '重新加载',
   '平台虚拟陪伴员',
   '首发体验版不开放跨用户交流',
@@ -684,7 +687,7 @@ function scanMiniProgram(rootDir, options = {}) {
   errors.push(...projectResult.errors)
   const registeredPages = projectResult.pages
   if (JSON.stringify(registeredPages) !== JSON.stringify(EXPECTED_PAGES)) {
-    errors.push('miniprogram/app.json must register exactly the seven quick-release pages')
+    errors.push('miniprogram/app.json must register exactly the ten treatment-record pages')
   }
   const componentsDir = path.join(rootDir, 'miniprogram', 'components')
   let actualComponentNames = []
@@ -756,13 +759,16 @@ function verifyJourneyPages(rootDir) {
   const expectedPages = EXPECTED_PAGES
   const errors = [...projectResult.errors]
   if (JSON.stringify(projectResult.pages) !== JSON.stringify(expectedPages)) {
-    errors.push('miniprogram/app.json must register exactly the seven quick-release pages')
+    errors.push('miniprogram/app.json must register exactly the ten treatment-record pages')
   }
 
   const journeyFile = path.join(rootDir, 'miniprogram/pages/journey/journey.wxml')
   const journeyLogicFile = path.join(rootDir, 'miniprogram/pages/journey/journey.js')
   const detailFile = path.join(rootDir, 'miniprogram/pages/stage-detail/stage-detail.wxml')
   const progressFile = path.join(rootDir, 'miniprogram/pages/progress/progress.wxml')
+  const calendarFile = path.join(rootDir, 'miniprogram/pages/treatment-calendar/treatment-calendar.wxml')
+  const recordFile = path.join(rootDir, 'miniprogram/pages/treatment-record/treatment-record.wxml')
+  const recordDetailFile = path.join(rootDir, 'miniprogram/pages/treatment-record-detail/treatment-record-detail.wxml')
   const companionFile = path.join(rootDir, 'miniprogram/pages/companion/companion.wxml')
   const requiredJourneyCopy = ['慢慢走，也是在向前', '查看这个阶段', '记录今天的一小步', '我想被陪一会儿', '了解这一站']
   const requiredDetailCopy = [
@@ -795,18 +801,27 @@ function verifyJourneyPages(rootDir) {
   }
   try {
     const progressSource = fs.readFileSync(progressFile, 'utf8')
-    for (const copy of ['只记录给自己', 'maxlength="200"']) {
-      if (!progressSource.includes(copy)) errors.push(`Missing private progress copy: ${copy}`)
-    }
-    if (/<switch\b|分享|公开/.test(progressSource)) {
-      errors.push('private progress includes an unavailable sharing control')
-    }
-    const progressInputs = progressSource.match(/<input\b[^>]*>/g) || []
-    if (progressInputs.some((inputTag) => !/bindinput="onCustomMoodInput"/.test(inputTag))) {
-      errors.push('private progress input must remain scoped to saved custom moods')
-    }
+    if (!progressSource.includes('正在打开新的记录页')) errors.push('Legacy progress route must explain its compatibility redirect')
+    if (/<(?:input|textarea|form)\b|bindtap="onSave"/.test(progressSource)) errors.push('Legacy progress route must not retain a writable form')
   } catch (error) {
     errors.push(`Unable to inspect progress page: ${error}`)
+  }
+  try {
+    const calendarSource = fs.readFileSync(calendarFile, 'utf8')
+    const recordSource = fs.readFileSync(recordFile, 'utf8')
+    const detailSource = fs.readFileSync(recordDetailFile, 'utf8')
+    for (const copy of ['治疗记录', '回到今天', '新增治疗记录', 'active="record"']) {
+      if (!calendarSource.includes(copy)) errors.push(`Missing treatment calendar copy: ${copy}`)
+    }
+    for (const copy of ['这些内容只保存在当前设备', '不代表治疗建议', '保存这条记录']) {
+      if (!recordSource.includes(copy)) errors.push(`Missing treatment record boundary: ${copy}`)
+    }
+    if (!/maxlength="500"/.test(recordSource)) errors.push('Treatment record text must keep its 500-character bound')
+    for (const copy of ['只保存在当前设备', '修改这条记录', '删除记录']) {
+      if (!detailSource.includes(copy)) errors.push(`Missing treatment record detail copy: ${copy}`)
+    }
+  } catch (error) {
+    errors.push(`Unable to inspect treatment record pages: ${error}`)
   }
   try {
     const companionStateFile = path.join(rootDir, 'miniprogram/domain/companion-state.js')

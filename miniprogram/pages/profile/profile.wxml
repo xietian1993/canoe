@@ -36,7 +36,8 @@
 
     <view class="profile__card">
       <text class="profile__card-title">隐私与用户权利</text>
-      <text class="profile__card-copy">查看信息如何保存、如何撤回同意，以及如何清除当前设备上的全部记录。</text>
+      <text class="profile__card-copy">查看信息如何保存、如何撤回同意，以及如何清除当前设备上的全部记录。当前记录不会上传。</text>
+      <text class="profile__card-copy">本机缓存不是医疗档案备份。卸载小程序、清理微信数据或更换设备后，记录可能无法恢复。</text>
       <button class="profile__row" bindtap="onOpenPrivacy">
         <text>隐私与数据说明</text><text>›</text>
       </button>

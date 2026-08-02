@@ -47,6 +47,8 @@ test('profile page exposes the complete minimum account and data-rights surface'
 
   assert.match(source, /open-type="feedback"/)
   assert.match(source, /bindtap="onClearLocalData"/)
+  assert.match(source, /本机缓存不是医疗档案备份/)
+  assert.match(source, /当前记录不会上传/)
   assert.doesNotMatch(source, /广场|加入小组|查看名单/)
 })
 

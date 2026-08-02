@@ -14,7 +14,11 @@ const STORAGE_KEYS = Object.freeze({
   journeyRecords: 'canoe:v1:journey-records',
   customMoods: 'canoe:v1:custom-moods',
   companionFeeling: 'canoe:v1:companion-feeling',
-  supportGroupMembership: 'canoe:v1:support-group-membership'
+  supportGroupMembership: 'canoe:v1:support-group-membership',
+  healthEvents: 'canoe:v2:health-events',
+  healthEventSyncMeta: 'canoe:v2:health-event-sync-meta',
+  journeyMigration: 'canoe:v2:journey-migration',
+  treatmentCatalogRecent: 'canoe:v2:treatment-catalog-recent'
 })
 
 function success(data) {

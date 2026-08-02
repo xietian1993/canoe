@@ -322,7 +322,11 @@ test('clear attempts every key and fails calmly when one removal is partial', as
     'canoe:v1:journey-records',
     'canoe:v1:custom-moods',
     'canoe:v1:companion-feeling',
-    'canoe:v1:support-group-membership'
+    'canoe:v1:support-group-membership',
+    'canoe:v2:health-events',
+    'canoe:v2:health-event-sync-meta',
+    'canoe:v2:journey-migration',
+    'canoe:v2:treatment-catalog-recent'
   ])
   assert.equal(result.ok, false)
   assert.equal(result.error.code, 'STORAGE_WRITE_FAILED')
@@ -360,8 +364,26 @@ test('clear verifies every key absent and reports residual values or read errors
     'canoe:v1:journey-records',
     'canoe:v1:custom-moods',
     'canoe:v1:companion-feeling',
-    'canoe:v1:support-group-membership'
+    'canoe:v1:support-group-membership',
+    'canoe:v2:health-events',
+    'canoe:v2:health-event-sync-meta',
+    'canoe:v2:journey-migration',
+    'canoe:v2:treatment-catalog-recent'
   ])
+})
+
+test('clear removes cloud-ready health events, tombstones and device-only metadata', async () => {
+  const v2Keys = [
+    'canoe:v2:health-events',
+    'canoe:v2:health-event-sync-meta',
+    'canoe:v2:journey-migration',
+    'canoe:v2:treatment-catalog-recent'
+  ]
+  const storage = createMemoryStorage(Object.fromEntries(v2Keys.map((key) => [key, { present: true }])))
+  const repo = createLocalJourneyRepository({ storage })
+
+  assert.deepEqual(await repo.clearLocalDemoData(), { ok: true, data: null })
+  assert.deepEqual(v2Keys.map((key) => storage.get(key)), [undefined, undefined, undefined, undefined])
 })
 
 test('a partially failed clear remains retryable and succeeds only after verification', async () => {
