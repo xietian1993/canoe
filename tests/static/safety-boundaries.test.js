@@ -49,9 +49,16 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
   assert.deepEqual(result.missingLocalClearPages, [])
   assert.deepEqual(result.forbiddenCopy, [])
   assert.deepEqual(result.legacyLanguageCopy, [])
-  for (const copy of ['乳腺健康记录', '无论你正在筛查', '我现在所处的阶段']) {
+  for (const copy of [
+    '乳腺健康记录',
+    '无论你正在筛查、等待结果、接受治疗或进入随访',
+    '我现在所处的阶段',
+    '先选择你现在所处的阶段',
+    '我们不会自动替你同意'
+  ]) {
     assert.equal(REQUIRED_BOUNDARY_COPY.includes(copy), true, `missing inclusive boundary: ${copy}`)
   }
+  assert.equal(result.missingOnboardingGuideAction, false)
   assert.deepEqual(result.registeredPages, [
     'pages/onboarding/onboarding',
     'pages/journey/journey',
@@ -270,6 +277,24 @@ test('scanner rejects an onboarding clear label whose tap binding was removed', 
 
     assert.deepEqual(result.missingLocalClearPages, ['pages/onboarding/onboarding'])
     assert.match(result.errors.join('\n'), /Missing local clear action: pages\/onboarding\/onboarding/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner rejects onboarding guidance whose visible skip control lost its action', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const onboardingPage = path.join(fixtureRoot, 'miniprogram/pages/onboarding/onboarding.wxml')
+    const source = fs.readFileSync(onboardingPage, 'utf8')
+    const mutated = source.replace('bindtap="onSkipGuide"', '')
+    assert.match(mutated, /跳过引导/)
+    fs.writeFileSync(onboardingPage, mutated)
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.equal(result.missingOnboardingGuideAction, true)
+    assert.match(result.errors.join('\n'), /Missing actionable onboarding guide skip/)
   } finally {
     removeFixture(fixtureRoot)
   }

@@ -29,8 +29,10 @@ const LOCAL_CLEAR_PAGES = ['pages/onboarding/onboarding', 'pages/profile/profile
 const REQUIRED_BOUNDARY_COPY = [
   '这里不是诊疗工具',
   '乳腺健康记录',
-  '无论你正在筛查',
+  '无论你正在筛查、等待结果、接受治疗或进入随访',
   '我现在所处的阶段',
+  '先选择你现在所处的阶段',
+  '我们不会自动替你同意',
   '健康信息属于敏感个人信息',
   '一般健康科普',
   '这些内容只保存在当前设备',
@@ -316,12 +318,16 @@ function tokenizeWxmlElements(wxmlSource) {
   return nodes
 }
 
-function hasLocalClearAction(wxmlSource) {
+function hasAction(wxmlSource, label, handler) {
   return tokenizeWxmlElements(wxmlSource).some((element) => {
-    if (!element.descendantText.includes('清除本机数据')) return false
+    if (!element.descendantText.includes(label)) return false
     const tapHandler = element.attributeMap.bindtap || element.attributeMap['bind:tap']
-    return tapHandler === 'onClearLocalData'
+    return tapHandler === handler
   })
+}
+
+function hasLocalClearAction(wxmlSource) {
+  return hasAction(wxmlSource, '清除本机数据', 'onClearLocalData')
 }
 
 function detectForbiddenControlCopy(wxmlSource, jsSource) {
@@ -681,6 +687,7 @@ function scanMiniProgram(rootDir, options = {}) {
       registeredComponents: [],
       missingRequiredCopy: [],
       missingLocalClearPages: [],
+      missingOnboardingGuideAction: false,
       forbiddenCopy: [],
       legacyLanguageCopy: [],
       assets: [],
@@ -729,6 +736,11 @@ function scanMiniProgram(rootDir, options = {}) {
     return !source || !hasLocalClearAction(source.source)
   })
   for (const page of missingLocalClearPages) errors.push(`Missing local clear action: ${page}`)
+  const onboardingSuffix = path.join('miniprogram', 'pages/onboarding/onboarding.wxml')
+  const onboardingSource = sources.find((entry) => entry.filePath.endsWith(onboardingSuffix))
+  const missingOnboardingGuideAction = !onboardingSource
+    || !hasAction(onboardingSource.source, '跳过引导', 'onSkipGuide')
+  if (missingOnboardingGuideAction) errors.push('Missing actionable onboarding guide skip')
   const forbiddenCopy = [...new Set(sources.flatMap((entry) => {
     const isWxml = entry.filePath.endsWith('.wxml')
     return detectForbiddenControlCopy(isWxml ? entry.source : '', isWxml ? '' : entry.source)
@@ -762,6 +774,7 @@ function scanMiniProgram(rootDir, options = {}) {
     registeredComponents,
     missingRequiredCopy,
     missingLocalClearPages,
+    missingOnboardingGuideAction,
     forbiddenCopy,
     legacyLanguageCopy,
     assets: assetResult.assets,
