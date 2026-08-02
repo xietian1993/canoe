@@ -1,5 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
 
 const {
   createTreatmentRecordController,
@@ -57,6 +59,16 @@ function readyMedicationPage(definition) {
   }
   return page
 }
+
+test('catalog loop keeps conditional choices in an adjacent compiler-safe block', () => {
+  const source = fs.readFileSync(
+    path.resolve(__dirname, '../../miniprogram/pages/treatment-record/treatment-record.wxml'),
+    'utf8'
+  )
+
+  assert.match(source, /<block wx:for="\{\{item\.items\}\}"[^>]*>[\s\S]*?<button wx:if="\{\{!option\.manual\}\}"[\s\S]*?<button wx:else/)
+  assert.doesNotMatch(source, /<button[^>]*wx:for="\{\{item\.items\}\}"[^>]*wx:if=/)
+})
 
 test('plain create starts on type step and emotion deep link starts on form', () => {
   const definition = createTreatmentRecordPageDefinition(dependencies())

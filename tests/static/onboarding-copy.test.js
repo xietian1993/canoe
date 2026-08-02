@@ -10,7 +10,7 @@ const {
   createStageEditController,
   profileCanEnterJourney
 } = require('../../miniprogram/pages/onboarding/onboarding')
-const { createProgressController, createProgressPageDefinition } = require('../../miniprogram/pages/progress/progress')
+const { createProfileController, createProfilePageDefinition } = require('../../miniprogram/pages/profile/profile')
 const { createLocalJourneyRepository } = require('../../miniprogram/repositories/local-journey-repository')
 const { CLEAR_LOCAL_ERROR, CLEAR_SUCCESS_NOTICE } = require('../../miniprogram/services/local-data-clear')
 
@@ -233,7 +233,7 @@ test('onboarding default modal boundary settles promise confirm, cancel and reje
   assert.deepEqual(calls, ['clear'])
 })
 
-test('partial progress clear can recover through ungated onboarding without consent or stage writes', async () => {
+test('partial profile clear can recover through ungated onboarding without consent or stage writes', async () => {
   const values = new Map([
     ['canoe:v1:profile', { stageId: 'surgery-recovery' }],
     ['canoe:v1:consent', { accepted: true, version: 'v1', updatedAt: 1 }],
@@ -268,21 +268,21 @@ test('partial progress clear can recover through ungated onboarding without cons
     saveConsent: async () => { calls.push('consent'); throw new Error('must not write consent') },
     saveStage: async () => { calls.push('stage'); throw new Error('must not write stage') }
   }
-  const progressDefinition = createProgressPageDefinition({
+  const profileDefinition = createProfilePageDefinition({
     confirmClearLocalData: async () => true,
     getRepository: () => repository,
     reLaunchOnboarding: async () => { calls.push('relaunch'); return true }
   })
-  const progressPage = {
-    data: Object.assign({}, progressDefinition.data, { viewState: 'ready' }),
+  const profilePage = {
+    data: Object.assign({}, profileDefinition.data, { viewState: 'ready' }),
     setData(patch) { Object.assign(this.data, patch) }
   }
 
-  const partial = await progressDefinition.onClearLocalData.call(progressPage)
+  const partial = await profileDefinition.onClearLocalData.call(profilePage)
   assert.equal(partial.ok, false)
-  assert.equal(progressPage.data.clearError, CLEAR_LOCAL_ERROR)
+  assert.equal(profilePage.data.actionError, CLEAR_LOCAL_ERROR)
   assert.deepEqual([...values.keys()], ['canoe:v1:profile'])
-  assert.deepEqual(await createProgressController({ repository }).load(), {
+  assert.deepEqual(await createProfileController({ repository }).load(), {
     ok: true,
     data: { redirectToOnboarding: true }
   })

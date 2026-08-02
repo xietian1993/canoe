@@ -50,8 +50,10 @@
         <view wx:for="{{catalogSections}}" wx:key="id" class="record-page__catalog-section">
           <text class="record-page__catalog-title">{{item.title}}</text>
           <view class="record-page__chips">
-            <button wx:for="{{item.items}}" wx:for-item="option" wx:key="itemId" wx:if="{{!option.manual}}" class="record-page__chip {{draft.catalogItemId === option.itemId ? 'record-page__chip--active' : ''}}" data-item-id="{{option.itemId}}" data-label="{{option.label}}" bindtap="onCatalogSelect">{{option.label}}</button>
-            <button wx:else class="record-page__chip record-page__chip--manual" bindtap="onManualChoice">{{option.label}}</button>
+            <block wx:for="{{item.items}}" wx:for-item="option" wx:key="itemId">
+              <button wx:if="{{!option.manual}}" class="record-page__chip {{draft.catalogItemId === option.itemId ? 'record-page__chip--active' : ''}}" data-item-id="{{option.itemId}}" data-label="{{option.label}}" bindtap="onCatalogSelect">{{option.label}}</button>
+              <button wx:else class="record-page__chip record-page__chip--manual" bindtap="onManualChoice">{{option.label}}</button>
+            </block>
           </view>
         </view>
         <input wx:if="{{customLabelMode}}" class="record-page__input" value="{{draft.labelSnapshot}}" maxlength="60" placeholder="填写实际名称" bindinput="onManualLabelInput" />

@@ -21,14 +21,16 @@
 
 ## 自动化结果
 
-- `npm test`：待任务 10 记录。
-- `npm run verify`：待任务 10 记录。
-- JavaScript 语法检查：待任务 10 记录。
-- `git diff --check`：待任务 10 记录。
+- `npm test`：通过，191/191。
+- `npm run verify`：通过，`pages=10 components=5 assets=11 package_bytes=1423421 prototype_assets=17 RESULT=PASS`。
+- JavaScript 语法检查：通过，`miniprogram/`、`cloudfunctions/`、`scripts/` 和 `tests/` 中的 `.js` 文件均通过 `node --check`。
+- `git diff --check`：通过。
+- 微信开发者工具 CLI 预览编译：通过，AppID `wxb5e471c1eba2d869`，预览包 `1336527` bytes。
+- 交互式模拟器和真机 10 项验收：待手动执行，不以编译成功代替。
 
 ## 测试环境
 
-- 微信开发者工具版本：待记录。
+- 微信开发者工具版本：`2.01.2510290`。
 - 基础库版本：待记录。
 - iPhone 模拟器：待记录。
 - Android 模拟器：待记录。
