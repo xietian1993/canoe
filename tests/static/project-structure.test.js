@@ -33,6 +33,12 @@ test('science articles use eight ordinary stage subpackages', () => {
   }
 })
 
+test('science listening uses the reviewed official WechatSI plugin only', () => {
+  const app = JSON.parse(fs.readFileSync(path.join(__dirname, '../../miniprogram/app.json'), 'utf8'))
+  assert.deepEqual(app.plugins.WechatSI, { version: '0.3.5', provider: 'wx069ba97219f66d99' })
+  assert.equal(Object.keys(app.plugins).length, 1)
+})
+
 test('science library remains static, local and permission free', () => {
   const source = fs.readdirSync(path.join(__dirname, '../../miniprogram/content/science'))
     .filter((name) => name.endsWith('.js'))

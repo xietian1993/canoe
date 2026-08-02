@@ -861,7 +861,9 @@ function verifyJourneyPages(rootDir) {
     }
   }
   try {
-    const scienceSource = fs.readFileSync(scienceFile, 'utf8')
+    const scienceViewFile = path.join(rootDir, 'miniprogram/components/science-article-view/science-article-view.wxml')
+    const scienceReaderFile = path.join(rootDir, 'miniprogram/components/science-reader/science-reader.wxml')
+    const scienceSource = `${fs.readFileSync(scienceFile, 'utf8')}\n${fs.readFileSync(scienceViewFile, 'utf8')}\n${fs.readFileSync(scienceReaderFile, 'utf8')}`
     for (const copy of ['一般健康科普', '先看一分钟', '可以向医护团队询问什么', '公开来源', '资料整理复核', '延伸阅读', '请和自己的医疗团队一起确认']) {
       if (!scienceSource.includes(copy)) errors.push(`Missing science article copy: ${copy}`)
     }

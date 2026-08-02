@@ -23,5 +23,11 @@
     { "root": "subpackages/science-radio-chemo-adjuvant", "pages": ["pages/article/article"] },
     { "root": "subpackages/science-long-term-recovery", "pages": ["pages/article/article"] },
     { "root": "subpackages/science-follow-up-life", "pages": ["pages/article/article"] }
-  ]
+  ],
+  "plugins": {
+    "WechatSI": {
+      "version": "0.3.5",
+      "provider": "wx069ba97219f66d99"
+    }
+  }
 }
