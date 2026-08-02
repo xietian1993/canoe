@@ -39,9 +39,16 @@
       </view>
     </view>
 
-    <view wx:if="{{deviceMeta && deviceMeta.calendarState === 'added'}}" class="reminder-detail__calendar-state">
+    <view wx:if="{{calendarRecovery}}" class="reminder-detail__calendar-state reminder-detail__calendar-state--{{calendarRecovery.kind}}">
       <view class="reminder-detail__bell"><view></view></view>
-      <text>曾添加到手机系统日历。请在手机日历中确认、修改或删除对应事项。</text>
+      <view class="reminder-detail__recovery-copy">
+        <text class="reminder-detail__recovery-title">{{calendarRecovery.title}}</text>
+        <text class="reminder-detail__recovery-message">{{calendarRecovery.message}}</text>
+        <button wx:if="{{calendarRecovery.primaryAction === 'settings'}}" class="reminder-detail__recovery-action" bindtap="onOpenMiniProgramSettings">打开小程序设置</button>
+        <button wx:elif="{{calendarRecovery.primaryAction === 'retry'}}" class="reminder-detail__recovery-action" bindtap="onRetryPhoneCalendar">重新加入手机日历</button>
+        <button wx:if="{{calendarRecovery.kind === 'added' && !notificationHelpVisible}}" class="reminder-detail__help-action" bindtap="onShowNotificationHelp">没有收到日历提醒？</button>
+        <text wx:if="{{calendarRecovery.secondaryHint && (calendarRecovery.kind !== 'added' || notificationHelpVisible)}}" class="reminder-detail__recovery-hint">{{calendarRecovery.secondaryHint}}</text>
+      </view>
     </view>
 
     <text wx:if="{{actionMessage}}" class="reminder-detail__message" role="status">{{actionMessage}}</text>

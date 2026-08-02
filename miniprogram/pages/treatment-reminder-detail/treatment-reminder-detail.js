@@ -57,6 +57,41 @@ function presentReminder(reminder, now = Date.now()) {
   }
 }
 
+function calendarRecoveryFor(deviceMeta) {
+  if (!deviceMeta || typeof deviceMeta.calendarState !== 'string') return null
+  const states = {
+    added: {
+      kind: 'added',
+      title: '已经交给手机日历',
+      message: '请到手机日历中确认这项安排。之后修改或取消本机安排，不会自动修改手机日历中的事项。',
+      primaryAction: 'none',
+      secondaryHint: '如果没有收到提醒，可以检查 iPhone“设置 → 通知 → 日历”是否允许通知。'
+    },
+    denied: {
+      kind: 'permission',
+      title: '还差一步日历权限',
+      message: '这项安排仍已保存在轻舟陪伴。需要时可先打开小程序设置；也可以前往 iPhone“设置 → 隐私与安全性 → 日历 → 微信”允许访问。',
+      primaryAction: 'settings',
+      secondaryHint: '开启后回到这里，再点一次“加入手机日历并提醒”。'
+    },
+    unsupported: {
+      kind: 'unsupported',
+      title: '当前版本暂时无法加入日历',
+      message: '本机安排已经保留，可以更新微信后再试，也可以先在轻舟陪伴的记录日历中查看。',
+      primaryAction: 'none',
+      secondaryHint: ''
+    },
+    failed: {
+      kind: 'failed',
+      title: '这次还没有加入手机日历',
+      message: '本机安排和填写内容都已保留，可以检查系统日历权限后重新尝试。',
+      primaryAction: 'retry',
+      secondaryHint: '如果反复失败，可先更新微信，并确认 iPhone 已允许微信访问日历。'
+    }
+  }
+  return states[deviceMeta.calendarState] || null
+}
+
 function createTreatmentReminderDetailController(options = {}) {
   const repository = options.repository
   const now = typeof options.now === 'function' ? options.now : Date.now
@@ -117,6 +152,20 @@ function modalConfirmation(options) {
   })
 }
 
+function openMiniProgramSettings() {
+  return new Promise((resolve) => {
+    if (typeof wx === 'undefined' || typeof wx.openSetting !== 'function') {
+      resolve(false)
+      return
+    }
+    try {
+      wx.openSetting({ success: () => resolve(true), fail: () => resolve(false) })
+    } catch (error) {
+      resolve(false)
+    }
+  })
+}
+
 function createTreatmentReminderDetailPageDefinition(options = {}) {
   const getRepository = typeof options.getTreatmentReminderRepository === 'function'
     ? options.getTreatmentReminderRepository
@@ -145,6 +194,7 @@ function createTreatmentReminderDetailPageDefinition(options = {}) {
       })
   const navigateTo = typeof options.navigateTo === 'function' ? options.navigateTo : (value) => callWx('navigateTo', value)
   const redirectTo = typeof options.redirectTo === 'function' ? options.redirectTo : (value) => callWx('redirectTo', value)
+  const openSetting = typeof options.openSetting === 'function' ? options.openSetting : openMiniProgramSettings
 
   return {
     data: {
@@ -156,7 +206,9 @@ function createTreatmentReminderDetailPageDefinition(options = {}) {
       isCancelling: false,
       reminder: null,
       display: null,
-      deviceMeta: null
+      deviceMeta: null,
+      calendarRecovery: null,
+      notificationHelpVisible: false
     },
 
     onLoad(query = {}) {
@@ -181,7 +233,12 @@ function createTreatmentReminderDetailPageDefinition(options = {}) {
         this.setData({ viewState: 'error', errorMessage: result.error.message })
         return
       }
-      this.setData({ viewState: 'ready', ...result.data })
+      this.setData({
+        viewState: 'ready',
+        ...result.data,
+        calendarRecovery: calendarRecoveryFor(result.data.deviceMeta),
+        notificationHelpVisible: false
+      })
     },
 
     onRetry() { this.loadDetail() },
@@ -226,9 +283,30 @@ function createTreatmentReminderDetailPageDefinition(options = {}) {
       this.setData({
         isAddingCalendar: false,
         deviceMeta: saved.data,
+        calendarRecovery: calendarRecoveryFor(saved.data),
+        notificationHelpVisible: false,
         actionMessage: messages[saved.data.calendarState] || ''
       })
       return saved
+    },
+
+    async onOpenMiniProgramSettings() {
+      const opened = await openSetting()
+      this.setData({
+        actionMessage: opened
+          ? '已经打开微信设置页。设置完成后回到这里，再试一次加入手机日历。'
+          : '暂时没能直接打开设置页，可以按上面的 iPhone 设置路径手动开启。'
+      })
+      return opened
+    },
+
+    onShowNotificationHelp() {
+      this.setData({ notificationHelpVisible: true })
+    },
+
+    onRetryPhoneCalendar() {
+      if (typeof this.onAddToPhoneCalendar === 'function') return this.onAddToPhoneCalendar()
+      return undefined
     },
 
     async onCancel() {
@@ -258,6 +336,7 @@ module.exports = {
   EDIT_ROUTE,
   RECORD_ROUTE,
   buildDisplayFields,
+  calendarRecoveryFor,
   createTreatmentReminderDetailController,
   createTreatmentReminderDetailPageDefinition,
   presentReminder

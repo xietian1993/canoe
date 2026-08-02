@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 
 const { createTreatmentReminder } = require('../../miniprogram/domain/treatment-reminder')
 const {
+  calendarRecoveryFor,
   createTreatmentReminderDetailController,
   createTreatmentReminderDetailPageDefinition
 } = require('../../miniprogram/pages/treatment-reminder-detail/treatment-reminder-detail')
@@ -72,6 +73,36 @@ test('phone calendar action persists only device metadata after native success',
   assert.equal(deviceMeta.calendarState, 'added')
   assert.equal(page.data.reminder.calendarState, undefined)
   assert.equal(page.data.deviceMeta.calendarState, 'added')
+  assert.equal(page.data.calendarRecovery.kind, 'added')
+})
+
+test('calendar states map to actionable permission, retry and notification guidance', () => {
+  const denied = calendarRecoveryFor({ calendarState: 'denied', lastErrorCode: 'raw native error' })
+  const failed = calendarRecoveryFor({ calendarState: 'failed', lastErrorCode: 'another raw error' })
+  const added = calendarRecoveryFor({ calendarState: 'added', lastErrorCode: null })
+  const unsupported = calendarRecoveryFor({ calendarState: 'unsupported', lastErrorCode: null })
+
+  assert.equal(denied.kind, 'permission')
+  assert.equal(denied.primaryAction, 'settings')
+  assert.match(denied.message, /设置.*隐私与安全性.*日历.*微信/)
+  assert.doesNotMatch(denied.message, /raw native error/)
+  assert.equal(failed.primaryAction, 'retry')
+  assert.match(added.secondaryHint, /通知.*日历/)
+  assert.equal(unsupported.kind, 'unsupported')
+})
+
+test('permission recovery opens mini-program settings only after a user action', async () => {
+  let calls = 0
+  const definition = createTreatmentReminderDetailPageDefinition({
+    openSetting: async () => { calls += 1; return true }
+  })
+  const page = pageFor(definition, {
+    calendarRecovery: calendarRecoveryFor({ calendarState: 'denied' })
+  })
+
+  await definition.onOpenMiniProgramSettings.call(page)
+  assert.equal(calls, 1)
+  assert.match(page.data.actionMessage, /设置页/)
 })
 
 test('cancel warns about phone event but only cancels local reminder', async () => {
