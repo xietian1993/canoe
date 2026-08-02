@@ -48,3 +48,13 @@
 | breast-cancer-during-pregnancy | 完全着装的孕妇与产科、肿瘤科和新生儿团队协作 | PASS | PASS | 148KB | approved |
 | complementary-vs-alternative | 支持性做法与标准治疗并行，替代路径设温和防护栏 | PASS | PASS | 171KB | approved |
 | preparing-for-multidisciplinary-care | 病理、影像、用药和问题资料夹整理后进入团队会诊 | PASS | PASS | 154KB | approved |
+
+## 术前治疗
+
+| 文章 ID | 视觉概念 | 来源核对 | 禁止项 | 尺寸 | 状态 |
+| --- | --- | --- | --- | ---: | --- |
+| what-neoadjuvant-means | 评估、全身治疗、手术入口和团队复评在时间轴上衔接 | PASS | PASS | 159KB | approved |
+| why-treatment-before-surgery | 抽象反应信息、手术路径和团队资料作为三种可能用途 | PASS | PASS | 154KB | approved |
+| response-assessment | 基线与后续复评在相同框架内比较抽象几何令牌 | PASS | PASS | 155KB | approved |
+| pathological-complete-response | 影像设备、手术入口和术后病理复核概念依次呈现 | PASS | PASS | 152KB | approved |
+| record-and-communicate-during-neoadjuvant | 纯色令牌被放进空白记录册后带入医护沟通 | PASS | PASS | 160KB | approved |

@@ -119,7 +119,12 @@ const APPROVED_ARTICLE_IDS = new Set([
   'immunotherapy-boundaries',
   'breast-cancer-during-pregnancy',
   'complementary-vs-alternative',
-  'preparing-for-multidisciplinary-care'
+  'preparing-for-multidisciplinary-care',
+  'what-neoadjuvant-means',
+  'why-treatment-before-surgery',
+  'response-assessment',
+  'pathological-complete-response',
+  'record-and-communicate-during-neoadjuvant'
 ])
 
 const ILLUSTRATION_KEYS = Object.freeze([
