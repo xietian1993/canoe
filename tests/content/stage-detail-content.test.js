@@ -26,8 +26,9 @@ test('stage detail resolves only its own science cards and safe route', () => {
   assert.equal(detail.scienceCards.length, 8)
   assert.equal(detail.scienceCards[0].articleId, 'risk-factors-not-causes')
   assert.match(detail.scienceDisclaimer, /不能替代医生/)
-  assert.equal(buildScienceArticleRoute('dense-breasts-imaging'), '/pages/science-article/science-article?articleId=dense-breasts-imaging')
+  assert.equal(buildScienceArticleRoute('dense-breasts-imaging'), '/subpackages/science-check-waiting/pages/article/article?articleId=dense-breasts-imaging')
   assert.equal(buildScienceArticleRoute('../private'), null)
+  assert.equal(buildScienceArticleRoute('missing-article'), null)
 })
 
 test('unknown stages never receive generic medical content', () => {

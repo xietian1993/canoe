@@ -13,5 +13,15 @@
     "pages/treatment-reminder/treatment-reminder",
     "pages/treatment-reminder-detail/treatment-reminder-detail",
     "pages/science-article/science-article"
+  ],
+  "subPackages": [
+    { "root": "subpackages/science-check-waiting", "pages": ["pages/article/article"] },
+    { "root": "subpackages/science-diagnosis-understanding", "pages": ["pages/article/article"] },
+    { "root": "subpackages/science-treatment-planning", "pages": ["pages/article/article"] },
+    { "root": "subpackages/science-preoperative-treatment", "pages": ["pages/article/article"] },
+    { "root": "subpackages/science-surgery-recovery", "pages": ["pages/article/article"] },
+    { "root": "subpackages/science-radio-chemo-adjuvant", "pages": ["pages/article/article"] },
+    { "root": "subpackages/science-long-term-recovery", "pages": ["pages/article/article"] },
+    { "root": "subpackages/science-follow-up-life", "pages": ["pages/article/article"] }
   ]
 }

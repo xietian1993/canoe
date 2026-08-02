@@ -14,6 +14,25 @@ test('native shell declares onboarding and valid miniprogramRoot', () => {
   assert.equal(result.pages.at(-1), 'pages/science-article/science-article')
 })
 
+test('science articles use eight ordinary stage subpackages', () => {
+  const app = JSON.parse(fs.readFileSync(path.join(__dirname, '../../miniprogram/app.json'), 'utf8'))
+  assert.equal(app.subPackages.length, 8)
+  assert.deepEqual(app.subPackages.map((pack) => pack.root), [
+    'subpackages/science-check-waiting',
+    'subpackages/science-diagnosis-understanding',
+    'subpackages/science-treatment-planning',
+    'subpackages/science-preoperative-treatment',
+    'subpackages/science-surgery-recovery',
+    'subpackages/science-radio-chemo-adjuvant',
+    'subpackages/science-long-term-recovery',
+    'subpackages/science-follow-up-life'
+  ])
+  for (const pack of app.subPackages) {
+    assert.deepEqual(pack.pages, ['pages/article/article'])
+    assert.equal(Object.hasOwn(pack, 'independent'), false)
+  }
+})
+
 test('science library remains static, local and permission free', () => {
   const source = fs.readdirSync(path.join(__dirname, '../../miniprogram/content/science'))
     .filter((name) => name.endsWith('.js'))

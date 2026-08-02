@@ -1,5 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
 const {
   decodeArticleId,
   resolveScienceArticle,
@@ -13,6 +15,21 @@ test('resolves a published article with source snapshots and full disclaimer', (
   assert.ok(view.article.sources.length >= 2)
   assert.match(view.disclaimer, /不能替代执业医师/)
   assert.equal(view.extendedReading[0].publisher, '清华大学出版社')
+  assert.equal(view.illustration, null)
+})
+
+test('shared article view owns illustration fallback and complete article body', () => {
+  const root = path.join(__dirname, '../../miniprogram/components/science-article-view')
+  for (const extension of ['js', 'json', 'wxml', 'wxss']) {
+    assert.equal(fs.existsSync(path.join(root, `science-article-view.${extension}`)), true)
+  }
+  const wxml = fs.readFileSync(path.join(root, 'science-article-view.wxml'), 'utf8')
+  assert.match(wxml, /illustration\.alt/)
+  assert.match(wxml, /binderror="onIllustrationError"/)
+  assert.match(wxml, /先看一分钟/)
+  assert.match(wxml, /公开来源/)
+  assert.match(wxml, /科普示意图/)
+  assert.match(wxml, /插图暂时无法显示/)
 })
 
 test('returns a recoverable state for unknown or malformed ids', () => {

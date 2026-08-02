@@ -1,5 +1,6 @@
 const { STAGES } = require('../../domain/stages')
 const { getScienceArticle } = require('../../content/science/index')
+const { getScienceIllustration } = require('../../content/science/science-illustrations')
 const { EXTENDED_READING, FULL_DISCLAIMER } = require('../../content/science/science-sources')
 
 function decodeArticleId(value) {
@@ -15,11 +16,12 @@ function decodeArticleId(value) {
 function resolveScienceArticle(options = {}) {
   const articleId = decodeArticleId(options.articleId)
   const article = articleId ? getScienceArticle(articleId) : null
-  if (!article) return { viewState: 'not-found', article: null, stage: null, disclaimer: FULL_DISCLAIMER, extendedReading: EXTENDED_READING }
+  if (!article) return { viewState: 'not-found', article: null, stage: null, illustration: null, disclaimer: FULL_DISCLAIMER, extendedReading: EXTENDED_READING }
   return {
     viewState: 'ready',
     article,
     stage: STAGES.find((item) => item.id === article.stageId) || null,
+    illustration: getScienceIllustration(article.articleId),
     disclaimer: FULL_DISCLAIMER,
     extendedReading: EXTENDED_READING
   }
@@ -30,7 +32,7 @@ function createScienceArticlePageDefinition(dependencies = {}) {
   const showToast = dependencies.showToast || ((options) => wx.showToast(options))
   const navigateBack = dependencies.navigateBack || (() => wx.navigateBack())
   return {
-    data: { viewState: 'loading', article: null, stage: null, disclaimer: FULL_DISCLAIMER, extendedReading: EXTENDED_READING },
+    data: { viewState: 'loading', article: null, stage: null, illustration: null, disclaimer: FULL_DISCLAIMER, extendedReading: EXTENDED_READING },
     onLoad(options) { this.setData(resolveScienceArticle(options)) },
     onBack() { navigateBack() },
     async copySourceUrl(event) {

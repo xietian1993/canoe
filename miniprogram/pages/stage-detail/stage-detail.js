@@ -2,6 +2,7 @@ const { getCanonicalStage } = require('../../domain/journey-view-model')
 const { getStageDetailContent } = require('../../content/stage-detail-content')
 const { getStageScienceCards } = require('../../content/science/index')
 const { SHORT_DISCLAIMER } = require('../../content/science/science-sources')
+const { getScienceArticleRoute } = require('../../content/science/science-illustrations')
 
 const JOURNEY_ROUTE = '/pages/journey/journey'
 
@@ -24,8 +25,7 @@ function resolveStageDetail(stageId) {
 }
 
 function buildScienceArticleRoute(articleId) {
-  if (typeof articleId !== 'string' || !/^[a-z0-9][a-z0-9-]{2,79}$/.test(articleId)) return null
-  return `/pages/science-article/science-article?articleId=${encodeURIComponent(articleId)}`
+  return getScienceArticleRoute(articleId)
 }
 
 function returnToJourney() {

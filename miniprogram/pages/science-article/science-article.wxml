@@ -1,57 +1,8 @@
 <view class="science-page">
   <image class="science-page__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
   <view wx:if="{{viewState === 'ready'}}" class="science-page__content">
-    <view class="science-page__hero">
-      <text class="science-page__eyebrow">{{stage.label}} · 一般健康科普</text>
-      <text class="science-page__title">{{article.title}}</text>
-      <text class="science-page__description">{{article.description}}</text>
-      <text class="science-page__reading">约 {{article.readingMinutes}} 分钟 · 可离线阅读</text>
-    </view>
-
-    <view class="science-page__card science-page__minute">
-      <text class="science-page__heading">先看一分钟</text>
-      <view wx:for="{{article.oneMinuteSummary}}" wx:key="*this" class="science-page__bullet">
-        <text class="science-page__dot">•</text><text class="science-page__bullet-text">{{item}}</text>
-      </view>
-    </view>
-
-    <view wx:for="{{article.sections}}" wx:key="heading" class="science-page__section">
-      <text class="science-page__heading">{{item.heading}}</text>
-      <text wx:for="{{item.paragraphs}}" wx:for-item="paragraph" wx:key="*this" class="science-page__paragraph" user-select="true">{{paragraph}}</text>
-    </view>
-
-    <view class="science-page__card science-page__questions">
-      <text class="science-page__heading">可以向医护团队询问什么</text>
-      <text wx:for="{{article.questionsForCareTeam}}" wx:key="*this" class="science-page__question">{{index + 1}}. {{item}}</text>
-    </view>
-
-    <view class="science-page__sources">
-      <text class="science-page__heading">公开来源</text>
-      <view wx:for="{{article.sources}}" wx:key="sourceId" class="science-page__source">
-        <text class="science-page__source-title">{{item.institution}} · {{item.title}}（{{item.year}}）</text>
-        <text class="science-page__url" user-select="true">{{item.url}}</text>
-        <button class="science-page__copy" data-source-id="{{item.sourceId}}" bindtap="copySourceUrl">复制来源链接</button>
-      </view>
-    </view>
-
-    <view class="science-page__meta">
-      <text>内容版本 {{article.contentVersion}}</text>
-      <text>资料整理复核 {{article.reviewedAt}}</text>
-    </view>
-
-    <view class="science-page__reading-card">
-      <text class="science-page__heading">延伸阅读</text>
-      <text class="science-page__paragraph">《{{extendedReading[0].title}}》</text>
-      <text class="science-page__paragraph">作者：{{extendedReading[0].author}} · 出版社：{{extendedReading[0].publisher}} · {{extendedReading[0].year}} 年</text>
-      <text class="science-page__reading-boundary">{{extendedReading[0].usage}}；本页为独立改写，不是书中原文摘录。</text>
-    </view>
-
-    <view class="science-page__disclaimer">
-      <text class="science-page__heading">请和自己的医疗团队一起确认</text>
-      <text class="science-page__paragraph">{{disclaimer}}</text>
-    </view>
+    <science-article-view article="{{article}}" stage="{{stage}}" illustration="{{illustration}}" disclaimer="{{disclaimer}}" extended-reading="{{extendedReading}}" />
   </view>
-
   <view wx:else class="science-page__not-found">
     <text class="science-page__title">这篇内容暂时无法打开</text>
     <text class="science-page__description">可能是链接不完整，返回上一页后可以重新选择。</text>
