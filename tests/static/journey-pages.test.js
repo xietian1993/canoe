@@ -12,7 +12,7 @@ const journeyStyle = path.join(rootDir, 'miniprogram/pages/journey/journey.wxss'
 const journeyConfig = path.join(rootDir, 'miniprogram/pages/journey/journey.json')
 const detailPage = path.join(rootDir, 'miniprogram/pages/stage-detail/stage-detail.wxml')
 
-test('journey verifier confirms all ten treatment-record pages have complete native bundles', () => {
+test('journey verifier confirms all eleven offline MVP pages have complete native bundles', () => {
   const result = verifyJourneyPages(rootDir)
 
   assert.equal(result.ok, true, result.errors.join('\n'))
@@ -26,7 +26,8 @@ test('journey verifier confirms all ten treatment-record pages have complete nat
     'pages/privacy/privacy',
     'pages/treatment-calendar/treatment-calendar',
     'pages/treatment-record/treatment-record',
-    'pages/treatment-record-detail/treatment-record-detail'
+    'pages/treatment-record-detail/treatment-record-detail',
+    'pages/science-article/science-article'
   ])
 })
 
@@ -91,26 +92,21 @@ test('journey home renders the approved watercolor garden as native interactive 
   }
 })
 
-test('stage detail presents attributed educational cards without treatment recommendations', () => {
+test('stage detail presents offline science library cards without treatment recommendations', () => {
   const source = fs.readFileSync(detailPage, 'utf8')
 
   for (const copy of [
     '平台阶段说明',
     '先了解这一站',
-    '科普信息，不替代个体诊疗建议',
-    '内容来源与说明',
-    '《她说：菠萝解密乳腺癌》',
-    '李治中（菠萝）',
-    '清华大学出版社',
-    '9787302512752',
-    '独立改写，不是原文摘录',
-    '资料整理日期'
+    '可离线阅读',
+    'scienceDisclaimer'
   ]) {
     assert.match(source, new RegExp(copy))
   }
-  assert.match(source, /wx:for="\{\{content\.science\}\}"/)
+  assert.match(source, /wx:for="\{\{scienceCards\}\}"/)
   assert.match(source, /item\.title/)
-  assert.match(source, /item\.body/)
+  assert.match(source, /item\.description/)
+  assert.match(source, /bindtap="openScienceArticle"/)
   assert.doesNotMatch(source, /这里以后会有什么|原型演示内容/)
   assert.doesNotMatch(source, /立即进群|医生排名|用药剂量|治疗方案推荐/)
 })

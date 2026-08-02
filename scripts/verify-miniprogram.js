@@ -21,14 +21,15 @@ const EXPECTED_PAGES = [
   'pages/privacy/privacy',
   'pages/treatment-calendar/treatment-calendar',
   'pages/treatment-record/treatment-record',
-  'pages/treatment-record-detail/treatment-record-detail'
+  'pages/treatment-record-detail/treatment-record-detail',
+  'pages/science-article/science-article'
 ]
 const EXPECTED_COMPONENTS = ['state-panel', 'privacy-card', 'bottom-nav', 'companion-card', 'stage-path']
 const LOCAL_CLEAR_PAGES = ['pages/onboarding/onboarding', 'pages/profile/profile']
 const REQUIRED_BOUNDARY_COPY = [
   '这里不是诊疗工具',
   '健康信息属于敏感个人信息',
-  '科普信息，不替代个体诊疗建议',
+  '一般健康科普',
   '这些内容只保存在当前设备',
   '重新加载',
   '平台虚拟陪伴员',
@@ -687,7 +688,7 @@ function scanMiniProgram(rootDir, options = {}) {
   errors.push(...projectResult.errors)
   const registeredPages = projectResult.pages
   if (JSON.stringify(registeredPages) !== JSON.stringify(EXPECTED_PAGES)) {
-    errors.push('miniprogram/app.json must register exactly the ten treatment-record pages')
+    errors.push('miniprogram/app.json must register exactly the eleven offline MVP pages')
   }
   const componentsDir = path.join(rootDir, 'miniprogram', 'components')
   let actualComponentNames = []
@@ -740,6 +741,8 @@ function scanMiniProgram(rootDir, options = {}) {
   }
   const packageResult = verifyPackageSize(rootDir)
   errors.push(...packageResult.errors)
+  const scienceResult = verifyScienceLibrary(rootDir)
+  errors.push(...scienceResult.errors)
   return {
     ok: errors.length === 0,
     errors,
@@ -750,8 +753,37 @@ function scanMiniProgram(rootDir, options = {}) {
     forbiddenCopy,
     assets: assetResult.assets,
     prototypeAssets: prototypeResult.assets,
-    packageBytes: packageResult.totalBytes
+    packageBytes: packageResult.totalBytes,
+    scienceStages: scienceResult.stageCount,
+    scienceArticles: scienceResult.articleCount,
+    scienceSources: scienceResult.sourceCount
   }
+}
+
+function verifyScienceLibrary(rootDir) {
+  const errors = []
+  let stageCount = 0
+  let articleCount = 0
+  let sourceCount = 0
+  try {
+    const indexPath = path.join(rootDir, 'miniprogram/content/science/index.js')
+    const sourcesPath = path.join(rootDir, 'miniprogram/content/science/science-sources.js')
+    const library = require(indexPath)
+    const { SCIENCE_SOURCES } = require(sourcesPath)
+    stageCount = library.STAGE_SCIENCE_PACKS.length
+    const articles = library.STAGE_SCIENCE_PACKS.flatMap((pack) => pack.articles)
+    articleCount = articles.length
+    sourceCount = Object.keys(SCIENCE_SOURCES).length
+    if (stageCount !== 8) errors.push(`Science library must contain exactly 8 stage packs: ${stageCount}`)
+    if (articleCount !== 61) errors.push(`Science library must contain exactly 61 articles: ${articleCount}`)
+    if (new Set(articles.map((article) => article.articleId)).size !== 61) errors.push('Science article IDs must be unique')
+    if (sourceCount !== 30) errors.push(`Science source registry must contain exactly 30 sources: ${sourceCount}`)
+    if (Object.values(SCIENCE_SOURCES).some((source) => !/^https:\/\//.test(source.url))) errors.push('Science source URLs must all use HTTPS')
+    if (articles.some((article) => article.reviewStatus !== 'published')) errors.push('Runtime science packs must expose published articles only')
+  } catch (error) {
+    errors.push(`Unable to verify science library: ${error.message}`)
+  }
+  return { ok: errors.length === 0, errors, stageCount, articleCount, sourceCount }
 }
 
 function verifyJourneyPages(rootDir) {
@@ -759,7 +791,7 @@ function verifyJourneyPages(rootDir) {
   const expectedPages = EXPECTED_PAGES
   const errors = [...projectResult.errors]
   if (JSON.stringify(projectResult.pages) !== JSON.stringify(expectedPages)) {
-    errors.push('miniprogram/app.json must register exactly the ten treatment-record pages')
+    errors.push('miniprogram/app.json must register exactly the eleven offline MVP pages')
   }
 
   const journeyFile = path.join(rootDir, 'miniprogram/pages/journey/journey.wxml')
@@ -770,18 +802,13 @@ function verifyJourneyPages(rootDir) {
   const recordFile = path.join(rootDir, 'miniprogram/pages/treatment-record/treatment-record.wxml')
   const recordDetailFile = path.join(rootDir, 'miniprogram/pages/treatment-record-detail/treatment-record-detail.wxml')
   const companionFile = path.join(rootDir, 'miniprogram/pages/companion/companion.wxml')
+  const scienceFile = path.join(rootDir, 'miniprogram/pages/science-article/science-article.wxml')
   const requiredJourneyCopy = ['慢慢走，也是在向前', '查看这个阶段', '记录今天的一小步', '我想被陪一会儿', '了解这一站']
   const requiredDetailCopy = [
     '平台阶段说明',
     '先了解这一站',
-    '科普信息，不替代个体诊疗建议',
-    '内容来源与说明',
-    '《她说：菠萝解密乳腺癌》',
-    '李治中（菠萝）',
-    '清华大学出版社',
-    '9787302512752',
-    '独立改写，不是原文摘录',
-    '资料整理日期'
+    '可离线阅读',
+    'scienceDisclaimer'
   ]
   for (const [filePath, requiredCopy] of [[journeyFile, requiredJourneyCopy], [detailFile, requiredDetailCopy]]) {
     try {
@@ -798,6 +825,15 @@ function verifyJourneyPages(rootDir) {
     } catch (error) {
       errors.push(`Unable to inspect journey page: ${filePath}`)
     }
+  }
+  try {
+    const scienceSource = fs.readFileSync(scienceFile, 'utf8')
+    for (const copy of ['一般健康科普', '先看一分钟', '可以向医护团队询问什么', '公开来源', '资料整理复核', '延伸阅读', '请和自己的医疗团队一起确认']) {
+      if (!scienceSource.includes(copy)) errors.push(`Missing science article copy: ${copy}`)
+    }
+    if (/rich-text|web-view|立即购买|专家审核/.test(scienceSource)) errors.push('Science article page includes prohibited remote, commercial or fake-review UI')
+  } catch (error) {
+    errors.push(`Unable to inspect science article page: ${error}`)
   }
   try {
     const progressSource = fs.readFileSync(progressFile, 'utf8')
@@ -987,6 +1023,9 @@ if (require.main === module) {
   console.log(`components=${result.registeredComponents.length}`)
   console.log(`assets=${result.assets.length}`)
   console.log(`package_bytes=${result.packageBytes}`)
+  console.log(`science_stages=${result.scienceStages}`)
+  console.log(`science_articles=${result.scienceArticles}`)
+  console.log(`science_sources=${result.scienceSources}`)
   console.log(`prototype_assets=${result.prototypeAssets.length}`)
   for (const asset of result.assets) {
     console.log(`asset=${asset.file} bytes=${asset.bytes} dimensions=${asset.width}x${asset.height}`)
@@ -1007,6 +1046,7 @@ module.exports = {
   verifyJourneyPages,
   verifyPackageSize,
   verifyProject,
+  verifyScienceLibrary,
   verifyPrototypeIntegrity,
   verifyVisualAssets
 }

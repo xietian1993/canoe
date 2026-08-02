@@ -6,7 +6,8 @@
 
 - 三步引导：说明边界、选择治疗阶段、单独同意在本机保存医疗健康相关信息。
 - 八阶段水彩旅程，“术前治疗”是可跳过支路，当前阶段可随时调整。
-- 逐阶段科普，标注资料来源、独立改写边界和整理日期。
+- 八阶段离线科普库，共 61 篇原创健康教育摘要；每篇包含一分钟要点、完整正文、可向医护团队询问的问题、公开来源快照、整理复核日期和固定免责声明。
+- 科普来源可追溯到国家卫生健康委员会、世界卫生组织和美国国家癌症研究所的公开资料；来源链接可复制后另行阅读。《她说：菠萝解密乳腺癌》只作为延伸阅读与选题参考，不作为单一医学证据，也不摘录原文。
 - 治疗记录日历：像记账一样按日期和时间记录用药、检查、治疗、手术和情绪，可创建、回看、修改和删除。
 - 常见记录词库支持搜索选择与手动输入；保存稳定 ID 和当时名称快照，不包含剂量、疗程或适用性推荐。
 - 旧版“每日一小步”会幂等迁移到治疗日历，保留阶段、感受和文字。
@@ -27,7 +28,7 @@ npm test
 npm run verify
 ```
 
-验证器应输出 `pages=10 components=5 assets=11 package_bytes=... prototype_assets=17 RESULT=PASS`。它检查可达页面与组件、隐私/医疗边界文案、治疗记录词库提示、三项几何导航、越界交互、包体和已确认原型哈希。
+验证器应输出 `pages=11 components=5 assets=11 science_stages=8 science_articles=61 science_sources=30 package_bytes=... prototype_assets=17 RESULT=PASS`。它检查可达页面与组件、隐私/医疗边界文案、治疗记录词库提示、科普来源和发布状态、三项几何导航、越界交互、包体和已确认原型哈希。
 
 ## 微信开发者工具
 
@@ -74,4 +75,5 @@ prototypes/mvp/   已接受的高保真原型（受 SHA-256 清单保护）
 - [旅程工程设计](docs/superpowers/specs/2026-08-01-journey-vertical-slice-engineering-design.md)
 - [快速体验版上线验收清单](docs/testing/quick-release-checklist.md)
 - [治疗记录日历验收清单](docs/testing/treatment-record-calendar-checklist.md)
+- [分阶段科普库验收清单](docs/testing/stage-science-library-checklist.md)
 - [高保真原型说明](prototypes/mvp/README.md)

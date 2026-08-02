@@ -9,6 +9,7 @@
     "pages/privacy/privacy",
     "pages/treatment-calendar/treatment-calendar",
     "pages/treatment-record/treatment-record",
-    "pages/treatment-record-detail/treatment-record-detail"
+    "pages/treatment-record-detail/treatment-record-detail",
+    "pages/science-article/science-article"
   ]
 }
