@@ -2,6 +2,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const zlib = require('node:zlib')
 const crypto = require('node:crypto')
+const { verifySciencePackages } = require('./verify-science-packages')
 
 const APP_ID = 'wxb5e471c1eba2d869'
 const PAGE_EXTENSIONS = ['.js', '.json', '.wxml', '.wxss']
@@ -26,7 +27,7 @@ const EXPECTED_PAGES = [
   'pages/treatment-reminder-detail/treatment-reminder-detail',
   'pages/science-article/science-article'
 ]
-const EXPECTED_COMPONENTS = ['state-panel', 'privacy-card', 'bottom-nav', 'companion-card', 'stage-path']
+const EXPECTED_COMPONENTS = ['state-panel', 'privacy-card', 'bottom-nav', 'companion-card', 'stage-path', 'science-article-view']
 const LOCAL_CLEAR_PAGES = ['pages/onboarding/onboarding', 'pages/profile/profile']
 const REQUIRED_BOUNDARY_COPY = [
   '这里不是诊疗工具',
@@ -662,6 +663,7 @@ function verifyPackageSize(rootDir) {
   const miniprogramDir = path.join(rootDir, 'miniprogram')
   const errors = []
   const files = listFiles(miniprogramDir, errors, 'mini-program package')
+    .filter((filePath) => !path.relative(miniprogramDir, filePath).split(path.sep).includes('subpackages'))
   let totalBytes = 0
   for (const filePath of files) {
     try {
@@ -671,7 +673,7 @@ function verifyPackageSize(rootDir) {
     }
   }
   if (totalBytes >= MAX_PACKAGE_BYTES) {
-    errors.push(`Mini-program package exceeds 1.8 MiB: ${totalBytes} bytes`)
+    errors.push(`Mini-program main package exceeds 1.8 MiB: ${totalBytes} bytes`)
   }
   return { ok: errors.length === 0, errors, totalBytes, files }
 }
@@ -718,10 +720,10 @@ function scanMiniProgram(rootDir, options = {}) {
   const registeredComponents = registeredComponentBundles.map((component) => component.name)
   const expectedComponents = [...EXPECTED_COMPONENTS].sort()
   if (JSON.stringify(actualComponentNames) !== JSON.stringify(expectedComponents)) {
-    errors.push('Component directory inventory must contain exactly the five MVP components')
+    errors.push('Component directory inventory must contain exactly the six MVP components')
   }
   if (JSON.stringify(registeredComponents) !== JSON.stringify(expectedComponents)) {
-    errors.push('Registered components must be exactly the five MVP components')
+    errors.push('Registered components must be exactly the six MVP components')
   }
   const componentResult = verifyComponents(rootDir, expectedComponents)
   errors.push(...componentResult.errors)
@@ -769,6 +771,8 @@ function scanMiniProgram(rootDir, options = {}) {
   errors.push(...packageResult.errors)
   const scienceResult = verifyScienceLibrary(rootDir)
   errors.push(...scienceResult.errors)
+  const sciencePackageResult = verifySciencePackages(rootDir)
+  errors.push(...sciencePackageResult.errors)
   return {
     ok: errors.length === 0,
     errors,
@@ -784,7 +788,9 @@ function scanMiniProgram(rootDir, options = {}) {
     packageBytes: packageResult.totalBytes,
     scienceStages: scienceResult.stageCount,
     scienceArticles: scienceResult.articleCount,
-    scienceSources: scienceResult.sourceCount
+    scienceSources: scienceResult.sourceCount,
+    scienceAssets: sciencePackageResult.assetCount,
+    sciencePackages: sciencePackageResult.packages
   }
 }
 
@@ -1054,6 +1060,8 @@ if (require.main === module) {
   console.log(`science_stages=${result.scienceStages}`)
   console.log(`science_articles=${result.scienceArticles}`)
   console.log(`science_sources=${result.scienceSources}`)
+  console.log(`science_assets=${result.scienceAssets}`)
+  for (const item of result.sciencePackages) console.log(`science_package=${item.root} bytes=${item.bytes} assets=${item.assetCount}`)
   console.log(`prototype_assets=${result.prototypeAssets.length}`)
   for (const asset of result.assets) {
     console.log(`asset=${asset.file} bytes=${asset.bytes} dimensions=${asset.width}x${asset.height}`)
