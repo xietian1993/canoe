@@ -103,7 +103,14 @@ const APPROVED_ARTICLE_IDS = new Set([
   'fibroadenoma-vs-breast-cancer',
   'breast-self-awareness',
   'dense-breasts-imaging',
-  'screening-vs-diagnostic'
+  'screening-vs-diagnostic',
+  'how-diagnosis-is-confirmed',
+  'in-situ-and-invasive-types',
+  'pathology-report-first-look',
+  'er-pr-her2-ki67',
+  'clinical-pathological-tnm-stage',
+  'screening-and-diagnostic-tools',
+  'why-treatment-differs'
 ])
 
 const ILLUSTRATION_KEYS = Object.freeze([

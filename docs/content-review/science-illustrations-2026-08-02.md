@@ -22,3 +22,15 @@
 | breast-self-awareness | 熟悉身体、记录持续变化并联系医护 | PASS | PASS | 162KB | approved |
 | dense-breasts-imaging | 致密组织示意与 X 线、超声、MRI 互补 | PASS | PASS | 151KB | approved |
 | screening-vs-diagnostic | 无症状筛查与因变化评估两条并行路径 | PASS | PASS | 157KB | approved |
+
+## 确诊与了解
+
+| 文章 ID | 视觉概念 | 来源核对 | 禁止项 | 尺寸 | 状态 |
+| --- | --- | --- | --- | ---: | --- |
+| how-diagnosis-is-confirmed | 临床沟通、影像、密封样本和病理复核共同组成确诊信息 | PASS | PASS | 160KB | approved |
+| in-situ-and-invasive-types | 用抽象导管边界比较局限与跨越边界的概念 | PASS | PASS | 171KB | approved |
+| pathology-report-first-look | 显微镜、标本块和空白报告分区表达病理阅读次序 | PASS | PASS | 143KB | approved |
+| er-pr-her2-ki67 | 四类独立实验室信息通道汇入多学科讨论 | PASS | PASS | 148KB | approved |
+| clinical-pathological-tnm-stage | 临床评估、治疗间隔和病理复核提供不同信息令牌 | PASS | PASS | 158KB | approved |
+| screening-and-diagnostic-tools | 多种检查设备与临床沟通以等权围环呈现 | PASS | PASS | 159KB | approved |
+| why-treatment-differs | 分期路径、生物学、身体状况和个人目标汇入不同方案 | PASS | PASS | 171KB | approved |
