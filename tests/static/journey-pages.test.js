@@ -110,6 +110,26 @@ test('journey companion applies emotion motion only to the inner image', () => {
   )
 })
 
+test('journey companion motion stays slow, transform-only and timer-free', () => {
+  const logic = fs.readFileSync(journeyLogic, 'utf8')
+  const style = fs.readFileSync(journeyStyle, 'utf8')
+  const motionStyle = style.match(/\/\* companion-motion:start \*\/([\s\S]*?)\/\* companion-motion:end \*\//)?.[1] || ''
+
+  for (const profile of ['grounding', 'resting', 'steady', 'uplifted']) {
+    assert.match(motionStyle, new RegExp(`\\.journey__mascot-image--${profile}\\s*\\{`))
+    assert.match(motionStyle, new RegExp(`@keyframes journey-companion-${profile}\\s*\\{`))
+  }
+
+  assert.match(motionStyle, /journey-companion-grounding 5\.8s/)
+  assert.match(motionStyle, /journey-companion-resting 6\.4s/)
+  assert.match(motionStyle, /journey-companion-steady 4\.8s/)
+  assert.match(motionStyle, /journey-companion-uplifted 5\.2s/)
+  assert.doesNotMatch(logic, /setInterval|setTimeout|requestAnimationFrame/)
+  assert.doesNotMatch(motionStyle, /translateY\(-(?:9|[1-9]\d+)rpx\)/)
+  assert.doesNotMatch(motionStyle, /scale\(1\.(?:0(?:3[6-9]|[4-9]\d)|[1-9]\d{2,})\)/)
+  assert.doesNotMatch(motionStyle, /rotate\(-?(?:[3-9]|[1-9]\d+)deg\)/)
+})
+
 test('stage detail presents offline science library cards without treatment recommendations', () => {
   const source = fs.readFileSync(detailPage, 'utf8')
 

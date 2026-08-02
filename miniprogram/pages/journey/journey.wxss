@@ -222,6 +222,53 @@ button::after { border: 0; }
 }
 
 .journey__mascot-image { display: block; width: 138rpx; height: 138rpx; margin: 0 auto; filter: drop-shadow(0 8rpx 7rpx rgba(88, 72, 52, .14)); }
+
+/* companion-motion:start */
+.journey__mascot-image--grounding {
+  animation: journey-companion-grounding 5.8s ease-in-out infinite;
+  transform-origin: 50% 88%;
+}
+
+.journey__mascot-image--resting {
+  animation: journey-companion-resting 6.4s ease-in-out infinite;
+  transform-origin: 50% 88%;
+}
+
+.journey__mascot-image--steady {
+  animation: journey-companion-steady 4.8s ease-in-out infinite;
+  transform-origin: 50% 88%;
+}
+
+.journey__mascot-image--uplifted {
+  animation: journey-companion-uplifted 5.2s ease-in-out infinite;
+  transform-origin: 50% 88%;
+}
+
+@keyframes journey-companion-grounding {
+  0%, 20%, 100% { transform: translateY(2rpx) scale(1); }
+  48% { transform: translateY(-2rpx) scale(1.012); }
+  72% { transform: translateY(2rpx) scale(1); }
+}
+
+@keyframes journey-companion-resting {
+  0%, 25%, 100% { transform: translateY(3rpx) scale(.99); }
+  55% { transform: translateY(0) scale(1.008); }
+  80% { transform: translateY(3rpx) scale(.99); }
+}
+
+@keyframes journey-companion-steady {
+  0%, 18%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-5rpx) scale(1.025); }
+  72% { transform: translateY(0) scale(1); }
+}
+
+@keyframes journey-companion-uplifted {
+  0%, 45%, 100% { transform: translateY(0) scale(1) rotate(0); }
+  60% { transform: translateY(-7rpx) scale(1.025) rotate(-1deg); }
+  72% { transform: translateY(-3rpx) scale(1.01) rotate(1deg); }
+}
+/* companion-motion:end */
+
 .journey__mascot-copy {
   display: block;
   margin-top: -8rpx;
