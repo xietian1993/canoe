@@ -10,6 +10,21 @@ const projectRoot = path.resolve(__dirname, '../..')
 const verifierPath = path.join(projectRoot, 'scripts/verify-miniprogram.js')
 const { extractJsStringLiterals, scanMiniProgram } = require('../../scripts/verify-miniprogram')
 
+test('science packs avoid prohibited medical claims and oversized paragraphs', () => {
+  const scienceRoot = path.join(projectRoot, 'miniprogram/content/science')
+  const packFiles = fs.readdirSync(scienceRoot)
+    .filter((name) => name.endsWith('.js') && !['science-sources.js', 'create-article.js', 'index.js'].includes(name))
+  const source = packFiles.map((name) => fs.readFileSync(path.join(scienceRoot, name), 'utf8')).join('\n')
+
+  assert.doesNotMatch(source, /专家审核|保证治愈|最佳方案|包治|百分之百治愈/)
+  const { STAGE_SCIENCE_PACKS } = require('../../miniprogram/content/science')
+  for (const article of STAGE_SCIENCE_PACKS.flatMap((pack) => pack.articles)) {
+    for (const section of article.sections) {
+      for (const paragraph of section.paragraphs) assert.ok(paragraph.length <= 450)
+    }
+  }
+})
+
 function makeFixture() {
   const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'canoe-safety-'))
   fs.cpSync(path.join(projectRoot, 'project.config.json'), path.join(fixtureRoot, 'project.config.json'))
