@@ -1,0 +1,95 @@
+<view class="calendar-page">
+  <view wx:if="{{viewState === 'loading'}}" class="calendar-page__loading" role="status">
+    <view class="calendar-page__loading-dot"></view>
+    <text>正在打开治疗记录…</text>
+  </view>
+  <view wx:elif="{{viewState === 'error'}}" class="calendar-page__state">
+    <state-panel mode="error" title="治疗记录暂时没有打开" description="{{errorMessage}}" bind:retry="onRetry" />
+  </view>
+
+  <block wx:else>
+    <view class="calendar-page__header" style="{{headerStyle}}">
+      <image class="calendar-page__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
+      <text class="calendar-page__eyebrow">像记账一样，记住治疗中的每件事</text>
+      <text class="calendar-page__title">治疗记录</text>
+      <text class="calendar-page__stage">此刻在「{{currentStage.label}}」</text>
+    </view>
+
+    <view class="calendar-page__calendar-card">
+      <view class="calendar-page__month-row">
+        <button class="calendar-page__month-button" bindtap="onPreviousMonth" aria-label="上一个月"><view class="calendar-page__arrow calendar-page__arrow--left"></view></button>
+        <view class="calendar-page__month-center">
+          <text class="calendar-page__month">{{monthLabel}}</text>
+          <button class="calendar-page__today" bindtap="onToday">回到今天</button>
+        </view>
+        <button class="calendar-page__month-button" disabled="{{!canNext}}" bindtap="onNextMonth" aria-label="下一个月"><view class="calendar-page__arrow calendar-page__arrow--right"></view></button>
+      </view>
+
+      <view class="calendar-page__weekdays">
+        <text wx:for="{{weekdayLabels}}" wx:key="*this" class="calendar-page__weekday">{{item}}</text>
+      </view>
+      <view class="calendar-page__grid">
+        <button wx:for="{{days}}" wx:key="localDate" class="calendar-page__day {{item.currentMonth ? '' : 'calendar-page__day--outside'}} {{item.today ? 'calendar-page__day--today' : ''}} {{item.selected ? 'calendar-page__day--selected' : ''}}" data-date="{{item.localDate}}" disabled="{{item.localDate > today}}" bindtap="onDaySelect" aria-label="{{item.localDate}}">
+          <text class="calendar-page__day-number">{{item.dayNumber}}</text>
+          <view class="calendar-page__dots">
+            <view wx:for="{{item.eventTypes}}" wx:for-item="eventType" wx:key="*this" class="calendar-page__dot calendar-page__dot--{{eventType}}"></view>
+          </view>
+        </button>
+      </view>
+
+      <view class="calendar-page__legend">
+        <view wx:for="{{legendItems}}" wx:key="id" class="calendar-page__legend-item">
+          <view class="calendar-page__dot calendar-page__dot--{{item.id}}"></view>
+          <text>{{item.label}}</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="calendar-page__ledger">
+      <view class="calendar-page__ledger-heading">
+        <view>
+          <text class="calendar-page__ledger-date">{{selectedDate}}</text>
+          <text class="calendar-page__ledger-title">这一天的记录</text>
+        </view>
+        <text class="calendar-page__private">仅保存在本机</text>
+      </view>
+
+      <view wx:if="{{timeline.length}}" class="calendar-page__events">
+        <button wx:for="{{timeline}}" wx:key="eventId" class="calendar-page__event" data-event-id="{{item.eventId}}" bindtap="onEventSelect">
+          <view class="calendar-page__event-time">
+            <text>{{item.localTime}}</text>
+            <view class="calendar-page__event-line"></view>
+          </view>
+          <view class="calendar-page__event-card">
+            <view class="calendar-page__event-top">
+              <view class="calendar-page__event-type">
+                <view class="calendar-page__dot calendar-page__dot--{{item.eventType}}"></view>
+                <text>{{item.typeLabel}}</text>
+              </view>
+              <view class="calendar-page__event-chevron"></view>
+            </view>
+            <text class="calendar-page__event-label">{{item.label}}</text>
+            <text wx:for="{{item.detailLines}}" wx:key="*this" class="calendar-page__event-detail">{{item}}</text>
+            <text wx:if="{{item.note}}" class="calendar-page__event-note">{{item.note}}</text>
+          </view>
+        </button>
+      </view>
+      <view wx:else class="calendar-page__empty">
+        <view class="calendar-page__empty-art">
+          <view class="calendar-page__empty-line"></view>
+          <view class="calendar-page__empty-leaf calendar-page__empty-leaf--one"></view>
+          <view class="calendar-page__empty-leaf calendar-page__empty-leaf--two"></view>
+        </view>
+        <text class="calendar-page__empty-title">这一天还没有记录</text>
+        <text class="calendar-page__empty-copy">想记的时候再写下一件已经发生的事，不需要每天都完成。</text>
+      </view>
+    </view>
+
+    <button class="calendar-page__add" bindtap="onAdd" aria-label="新增治疗记录">
+      <view class="calendar-page__plus calendar-page__plus--horizontal"></view>
+      <view class="calendar-page__plus calendar-page__plus--vertical"></view>
+    </button>
+  </block>
+
+  <view class="calendar-page__nav"><bottom-nav active="record" bind:select="onNavSelect" /></view>
+</view>
