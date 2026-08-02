@@ -356,6 +356,11 @@ test('clear attempts every key and fails calmly when one removal is partial', as
     'canoe:v2:health-event-sync-meta',
     'canoe:v2:journey-migration',
     'canoe:v2:treatment-catalog-recent',
+    'canoe:v3:health-events',
+    'canoe:v3:health-event-sync-meta',
+    'canoe:v3:journey-migration',
+    'canoe:v3:treatment-catalog-recent',
+    'canoe:v3:health-event-migration',
     'canoe:v2:onboarding-guidance',
     'canoe:v1:treatment-reminders',
     'canoe:v1:treatment-reminder-sync-meta',
@@ -402,6 +407,11 @@ test('clear verifies every key absent and reports residual values or read errors
     'canoe:v2:health-event-sync-meta',
     'canoe:v2:journey-migration',
     'canoe:v2:treatment-catalog-recent',
+    'canoe:v3:health-events',
+    'canoe:v3:health-event-sync-meta',
+    'canoe:v3:journey-migration',
+    'canoe:v3:treatment-catalog-recent',
+    'canoe:v3:health-event-migration',
     'canoe:v2:onboarding-guidance',
     'canoe:v1:treatment-reminders',
     'canoe:v1:treatment-reminder-sync-meta',
@@ -409,19 +419,24 @@ test('clear verifies every key absent and reports residual values or read errors
   ])
 })
 
-test('clear removes cloud-ready health events, tombstones and device-only metadata', async () => {
-  const v2Keys = [
+test('clear removes v2 and v3 cloud-ready health events, tombstones and migration metadata', async () => {
+  const healthEventKeys = [
     'canoe:v2:health-events',
     'canoe:v2:health-event-sync-meta',
     'canoe:v2:journey-migration',
     'canoe:v2:treatment-catalog-recent',
+    'canoe:v3:health-events',
+    'canoe:v3:health-event-sync-meta',
+    'canoe:v3:journey-migration',
+    'canoe:v3:treatment-catalog-recent',
+    'canoe:v3:health-event-migration',
     'canoe:v2:onboarding-guidance'
   ]
-  const storage = createMemoryStorage(Object.fromEntries(v2Keys.map((key) => [key, { present: true }])))
+  const storage = createMemoryStorage(Object.fromEntries(healthEventKeys.map((key) => [key, { present: true }])))
   const repo = createLocalJourneyRepository({ storage })
 
   assert.deepEqual(await repo.clearLocalDemoData(), { ok: true, data: null })
-  assert.deepEqual(v2Keys.map((key) => storage.get(key)), [undefined, undefined, undefined, undefined, undefined])
+  assert.ok(healthEventKeys.every((key) => storage.get(key) === undefined))
 })
 
 test('clear removes onboarding guidance metadata with every v1 and v2 key', async () => {
