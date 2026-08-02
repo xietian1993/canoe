@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const { getStageScienceCards } = require('../../miniprogram/content/science')
+const { getScienceIllustrationMetadata } = require('../../miniprogram/content/science/science-illustrations')
 
 const STAGE_IDS = [
   'check-waiting',
@@ -28,7 +29,8 @@ test('each science subpackage resolves only articles from its own stage', () => 
     const ready = wrapper.resolvePackArticle({ articleId: first.articleId })
     assert.equal(ready.viewState, 'ready')
     assert.equal(ready.article.stageId, stageId)
-    assert.equal(ready.illustration, null)
+    const visual = getScienceIllustrationMetadata(first.articleId)
+    assert.equal(ready.illustration, visual.reviewStatus === 'approved' ? visual : null)
     assert.equal(wrapper.resolvePackArticle({ articleId: foreign.articleId }).viewState, 'not-found')
     assert.equal(wrapper.resolvePackArticle({ articleId: '../private' }).viewState, 'not-found')
 
@@ -40,4 +42,3 @@ test('each science subpackage resolves only articles from its own stage', () => 
     assert.match(wxml, /重新返回选择/)
   }
 })
-

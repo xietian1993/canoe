@@ -95,6 +95,17 @@ const PACKS = Object.freeze([
   followUpLife
 ])
 
+const APPROVED_ARTICLE_IDS = new Set([
+  'risk-factors-not-causes',
+  'estrogen-and-breast-cancer',
+  'oral-contraceptives-and-risk',
+  'hereditary-breast-cancer-brca',
+  'fibroadenoma-vs-breast-cancer',
+  'breast-self-awareness',
+  'dense-breasts-imaging',
+  'screening-vs-diagnostic'
+])
+
 const ILLUSTRATION_KEYS = Object.freeze([
   'articleId', 'assetKey', 'stageId', 'src', 'alt', 'caption', 'disclaimer', 'reviewStatus', 'version'
 ])
@@ -136,7 +147,7 @@ const manifestEntries = PACKS.flatMap((pack) => pack.articles.map((article) => {
     alt: `一幅温和的二维科普信息图，以${focus}。`,
     caption: article.oneMinuteSummary[0],
     disclaimer: FIXED_ILLUSTRATION_DISCLAIMER,
-    reviewStatus: 'planned',
+    reviewStatus: APPROVED_ARTICLE_IDS.has(article.articleId) ? 'approved' : 'planned',
     version: 1
   })
 }))

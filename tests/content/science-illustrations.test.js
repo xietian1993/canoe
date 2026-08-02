@@ -1,5 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
 const { getAllScienceArticles } = require('../../miniprogram/content/science')
 const {
   FIXED_ILLUSTRATION_DISCLAIMER,
@@ -9,16 +11,17 @@ const {
   validateScienceIllustrationManifest
 } = require('../../miniprogram/content/science/science-illustrations')
 
-test('every published science article has one immutable planned visual contract', () => {
+test('approved science visuals have packaged assets while unreleased entries stay planned', () => {
   const articles = getAllScienceArticles()
   assert.equal(articles.length, 61)
   const assetKeys = new Set()
 
+  let approvedCount = 0
   for (const article of articles) {
     const visual = getScienceIllustrationMetadata(article.articleId)
     assert.ok(visual)
     assert.equal(visual.stageId, article.stageId)
-    assert.equal(visual.reviewStatus, 'planned')
+    assert.ok(['planned', 'approved'].includes(visual.reviewStatus))
     assert.match(visual.src, new RegExp(`^/subpackages/science-${article.stageId}/assets/`))
     assert.match(visual.src, new RegExp(`/${article.articleId}\\.png$`))
     assert.equal(visual.disclaimer, FIXED_ILLUSTRATION_DISCLAIMER)
@@ -26,12 +29,22 @@ test('every published science article has one immutable planned visual contract'
     assert.match(visual.caption, /\S{8,}/)
     assert.equal(visual.version, 1)
     assert.equal(Object.isFrozen(visual), true)
-    assert.equal(getScienceIllustration(article.articleId), null)
+    const assetExists = fs.existsSync(path.join(__dirname, '../../miniprogram', visual.src.slice(1)))
+    if (visual.reviewStatus === 'approved') {
+      approvedCount += 1
+      assert.equal(getScienceIllustration(article.articleId), visual)
+      assert.equal(assetExists, true)
+    } else {
+      assert.equal(getScienceIllustration(article.articleId), null)
+      assert.equal(assetExists, false)
+    }
     assert.match(getScienceArticleRoute(article.articleId), new RegExp(`^/subpackages/science-${article.stageId}/pages/article/article\\?articleId=`))
     assetKeys.add(visual.assetKey)
   }
 
   assert.equal(assetKeys.size, 61)
+  assert.equal(approvedCount, 8)
+  assert.equal(fs.existsSync(path.join(__dirname, '../../docs/content-review/science-illustrations-2026-08-02.md')), true)
 })
 
 test('manifest validation rejects unsafe paths, unknown fields and duplicate keys', () => {
@@ -55,4 +68,3 @@ test('manifest validation rejects unsafe paths, unknown fields and duplicate key
   assert.equal(getScienceIllustrationMetadata('unknown'), null)
   assert.equal(getScienceArticleRoute('unknown'), null)
 })
-
