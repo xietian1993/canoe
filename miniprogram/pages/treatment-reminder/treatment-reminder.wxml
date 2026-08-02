@@ -1,0 +1,107 @@
+<view class="record-page reminder-page">
+  <image class="record-page__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
+
+  <view wx:if="{{viewState === 'loading'}}" class="record-page__loading" role="status">正在准备未来安排…</view>
+  <state-panel wx:elif="{{viewState === 'error'}}" mode="error" title="提醒页暂时没有打开" description="{{inlineError}}" bind:retry="onRetry" />
+
+  <block wx:else>
+    <view class="record-page__header">
+      <text class="record-page__eyebrow reminder-page__eyebrow">未来安排 · 仅提醒一次</text>
+      <text class="record-page__title">{{mode === 'edit' ? '调整这项安排' : '先把重要的日子记下来'}}</text>
+      <text class="record-page__lead">先保存在本机；保存后由你决定是否添加到手机系统日历。</text>
+    </view>
+
+    <view class="record-page__time-card reminder-page__time-card">
+      <view class="record-page__time-field">
+        <text class="record-page__field-label">安排日期</text>
+        <picker mode="date" value="{{selectedDate}}" start="{{today}}" bindchange="onDateChange">
+          <view class="record-page__picker">{{selectedDate}}</view>
+        </picker>
+      </view>
+      <view class="record-page__time-field">
+        <text class="record-page__field-label">安排时间</text>
+        <picker mode="time" value="{{selectedTime}}" bindchange="onTimeChange">
+          <view class="record-page__picker">{{selectedTime}}</view>
+        </picker>
+      </view>
+    </view>
+
+    <view wx:if="{{step === 'type'}}" class="record-page__type-grid">
+      <button wx:for="{{typeOptions}}" wx:key="id" class="record-page__type record-page__type--{{item.id}}" data-event-type="{{item.id}}" bindtap="onTypeSelect">
+        <view class="record-page__type-mark"><view class="record-page__type-mark-inner"></view></view>
+        <view class="record-page__type-copy">
+          <text class="record-page__type-title">{{item.label}}</text>
+          <text class="record-page__type-hint">{{item.hint}}</text>
+        </view>
+        <view class="record-page__chevron"></view>
+      </button>
+    </view>
+
+    <block wx:else>
+      <view class="record-page__selected-type reminder-page__selected-type">
+        <text class="record-page__selected-label">安排类型：{{selectedTypeLabel}}</text>
+        <button wx:if="{{mode !== 'edit'}}" class="record-page__change" bindtap="onChangeType">换一种</button>
+      </view>
+
+      <view class="record-page__card">
+        <text class="record-page__section-title">选择或填写名称</text>
+        <text class="record-page__safety">以下是便于记录的常见选项，不构成用药或治疗建议，请以医护人员给出的安排为准。</text>
+        <input class="record-page__search" value="{{catalogQuery}}" placeholder="搜索常见名称" bindinput="onCatalogQuery" />
+        <view wx:for="{{catalogSections}}" wx:key="id" class="record-page__catalog-section">
+          <text class="record-page__catalog-title">{{item.title}}</text>
+          <view class="record-page__chips">
+            <block wx:for="{{item.items}}" wx:for-item="option" wx:key="itemId">
+              <button wx:if="{{!option.manual}}" class="record-page__chip {{draft.catalogItemId === option.itemId ? 'record-page__chip--active' : ''}}" data-item-id="{{option.itemId}}" data-label="{{option.label}}" bindtap="onCatalogSelect">{{option.label}}</button>
+              <button wx:else class="record-page__chip record-page__chip--manual" bindtap="onManualChoice">{{option.label}}</button>
+            </block>
+          </view>
+        </view>
+        <input wx:if="{{customLabelMode}}" class="record-page__input" value="{{draft.labelSnapshot}}" maxlength="60" placeholder="填写实际安排名称" bindinput="onManualLabelInput" />
+      </view>
+
+      <view class="record-page__card">
+        <text class="record-page__section-title">补充这项安排</text>
+        <view wx:if="{{draft.eventType === 'medication'}}" class="record-page__fields">
+          <input class="record-page__input" value="{{draft.details.doseValue}}" data-field="doseValue" placeholder="计划用量，例如：1（可选）" bindinput="onDetailInput" />
+          <input class="record-page__input" value="{{draft.details.doseUnit}}" data-field="doseUnit" placeholder="单位，例如：片（可选）" bindinput="onDetailInput" />
+          <input class="record-page__input" value="{{draft.details.route}}" data-field="route" placeholder="使用方式，例如：口服（可选）" bindinput="onDetailInput" />
+        </view>
+        <view wx:elif="{{draft.eventType === 'examination'}}" class="record-page__fields">
+          <input class="record-page__input" value="{{draft.details.hospital}}" data-field="hospital" placeholder="检查地点或医院（可选）" bindinput="onDetailInput" />
+        </view>
+        <view wx:elif="{{draft.eventType === 'treatment'}}" class="record-page__fields">
+          <input class="record-page__input" value="{{draft.details.sessionLabel}}" data-field="sessionLabel" placeholder="次数或疗程标记（可选）" bindinput="onDetailInput" />
+          <input class="record-page__input" value="{{draft.details.hospital}}" data-field="hospital" placeholder="治疗地点或医院（可选）" bindinput="onDetailInput" />
+        </view>
+        <view wx:elif="{{draft.eventType === 'surgery'}}" class="record-page__fields">
+          <input class="record-page__input" value="{{draft.details.hospital}}" data-field="hospital" placeholder="手术地点或医院（可选）" bindinput="onDetailInput" />
+        </view>
+
+        <text class="record-page__sub-label">所处治疗阶段</text>
+        <picker mode="selector" range="{{stages}}" range-key="label" value="{{stageIndex}}" bindchange="onStageChange">
+          <view class="record-page__picker record-page__picker--full">{{stages[stageIndex].label}}</view>
+        </picker>
+        <text class="record-page__sub-label">手机日历提醒时间</text>
+        <picker mode="selector" range="{{alarmOptions}}" range-key="label" value="{{alarmIndex}}" bindchange="onAlarmChange">
+          <view class="record-page__picker record-page__picker--full">{{alarmOptions[alarmIndex].label}}</view>
+        </picker>
+        <text class="reminder-page__calendar-hint">保存本机安排时不会申请手机权限。之后只有你主动点击“添加到手机日历”才会写入。</text>
+        <text class="record-page__sub-label">补充说明（可选）</text>
+        <textarea class="record-page__textarea" value="{{draft.note}}" maxlength="500" placeholder="可以写下需要携带的资料或想记住的细节。" bindinput="onNoteInput" />
+      </view>
+
+      <view class="record-page__privacy-card">
+        <view class="record-page__lock"><view class="record-page__lock-body"></view></view>
+        <view class="record-page__privacy-copy">
+          <text class="record-page__privacy-title">这项安排先只保存在当前设备</text>
+          <text class="record-page__privacy-text">当前版本不上传云端，也不向其他用户展示；后续云端保存会再次单独征得你的同意。</text>
+        </view>
+      </view>
+
+      <text wx:if="{{inlineError}}" class="record-page__error" role="alert">{{inlineError}}</text>
+      <view class="record-page__save-bar">
+        <button class="record-page__save reminder-page__save" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSave">{{mode === 'edit' ? '保存修改' : '保存未来安排'}}</button>
+      </view>
+    </block>
+  </block>
+</view>

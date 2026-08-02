@@ -1,0 +1,9 @@
+@import "../treatment-record/treatment-record.wxss";
+
+.reminder-page { background: linear-gradient(180deg, #f5f1fa 0%, #fffaf4 54%, #eef2e9 100%); }
+.reminder-page__eyebrow { color: #7f719f; }
+.reminder-page__time-card { border-color: #d9d0e8; background: rgba(251,249,255,.92); }
+.reminder-page__selected-type { background: #f0edf7; }
+.reminder-page__selected-type .record-page__selected-label { color: #685b85; }
+.reminder-page__calendar-hint { display: block; margin-top: 12rpx; color: #736883; font-size: 21rpx; line-height: 1.65; }
+.reminder-page__save { background: #7d70a0; }
