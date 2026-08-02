@@ -78,6 +78,19 @@ function getPublishedArticle(library, articleId) {
   return library.articleById[articleId] || null
 }
 
+function getAllPublishedArticles(library) {
+  if (!library || !library.idsByStage || !library.articleById) return Object.freeze([])
+  const articles = []
+  for (const stageId of STAGES.map((stage) => stage.id)) {
+    const ids = library.idsByStage[stageId]
+    if (!Array.isArray(ids)) continue
+    for (const articleId of ids) {
+      if (library.articleById[articleId]) articles.push(library.articleById[articleId])
+    }
+  }
+  return Object.freeze(articles)
+}
+
 function buildStageArticleCards(library, stageId) {
   if (!library || !library.idsByStage || !Array.isArray(library.idsByStage[stageId])) return []
   return library.idsByStage[stageId].map((articleId) => {
@@ -96,5 +109,6 @@ module.exports = {
   validateScienceArticle,
   createStageScienceLibrary,
   buildStageArticleCards,
-  getPublishedArticle
+  getPublishedArticle,
+  getAllPublishedArticles
 }

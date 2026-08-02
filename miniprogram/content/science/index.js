@@ -10,7 +10,8 @@ const { SCIENCE_SOURCES } = require('./science-sources')
 const {
   createStageScienceLibrary,
   buildStageArticleCards,
-  getPublishedArticle
+  getPublishedArticle,
+  getAllPublishedArticles
 } = require('../../domain/stage-science-library')
 
 const STAGE_SCIENCE_PACKS = Object.freeze([
@@ -34,9 +35,14 @@ function getScienceArticle(articleId) {
   return getPublishedArticle(STAGE_SCIENCE_LIBRARY, articleId)
 }
 
+function getAllScienceArticles() {
+  return getAllPublishedArticles(STAGE_SCIENCE_LIBRARY)
+}
+
 module.exports = {
   STAGE_SCIENCE_PACKS,
   STAGE_SCIENCE_LIBRARY,
+  getAllScienceArticles,
   getStageScienceCards,
   getScienceArticle
 }

@@ -2,6 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const {
   STAGE_SCIENCE_PACKS,
+  getAllScienceArticles,
   getStageScienceCards,
   getScienceArticle
 } = require('../../miniprogram/content/science')
@@ -11,6 +12,8 @@ test('ships eight stage packs and 61 unique published articles', () => {
   const articles = STAGE_SCIENCE_PACKS.flatMap((pack) => pack.articles)
   assert.equal(articles.length, 61)
   assert.equal(new Set(articles.map((article) => article.articleId)).size, 61)
+  assert.deepEqual(getAllScienceArticles().map((article) => article.articleId), articles.map((article) => article.articleId))
+  assert.equal(Object.isFrozen(getAllScienceArticles()), true)
   assert.deepEqual(getStageScienceCards('check-waiting').map((item) => item.articleId).slice(0, 2), [
     'risk-factors-not-causes',
     'estrogen-and-breast-cancer'
