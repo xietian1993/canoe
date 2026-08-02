@@ -3,6 +3,7 @@ const { getJourneyRepository } = require('../../repositories/journey-repository'
 
 const JOURNEY_ROUTE = '/pages/journey/journey'
 const PROFILE_ROUTE = '/pages/profile/profile'
+const CALENDAR_ROUTE = '/pages/treatment-calendar/treatment-calendar'
 
 function callWx(method, options) {
   try {
@@ -74,6 +75,7 @@ function createCompanionPageDefinition(options) {
 
     onNavSelect(event) {
       if (event && event.detail && event.detail.id === 'journey') navigateFromBottomNav()
+      else if (event && event.detail && event.detail.id === 'record') callWx('reLaunch', { url: CALENDAR_ROUTE })
       else if (event && event.detail && event.detail.id === 'profile') callWx('reLaunch', { url: PROFILE_ROUTE })
     }
   }
@@ -81,4 +83,4 @@ function createCompanionPageDefinition(options) {
 
 if (typeof Page === 'function') Page(createCompanionPageDefinition())
 
-module.exports = { JOURNEY_ROUTE, PROFILE_ROUTE, createCompanionPageDefinition }
+module.exports = { CALENDAR_ROUTE, JOURNEY_ROUTE, PROFILE_ROUTE, createCompanionPageDefinition }

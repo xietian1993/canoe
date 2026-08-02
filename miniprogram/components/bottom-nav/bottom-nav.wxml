@@ -6,6 +6,17 @@
         <view class="bottom-nav__journey-stop bottom-nav__journey-stop--start"></view>
         <view class="bottom-nav__journey-stop bottom-nav__journey-stop--end"></view>
       </view>
+      <view wx:elif="{{item.iconType === 'calendar'}}" class="bottom-nav__calendar">
+        <view class="bottom-nav__calendar-outline"></view>
+        <view class="bottom-nav__calendar-ring bottom-nav__calendar-ring--left"></view>
+        <view class="bottom-nav__calendar-ring bottom-nav__calendar-ring--right"></view>
+        <view class="bottom-nav__calendar-grid">
+          <view class="bottom-nav__calendar-cell"></view>
+          <view class="bottom-nav__calendar-cell"></view>
+          <view class="bottom-nav__calendar-cell"></view>
+          <view class="bottom-nav__calendar-cell"></view>
+        </view>
+      </view>
       <view wx:elif="{{item.iconType === 'profile'}}" class="bottom-nav__profile">
         <view class="bottom-nav__profile-head"></view>
         <view class="bottom-nav__profile-body"></view>

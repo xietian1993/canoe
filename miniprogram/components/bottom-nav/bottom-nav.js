@@ -2,6 +2,7 @@ const { resolveBottomInsetPx } = require('../../utils/safe-area')
 
 const NAV_ITEMS = Object.freeze([
   Object.freeze({ id: 'journey', label: '旅程', iconType: 'journey' }),
+  Object.freeze({ id: 'record', label: '记录', iconType: 'calendar' }),
   Object.freeze({ id: 'profile', label: '我的', iconType: 'profile' })
 ])
 
@@ -23,7 +24,7 @@ function createBottomNavDefinition(options) {
     methods: {
       onTap(event) {
         const item = event.currentTarget.dataset.item
-        if (item && (item.id === 'journey' || item.id === 'profile')) {
+        if (item && (item.id === 'journey' || item.id === 'record' || item.id === 'profile')) {
           this.triggerEvent('select', { id: item.id })
         }
       }

@@ -14,6 +14,7 @@ const JOURNEY_ROUTE = '/pages/journey/journey'
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
 const EDIT_STAGE_ROUTE = `${ONBOARDING_ROUTE}?mode=edit-stage`
 const PRIVACY_ROUTE = '/pages/privacy/privacy'
+const CALENDAR_ROUTE = '/pages/treatment-calendar/treatment-calendar'
 
 function failure(message) {
   return { ok: false, error: { message } }
@@ -181,7 +182,7 @@ function createProfilePageDefinition(options) {
     },
 
     onOpenProgress() {
-      callWx(getWxApi(), 'navigateTo', { url: '/pages/progress/progress' })
+      callWx(getWxApi(), 'reLaunch', { url: CALENDAR_ROUTE })
     },
 
     onOpenCompanion() {
@@ -238,6 +239,8 @@ function createProfilePageDefinition(options) {
     onNavSelect(event) {
       if (event && event.detail && event.detail.id === 'journey') {
         callWx(getWxApi(), 'reLaunch', { url: JOURNEY_ROUTE })
+      } else if (event && event.detail && event.detail.id === 'record') {
+        callWx(getWxApi(), 'reLaunch', { url: CALENDAR_ROUTE })
       }
     }
   }
@@ -247,6 +250,7 @@ if (typeof Page === 'function') Page(createProfilePageDefinition())
 
 module.exports = {
   EDIT_STAGE_ROUTE,
+  CALENDAR_ROUTE,
   JOURNEY_ROUTE,
   ONBOARDING_ROUTE,
   PRIVACY_ROUTE,

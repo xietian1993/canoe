@@ -2,6 +2,7 @@ const { STAGES } = require('../../domain/stages')
 const { buildJourneyViewModel, getCanonicalStage } = require('../../domain/journey-view-model')
 const { validateJourneyRecord } = require('../../domain/journey-record')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
+const { getHealthEventRepository } = require('../../repositories/health-event-repository')
 const { isAcceptedConsent } = require('../../domain/consent')
 const { selectFeeling } = require('../../domain/companion-state')
 const { resolveHeaderTopPx } = require('../../utils/safe-area')
@@ -10,6 +11,8 @@ const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
 const DETAIL_ROUTE = '/pages/stage-detail/stage-detail'
 const EDIT_STAGE_ROUTE = `${ONBOARDING_ROUTE}?mode=edit-stage`
 const PROFILE_ROUTE = '/pages/profile/profile'
+const CALENDAR_ROUTE = '/pages/treatment-calendar/treatment-calendar'
+const EMOTION_RECORD_ROUTE = '/pages/treatment-record/treatment-record?eventType=emotion'
 const DEFAULT_COMPANION = Object.freeze({
   feelingId: null,
   pose: 'neutral',
@@ -38,6 +41,33 @@ function latestPrivateRecord(records) {
       && validateJourneyRecord(record).ok
     ))
     .sort((left, right) => right.createdAt - left.createdAt)[0] || null
+}
+
+function latestEmotionEvent(events) {
+  if (!Array.isArray(events)) return null
+  return events
+    .filter((event) => (
+      event
+      && event.eventType === 'emotion'
+      && event.deletedAt === null
+      && Number.isSafeInteger(event.occurredAt)
+      && event.occurredAt >= 0
+      && typeof event.eventId === 'string'
+      && typeof event.labelSnapshot === 'string'
+      && event.labelSnapshot.length > 0
+      && typeof event.note === 'string'
+    ))
+    .sort((left, right) => right.occurredAt - left.occurredAt || right.eventId.localeCompare(left.eventId))[0] || null
+}
+
+function emotionPreview(event) {
+  if (!event) return null
+  return {
+    id: event.eventId,
+    moodLabel: event.labelSnapshot,
+    note: event.note,
+    createdAt: event.occurredAt
+  }
 }
 
 async function safelyCall(repository, method, fallbackMessage) {
@@ -75,6 +105,7 @@ function buildJourneyCompanion(storedFeeling) {
 
 function createJourneyController(options) {
   const repository = options && options.repository
+  const healthRepository = options && options.healthRepository
 
   return {
     async load() {
@@ -84,7 +115,9 @@ function createJourneyController(options) {
         return { ok: true, data: { redirectToOnboarding: true } }
       }
 
-      const recordsResult = await safelyCall(repository, 'listJourneyRecords', '暂时没能读取你的记录，请重新加载。')
+      const migrationResult = await safelyCall(healthRepository, 'migrateLegacyJourneyRecords', '旧记录迁移还没有完成，请重新加载。')
+      if (!migrationResult.ok) return migrationResult
+      const recordsResult = await safelyCall(healthRepository, 'listHealthEvents', '暂时没能读取你的记录，请重新加载。')
       if (!recordsResult.ok) return recordsResult
       const companionFeeling = await loadOptionalCompanionFeeling(repository)
 
@@ -95,7 +128,7 @@ function createJourneyController(options) {
           redirectToOnboarding: false,
           currentStage,
           stages: buildJourneyViewModel(STAGES, currentStage.id),
-          latestRecord: latestPrivateRecord(recordsResult.data),
+          latestRecord: emotionPreview(latestEmotionEvent(recordsResult.data)),
           companion: buildJourneyCompanion(companionFeeling)
         }
       }
@@ -115,6 +148,9 @@ function createJourneyPageDefinition(options) {
   const getRepository = options && typeof options.getRepository === 'function'
     ? options.getRepository
     : getJourneyRepository
+  const getHealthRepository = options && typeof options.getHealthEventRepository === 'function'
+    ? options.getHealthEventRepository
+    : getHealthEventRepository
   const navigateTo = options && typeof options.navigateTo === 'function'
     ? options.navigateTo
     : (navigationOptions) => callWx('navigateTo', navigationOptions)
@@ -159,7 +195,10 @@ function createJourneyPageDefinition(options) {
       const token = (this._loadToken || 0) + 1
       this._loadToken = token
       this.setData({ viewState: 'loading', errorMessage: '' })
-      const result = await createJourneyController({ repository: getRepository() }).load()
+      const result = await createJourneyController({
+        repository: getRepository(),
+        healthRepository: getHealthRepository()
+      }).load()
       if (token !== this._loadToken) return
 
       if (!result.ok) {
@@ -206,7 +245,7 @@ function createJourneyPageDefinition(options) {
     },
 
     onRecordProgress() {
-      callWx('navigateTo', { url: '/pages/progress/progress' })
+      navigateTo({ url: EMOTION_RECORD_ROUTE })
     },
 
     onOpenCompanion() {
@@ -214,7 +253,9 @@ function createJourneyPageDefinition(options) {
     },
 
     onNavSelect(event) {
-      if (event && event.detail && event.detail.id === 'profile') {
+      if (event && event.detail && event.detail.id === 'record') {
+        callWx('reLaunch', { url: CALENDAR_ROUTE })
+      } else if (event && event.detail && event.detail.id === 'profile') {
         callWx('reLaunch', { url: PROFILE_ROUTE })
       }
     }
@@ -228,9 +269,13 @@ module.exports = {
   EDIT_STAGE_ROUTE,
   ONBOARDING_ROUTE,
   PROFILE_ROUTE,
+  CALENDAR_ROUTE,
+  EMOTION_RECORD_ROUTE,
   createJourneyController,
   createJourneyPageDefinition,
   buildJourneyCompanion,
+  emotionPreview,
+  latestEmotionEvent,
   latestPrivateRecord,
   profileCanEnterJourney
 }

@@ -50,7 +50,7 @@ test('profile page exposes the complete minimum account and data-rights surface'
   assert.doesNotMatch(source, /广场|加入小组|查看名单/)
 })
 
-test('profile version uses release metadata and journey navigation stays in scope', () => {
+test('profile version uses release metadata and primary navigation stays in scope', () => {
   const calls = []
   const wxApi = {
     getAccountInfoSync: () => ({ miniProgram: { version: '1.0.0', envVersion: 'release' } }),
@@ -58,8 +58,9 @@ test('profile version uses release metadata and journey navigation stays in scop
   }
   const definition = createProfilePageDefinition({ getWxApi: () => wxApi })
   definition.onNavSelect({ detail: { id: 'journey' } })
+  definition.onNavSelect({ detail: { id: 'record' } })
   definition.onNavSelect({ detail: { id: 'square' } })
 
   assert.equal(resolveVersion(wxApi), '1.0.0')
-  assert.deepEqual(calls, ['/pages/journey/journey'])
+  assert.deepEqual(calls, ['/pages/journey/journey', '/pages/treatment-calendar/treatment-calendar'])
 })

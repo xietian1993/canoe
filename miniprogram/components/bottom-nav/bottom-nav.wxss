@@ -5,11 +5,17 @@
 .bottom-nav__label { margin-top: 6rpx; font-size: 23rpx; }
 .bottom-nav__item--active { background: #f2f0e6; color: #54735c; }
 .bottom-nav__item--active .bottom-nav__icon { color: #54735c; }
-.bottom-nav__journey, .bottom-nav__profile { position: relative; width: 100%; height: 100%; }
+.bottom-nav__journey, .bottom-nav__calendar, .bottom-nav__profile { position: relative; width: 100%; height: 100%; }
 .bottom-nav__journey-line { position: absolute; left: 7rpx; top: 19rpx; width: 30rpx; height: 13rpx; border-top: 3rpx solid currentColor; border-radius: 50%; transform: rotate(-9deg); }
 .bottom-nav__journey-stop { position: absolute; box-sizing: border-box; width: 12rpx; height: 12rpx; border: 3rpx solid currentColor; border-radius: 50%; background: #fffdf8; }
 .bottom-nav__journey-stop--start { left: 2rpx; top: 21rpx; }
 .bottom-nav__journey-stop--end { right: 1rpx; top: 7rpx; }
+.bottom-nav__calendar-outline { position: absolute; left: 7rpx; top: 7rpx; box-sizing: border-box; width: 31rpx; height: 30rpx; border: 3rpx solid currentColor; border-radius: 7rpx; }
+.bottom-nav__calendar-ring { position: absolute; top: 2rpx; width: 3rpx; height: 12rpx; border-radius: 3rpx; background: currentColor; }
+.bottom-nav__calendar-ring--left { left: 15rpx; }
+.bottom-nav__calendar-ring--right { right: 14rpx; }
+.bottom-nav__calendar-grid { position: absolute; left: 14rpx; top: 19rpx; display: grid; grid-template-columns: repeat(2, 5rpx); gap: 4rpx; }
+.bottom-nav__calendar-cell { width: 5rpx; height: 5rpx; border-radius: 1rpx; background: currentColor; }
 .bottom-nav__profile-head { position: absolute; box-sizing: border-box; border: 3rpx solid currentColor; border-radius: 50%; }
 .bottom-nav__profile-head { left: 16rpx; top: 3rpx; width: 13rpx; height: 13rpx; }
 .bottom-nav__profile-body { position: absolute; left: 8rpx; bottom: 1rpx; box-sizing: border-box; width: 29rpx; height: 17rpx; border: 3rpx solid currentColor; border-bottom: 0; border-radius: 18rpx 18rpx 0 0; }

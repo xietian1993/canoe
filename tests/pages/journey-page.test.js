@@ -5,6 +5,7 @@ const {
   EDIT_STAGE_ROUTE,
   createJourneyController,
   createJourneyPageDefinition,
+  latestEmotionEvent,
   latestPrivateRecord,
   profileCanEnterJourney
 } = require('../../miniprogram/pages/journey/journey')
@@ -107,7 +108,11 @@ test('journey carries the latest companion feeling into its mascot expression an
     getCompanionFeeling: async () => ({ ok: true, data: { feelingId: 'sad', updatedAt: 2 } })
   }
 
-  const result = await createJourneyController({ repository }).load()
+  const healthRepository = {
+    migrateLegacyJourneyRecords: async () => ({ ok: true, data: { migrated: 0 } }),
+    listHealthEvents: async () => ({ ok: true, data: [] })
+  }
+  const result = await createJourneyController({ repository, healthRepository }).load()
 
   assert.equal(result.ok, true)
   assert.deepEqual(result.data.companion, {
@@ -127,7 +132,11 @@ test('journey uses a neutral companion when no saved feeling is available', asyn
     listJourneyRecords: async () => ({ ok: true, data: [] })
   }
 
-  const result = await createJourneyController({ repository }).load()
+  const healthRepository = {
+    migrateLegacyJourneyRecords: async () => ({ ok: true, data: { migrated: 0 } }),
+    listHealthEvents: async () => ({ ok: true, data: [] })
+  }
+  const result = await createJourneyController({ repository, healthRepository }).load()
 
   assert.deepEqual(result.data.companion, {
     feelingId: null,
@@ -135,4 +144,67 @@ test('journey uses a neutral companion when no saved feeling is available', asyn
     assetPath: '/assets/companion/companion-neutral.png',
     copy: '我想被陪一会儿'
   })
+})
+
+test('journey migrates then previews the latest active v2 emotion snapshot', async () => {
+  const calls = []
+  const repository = {
+    getProfile: async () => ({
+      ok: true,
+      data: { stageId: 'surgery-recovery', consent: { accepted: true, version: 'v1', updatedAt: 1 } }
+    }),
+    getCompanionFeeling: async () => ({ ok: true, data: null })
+  }
+  const older = { eventId: 'evt_older', eventType: 'emotion', occurredAt: 100, deletedAt: null, labelSnapshot: '平静', note: '旧记录' }
+  const latest = { eventId: 'evt_latest', eventType: 'emotion', occurredAt: 200, deletedAt: null, labelSnapshot: '安心', note: '今天慢慢来' }
+  const healthRepository = {
+    migrateLegacyJourneyRecords: async () => { calls.push('migrate'); return { ok: true, data: { migrated: 1 } } },
+    listHealthEvents: async () => { calls.push('list'); return { ok: true, data: [latest, older] } }
+  }
+
+  const result = await createJourneyController({ repository, healthRepository }).load()
+
+  assert.deepEqual(calls, ['migrate', 'list'])
+  assert.equal(latestEmotionEvent([older, latest]), latest)
+  assert.deepEqual(result.data.latestRecord, {
+    id: latest.eventId,
+    moodLabel: '安心',
+    note: '今天慢慢来',
+    createdAt: 200
+  })
+})
+
+test('journey record shortcut and bottom navigation open the new recording flow', () => {
+  const routes = []
+  const previousWx = global.wx
+  global.wx = { reLaunch: ({ url }) => routes.push(url) }
+  const definition = createJourneyPageDefinition({ navigateTo: ({ url }) => routes.push(url) })
+  try {
+    definition.onRecordProgress.call({})
+    definition.onNavSelect.call({}, { detail: { id: 'record' } })
+  } finally {
+    global.wx = previousWx
+  }
+  assert.deepEqual(routes, [
+    '/pages/treatment-record/treatment-record?eventType=emotion',
+    '/pages/treatment-calendar/treatment-calendar'
+  ])
+})
+
+test('journey treats v2 migration or read failure as a visible load error', async () => {
+  const repository = {
+    getProfile: async () => ({
+      ok: true,
+      data: { stageId: 'surgery-recovery', consent: { accepted: true, version: 'v1', updatedAt: 1 } }
+    })
+  }
+  const result = await createJourneyController({
+    repository,
+    healthRepository: {
+      migrateLegacyJourneyRecords: async () => ({ ok: false, error: { message: '迁移暂未完成' } }),
+      listHealthEvents: async () => ({ ok: true, data: [] })
+    }
+  }).load()
+  assert.equal(result.ok, false)
+  assert.equal(result.error.message, '迁移暂未完成')
 })

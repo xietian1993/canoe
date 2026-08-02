@@ -54,11 +54,12 @@ test('bottom navigation uses stable geometric icons instead of font glyphs', () 
 
   assert.deepEqual(NAV_ITEMS, [
     { id: 'journey', label: '旅程', iconType: 'journey' },
+    { id: 'record', label: '记录', iconType: 'calendar' },
     { id: 'profile', label: '我的', iconType: 'profile' }
   ])
   assert.equal(NAV_ITEMS.some((item) => Object.hasOwn(item, 'icon')), false)
   assert.doesNotMatch(source, /item\.icon\}\}/)
-  for (const type of ['journey', 'profile']) {
+  for (const type of ['journey', 'calendar', 'profile']) {
     assert.match(source, new RegExp(`item\\.iconType === '${type}'`))
   }
   assert.doesNotMatch(source, /square|groups|广场|小组/)
