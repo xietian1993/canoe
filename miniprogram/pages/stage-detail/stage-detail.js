@@ -1,5 +1,7 @@
 const { getCanonicalStage } = require('../../domain/journey-view-model')
 const { getStageDetailContent } = require('../../content/stage-detail-content')
+const { getStageScienceCards } = require('../../content/science')
+const { SHORT_DISCLAIMER } = require('../../content/science/science-sources')
 
 const JOURNEY_ROUTE = '/pages/journey/journey'
 
@@ -16,7 +18,14 @@ function resolveStageDetail(stageId) {
   const decodedStageId = decodeStageId(stageId)
   const stage = getCanonicalStage(decodedStageId)
   const content = stage ? getStageDetailContent(stage.id) : null
-  return stage && content ? { stage, content } : null
+  return stage && content
+    ? { stage, content, scienceCards: getStageScienceCards(stage.id), scienceDisclaimer: SHORT_DISCLAIMER }
+    : null
+}
+
+function buildScienceArticleRoute(articleId) {
+  if (typeof articleId !== 'string' || !/^[a-z0-9][a-z0-9-]{2,79}$/.test(articleId)) return null
+  return `/pages/science-article/science-article?articleId=${encodeURIComponent(articleId)}`
 }
 
 function returnToJourney() {
@@ -37,7 +46,9 @@ if (typeof Page === 'function') {
     data: {
       viewState: 'loading',
       stage: null,
-      content: null
+      content: null,
+      scienceCards: [],
+      scienceDisclaimer: ''
     },
 
     onLoad(options) {
@@ -47,9 +58,15 @@ if (typeof Page === 'function') {
         returnToJourney()
         return
       }
-      this.setData({ viewState: 'success', stage: detail.stage, content: detail.content })
+      this.setData({ viewState: 'success', ...detail })
+    },
+
+    openScienceArticle(event) {
+      const route = buildScienceArticleRoute(event && event.currentTarget && event.currentTarget.dataset.articleId)
+      if (!route || typeof wx === 'undefined' || typeof wx.navigateTo !== 'function') return
+      wx.navigateTo({ url: route })
     }
   })
 }
 
-module.exports = { JOURNEY_ROUTE, decodeStageId, resolveStageDetail }
+module.exports = { JOURNEY_ROUTE, decodeStageId, resolveStageDetail, buildScienceArticleRoute }
