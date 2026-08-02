@@ -40,6 +40,25 @@ test('positive stable feelings offer gentle acknowledgement without demanding op
   }
 })
 
+test('each companion feeling exposes its low-stimulation journey motion profile', () => {
+  const expected = {
+    afraid: 'grounding',
+    sad: 'grounding',
+    tired: 'resting',
+    quiet: 'resting',
+    calm: 'steady',
+    reassured: 'steady',
+    stronger: 'uplifted',
+    okay: 'uplifted'
+  }
+
+  for (const [feelingId, motionProfile] of Object.entries(expected)) {
+    const result = selectFeeling(feelingId)
+    assert.equal(result.ok, true)
+    assert.equal(result.data.motionProfile, motionProfile)
+  }
+})
+
 test('quiet feeling produces a genuinely quiet fixed response', () => {
   const result = selectFeeling('quiet')
 
@@ -64,9 +83,11 @@ test('unsupported feelings are rejected without a generated fallback', () => {
 test('returned care data cannot mutate the deterministic feeling map', () => {
   const first = selectFeeling('afraid')
   first.data.copy = 'changed'
+  first.data.motionProfile = 'changed'
   const second = selectFeeling('afraid')
 
   assert.notEqual(second.data.copy, 'changed')
+  assert.notEqual(second.data.motionProfile, 'changed')
   assert.equal(Object.isFrozen(SUPPORTED_FEELINGS), true)
   assert.equal(Object.isFrozen(SUPPORTED_FEELINGS[0]), true)
 })
