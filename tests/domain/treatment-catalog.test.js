@@ -1,0 +1,98 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+
+const {
+  CATALOG_ITEMS,
+  CATALOG_SOURCES,
+  CATALOG_VERSION
+} = require('../../miniprogram/data/treatment-record-catalog')
+const {
+  buildCatalogSections,
+  findCatalogItem
+} = require('../../miniprogram/domain/treatment-catalog')
+
+test('catalog entries are versioned, immutable and traceable to official sources', () => {
+  assert.equal(CATALOG_VERSION, 'breast-cancer-cn-v1')
+  assert.ok(CATALOG_ITEMS.length >= 30)
+  assert.ok(Object.isFrozen(CATALOG_ITEMS))
+  assert.ok(CATALOG_SOURCES.some((source) => source.sourceId === 'nhc-breast-cancer-2022'))
+  assert.ok(CATALOG_SOURCES.some((source) => source.sourceId === 'nhc-oncology-quality-2023'))
+
+  for (const item of CATALOG_ITEMS) {
+    assert.equal(item.catalogVersion, CATALOG_VERSION)
+    assert.match(item.itemId, /^[a-z0-9][a-z0-9-]{2,79}$/)
+    assert.ok(item.sourceIds.includes('nhc-breast-cancer-2022'))
+    assert.ok(item.label)
+    assert.ok(['medication', 'examination', 'treatment', 'surgery'].includes(item.type))
+    assert.ok(Array.isArray(item.aliases))
+    assert.ok(Array.isArray(item.stageIds))
+  }
+})
+
+test('recent and stage groups precede all items and manual entry is always last', () => {
+  const sections = buildCatalogSections({
+    type: 'examination',
+    stageId: 'diagnosis-understanding',
+    recentItemIds: ['exam-blood-routine'],
+    query: ''
+  })
+
+  assert.equal(sections[0].id, 'recent')
+  assert.equal(sections[0].items[0].itemId, 'exam-blood-routine')
+  assert.equal(sections.at(-1).id, 'manual')
+  assert.equal(sections.at(-1).items[0].itemId, null)
+
+  const ids = sections.slice(0, -1).flatMap((section) => section.items.map((item) => item.itemId))
+  assert.equal(new Set(ids).size, ids.length)
+})
+
+test('stage affects ordering without removing choices', () => {
+  const staged = buildCatalogSections({
+    type: 'surgery',
+    stageId: 'surgery-recovery',
+    recentItemIds: [],
+    query: ''
+  })
+  const unstaged = buildCatalogSections({
+    type: 'surgery',
+    stageId: null,
+    recentItemIds: [],
+    query: ''
+  })
+
+  const stagedIds = staged.slice(0, -1).flatMap((section) => section.items.map((item) => item.itemId)).sort()
+  const unstagedIds = unstaged.slice(0, -1).flatMap((section) => section.items.map((item) => item.itemId)).sort()
+  assert.deepEqual(stagedIds, unstagedIds)
+})
+
+test('HER2 search matches aliases and keeps the manual fallback', () => {
+  const sections = buildCatalogSections({
+    type: 'examination',
+    stageId: null,
+    recentItemIds: [],
+    query: 'HER2'
+  })
+
+  assert.ok(sections.flatMap((section) => section.items).some((item) => item.label.includes('HER2')))
+  assert.equal(sections.at(-1).items[0].label, '没有找到，手动填写')
+})
+
+test('lookup returns the stable item while invalid inputs return no recommendation', () => {
+  const item = findCatalogItem('med-endocrine-letrozole')
+  assert.equal(item.label, '来曲唑')
+  assert.equal(findCatalogItem('unknown'), null)
+  assert.deepEqual(buildCatalogSections({
+    type: 'emotion', stageId: null, recentItemIds: [], query: ''
+  }), [{
+    id: 'manual',
+    title: '手动填写',
+    items: [{ itemId: null, label: '手动填写实际发生的内容', manual: true }]
+  }])
+})
+
+test('catalog stores no dose, regimen, suitability, ranking or recommendation fields', () => {
+  const forbidden = ['dose', 'dosage', 'regimen', 'schedule', 'suitability', 'rank', 'recommendation']
+  for (const item of CATALOG_ITEMS) {
+    for (const field of forbidden) assert.equal(Object.hasOwn(item, field), false, `${item.itemId}:${field}`)
+  }
+})
