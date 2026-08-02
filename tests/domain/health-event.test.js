@@ -32,48 +32,48 @@ const fixtures = Object.freeze({
   medication: {
     ...common,
     eventType: 'medication',
-    catalogItemId: 'med-endocrine-letrozole',
-    labelSnapshot: '来曲唑',
+    items: [{ catalogItemId: 'med-endocrine-letrozole', labelSnapshot: '来曲唑', source: 'catalog' }],
     details: { doseValue: '1', doseUnit: '片', route: '口服' }
   },
   examination: {
     ...common,
     eventType: 'examination',
-    catalogItemId: 'exam-blood-routine',
-    labelSnapshot: '血常规',
+    items: [
+      { catalogItemId: 'exam-blood-routine', labelSnapshot: '血常规', source: 'catalog' },
+      { catalogItemId: null, labelSnapshot: '医院安排的专项检查', source: 'custom' }
+    ],
     details: { hospital: '示例医院', resultSummary: '已完成' }
   },
   treatment: {
     ...common,
     eventType: 'treatment',
-    catalogItemId: 'treatment-radiotherapy',
-    labelSnapshot: '放疗',
+    items: [{ catalogItemId: 'treatment-radiotherapy', labelSnapshot: '放疗', source: 'catalog' }],
     details: { sessionLabel: '第 3 次', hospital: '示例医院' }
   },
   surgery: {
     ...common,
     eventType: 'surgery',
-    catalogItemId: 'surgery-breast-conserving',
-    labelSnapshot: '保乳手术',
+    items: [{ catalogItemId: 'surgery-breast-conserving', labelSnapshot: '保乳手术', source: 'catalog' }],
     details: { hospital: '示例医院' }
   },
   emotion: {
     ...common,
     eventType: 'emotion',
-    catalogItemId: null,
-    labelSnapshot: '平静',
+    items: [{ catalogItemId: null, labelSnapshot: '平静', source: 'custom' }],
     details: { moodId: 'calm', intensity: 'mild' }
   }
 })
 
-test('creates a private schema-v2 medication event without sync fields', () => {
+test('creates a private schema-v3 medication event with stable stored items', () => {
   const result = createHealthEvent(fixtures.medication, {
     now: NOW,
     eventId: 'evt_20260802_abc123xyz'
   })
 
   assert.equal(result.ok, true)
-  assert.equal(result.data.schemaVersion, 2)
+  assert.equal(result.data.schemaVersion, 3)
+  assert.match(result.data.items[0].itemId, /^itm_[a-z0-9]{8,32}$/)
+  assert.equal(result.data.items[0].labelSnapshot, '来曲唑')
   assert.equal(result.data.visibility, 'private')
   assert.equal(result.data.revision, 1)
   assert.equal(result.data.deletedAt, null)
@@ -92,7 +92,7 @@ test('accepts all five event types with their exact detail shapes', () => {
   }
 
   assert.deepEqual(EVENT_TYPES, Object.keys(fixtures))
-  assert.equal(SCHEMA_VERSION, 2)
+  assert.equal(SCHEMA_VERSION, 3)
 
   for (const eventType of EVENT_TYPES) {
     const result = createHealthEvent(fixtures[eventType], {
@@ -108,11 +108,52 @@ test('accepts a validated custom emotion label snapshot', () => {
   const customMood = createCustomMood('有一点期待')
   const result = validateHealthEventInput({
     ...fixtures.emotion,
-    labelSnapshot: customMood.label,
+    items: [{ catalogItemId: null, labelSnapshot: customMood.label, source: 'custom' }],
     details: { moodId: customMood.id, intensity: 'noticeable' }
   }, NOW)
 
   assert.equal(result.ok, true)
+})
+
+test('accepts a structured combination and rejects empty, oversized and duplicate items', () => {
+  const combination = validateHealthEventInput(fixtures.examination, NOW)
+  assert.equal(combination.ok, true)
+  assert.deepEqual(combination.data.items.map((item) => item.labelSnapshot), ['血常规', '医院安排的专项检查'])
+
+  assert.equal(validateHealthEventInput({ ...fixtures.examination, items: [] }, NOW).error.code, 'INVALID_EVENT_ITEMS')
+  assert.equal(validateHealthEventInput({
+    ...fixtures.examination,
+    items: Array.from({ length: 31 }, (_, index) => ({
+      catalogItemId: null,
+      labelSnapshot: `检查 ${index}`,
+      source: 'custom'
+    }))
+  }, NOW).error.code, 'TOO_MANY_EVENT_ITEMS')
+  assert.equal(validateHealthEventInput({
+    ...fixtures.examination,
+    items: [
+      { catalogItemId: null, labelSnapshot: '专项检查', source: 'custom' },
+      { catalogItemId: null, labelSnapshot: ' 专项检查 ', source: 'custom' }
+    ]
+  }, NOW).error.code, 'DUPLICATE_EVENT_ITEM')
+})
+
+test('rejects invalid item sources, unknown item fields and multiple emotion labels', () => {
+  assert.equal(validateHealthEventInput({
+    ...fixtures.medication,
+    items: [{ catalogItemId: 'med-endocrine-letrozole', labelSnapshot: '来曲唑', source: 'custom' }]
+  }, NOW).error.code, 'INVALID_EVENT_ITEM')
+  assert.equal(validateHealthEventInput({
+    ...fixtures.medication,
+    items: [{ ...fixtures.medication.items[0], unexpected: true }]
+  }, NOW).error.code, 'INVALID_EVENT_ITEM')
+  assert.equal(validateHealthEventInput({
+    ...fixtures.emotion,
+    items: [
+      fixtures.emotion.items[0],
+      { catalogItemId: null, labelSnapshot: '安心', source: 'custom' }
+    ]
+  }, NOW).error.code, 'INVALID_EVENT_ITEMS')
 })
 
 test('rejects future, attachment, OCR, and mismatched detail input', () => {
@@ -130,7 +171,8 @@ test('rejects future, attachment, OCR, and mismatched detail input', () => {
   }, NOW).error.code, 'INPUT_METHOD_UNSUPPORTED')
   assert.equal(validateHealthEventInput({
     ...fixtures.medication,
-    eventType: 'emotion'
+    eventType: 'emotion',
+    items: fixtures.emotion.items
   }, NOW).error.code, 'INVALID_EVENT_DETAILS')
 })
 
@@ -164,6 +206,7 @@ test('update preserves identity and soft delete increments revision', () => {
   }).data
   const updated = updateHealthEvent(created, {
     ...fixtures.medication,
+    items: fixtures.medication.items.concat({ catalogItemId: null, labelSnapshot: '晚间用药', source: 'custom' }),
     note: '晚饭后服用'
   }, NOW + 10).data
   const deleted = softDeleteHealthEvent(updated, NOW + 20).data
@@ -171,6 +214,8 @@ test('update preserves identity and soft delete increments revision', () => {
   assert.equal(updated.eventId, created.eventId)
   assert.equal(updated.createdAt, created.createdAt)
   assert.equal(updated.revision, 2)
+  assert.equal(updated.items[0].itemId, created.items[0].itemId)
+  assert.equal(updated.items.length, 2)
   assert.equal(deleted.revision, 3)
   assert.equal(deleted.deletedAt, NOW + 20)
   assert.equal(isStoredHealthEvent(deleted), true)
@@ -186,5 +231,6 @@ test('creates storage-safe event ids and rejects malformed stored documents', ()
   }).data
   assert.equal(isStoredHealthEvent({ ...stored, revision: 0 }), false)
   assert.equal(isStoredHealthEvent({ ...stored, syncState: 'local-only' }), false)
-  assert.equal(isStoredHealthEvent({ ...stored, labelSnapshot: '' }), false)
+  assert.equal(isStoredHealthEvent({ ...stored, items: [{ ...stored.items[0], labelSnapshot: '' }] }), false)
+  assert.equal(isStoredHealthEvent({ ...stored, items: [{ ...fixtures.surgery.items[0] }] }), false)
 })

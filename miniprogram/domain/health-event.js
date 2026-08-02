@@ -1,7 +1,8 @@
 const { resolveMood } = require('./moods')
 const { STAGES } = require('./stages')
+const { findCatalogItem } = require('./treatment-catalog')
 
-const SCHEMA_VERSION = 2
+const SCHEMA_VERSION = 3
 const EVENT_TYPES = Object.freeze(['medication', 'examination', 'treatment', 'surgery', 'emotion'])
 const INTENSITIES = Object.freeze(['mild', 'noticeable', 'strong'])
 const DETAIL_KEYS = Object.freeze({
@@ -19,8 +20,7 @@ const INPUT_FIELDS = Object.freeze([
   'localTime',
   'timezoneOffset',
   'stageId',
-  'catalogItemId',
-  'labelSnapshot',
+  'items',
   'details',
   'note',
   'inputMethod',
@@ -41,10 +41,14 @@ const STORED_FIELDS = Object.freeze([
 
 const EVENT_ID_PATTERN = /^evt_[A-Za-z0-9_-]{16,80}$/
 const CATALOG_ITEM_ID_PATTERN = /^[a-z0-9][a-z0-9-]{2,79}$/
+const ITEM_ID_PATTERN = /^itm_[a-z0-9]{8,32}$/
+const INPUT_ITEM_FIELDS = Object.freeze(['catalogItemId', 'labelSnapshot', 'source'])
+const STORED_ITEM_FIELDS = Object.freeze(['itemId', ...INPUT_ITEM_FIELDS])
 const LOCAL_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const LOCAL_TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/
 const MAX_LABEL_LENGTH = 60
 const MAX_TEXT_LENGTH = 500
+const MAX_EVENT_ITEMS = 30
 const STAGE_IDS = new Set(STAGES.map((stage) => stage.id))
 
 function failure(code, message) {
@@ -115,6 +119,97 @@ function validateDetails(eventType, details, labelSnapshot) {
   return { ok: true, data: { ...details } }
 }
 
+function eventItemIdentity(item) {
+  return `${item.source}|${item.catalogItemId || ''}|${item.labelSnapshot}`
+}
+
+function validateEventItems(eventType, items) {
+  if (!Array.isArray(items) || items.length === 0 || (eventType === 'emotion' && items.length !== 1)) {
+    return failure('INVALID_EVENT_ITEMS', eventType === 'emotion' ? '请选择一种此刻的感受。' : '请至少选择一个记录项目。')
+  }
+  if (items.length > MAX_EVENT_ITEMS) {
+    return failure('TOO_MANY_EVENT_ITEMS', `一次最多记录 ${MAX_EVENT_ITEMS} 个项目。`)
+  }
+
+  const normalized = []
+  const identities = new Set()
+  const customLabels = new Set()
+  for (const item of items) {
+    if (!hasExactKeys(item, INPUT_ITEM_FIELDS)) {
+      return failure('INVALID_EVENT_ITEM', '记录项目内容不完整。')
+    }
+    if (!['catalog', 'custom'].includes(item.source)) {
+      return failure('INVALID_EVENT_ITEM', '记录项目来源无效。')
+    }
+    if (typeof item.labelSnapshot !== 'string' || !item.labelSnapshot.trim()) {
+      return failure('INVALID_LABEL', '请填写这条记录的名称。')
+    }
+    const labelSnapshot = item.labelSnapshot.trim()
+    if (unicodeLength(labelSnapshot) > MAX_LABEL_LENGTH) {
+      return failure('LABEL_TOO_LONG', `记录名称不能超过 ${MAX_LABEL_LENGTH} 个字符。`)
+    }
+
+    if (item.source === 'catalog') {
+      if (typeof item.catalogItemId !== 'string' || !CATALOG_ITEM_ID_PATTERN.test(item.catalogItemId)) {
+        return failure('INVALID_EVENT_ITEM', '标准记录项目标识无效。')
+      }
+      const catalogItem = findCatalogItem(item.catalogItemId)
+      if (!catalogItem || catalogItem.type !== eventType) {
+        return failure('INVALID_EVENT_ITEM', '标准记录项目与当前类型不一致。')
+      }
+    } else if (item.catalogItemId !== null) {
+      return failure('INVALID_EVENT_ITEM', '手动填写的项目不能带有标准项目标识。')
+    }
+
+    const next = {
+      catalogItemId: item.catalogItemId,
+      labelSnapshot,
+      source: item.source
+    }
+    const identity = eventItemIdentity(next)
+    if (identities.has(identity)) return failure('DUPLICATE_EVENT_ITEM', '同一个记录项目不需要重复添加。')
+    identities.add(identity)
+    if (next.source === 'custom') {
+      const customKey = next.labelSnapshot.toLocaleLowerCase()
+      if (customLabels.has(customKey)) return failure('DUPLICATE_EVENT_ITEM', '同一个手动填写项目不需要重复添加。')
+      customLabels.add(customKey)
+    }
+    normalized.push(next)
+  }
+
+  return { ok: true, data: normalized }
+}
+
+function fnv1a(value) {
+  let hash = 2166136261
+  for (const character of value) {
+    hash ^= character.codePointAt(0)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash >>> 0
+}
+
+function itemIdFor(eventId, item, salt = 0) {
+  const hash = fnv1a(`${eventId}|${eventItemIdentity(item)}|${salt}`).toString(36).padStart(8, '0')
+  return `itm_${hash}`
+}
+
+function createStoredEventItems(eventId, items, existingItems = []) {
+  const existingByIdentity = new Map(existingItems.map((item) => [eventItemIdentity(item), item.itemId]))
+  const usedIds = new Set()
+  return items.map((item) => {
+    const identity = eventItemIdentity(item)
+    let itemId = existingByIdentity.get(identity) || itemIdFor(eventId, item)
+    let salt = 1
+    while (usedIds.has(itemId)) {
+      itemId = itemIdFor(eventId, item, salt)
+      salt += 1
+    }
+    usedIds.add(itemId)
+    return { itemId, ...item }
+  })
+}
+
 function validateHealthEventInput(input, now = Date.now()) {
   if (!isPlainObject(input)) return failure('INVALID_EVENT', '记录内容不完整。')
 
@@ -140,20 +235,10 @@ function validateHealthEventInput(input, now = Date.now()) {
   if (input.localTime !== localParts.localTime) return failure('INVALID_LOCAL_TIME', '时间和记录时刻不一致。')
 
   if (!STAGE_IDS.has(input.stageId)) return failure('INVALID_STAGE', '请选择有效的当前阶段。')
-  if (input.catalogItemId !== null && (
-    typeof input.catalogItemId !== 'string' || !CATALOG_ITEM_ID_PATTERN.test(input.catalogItemId)
-  )) {
-    return failure('INVALID_CATALOG_ITEM', '记录选项标识无效。')
-  }
+  const items = validateEventItems(input.eventType, input.items)
+  if (!items.ok) return items
 
-  if (typeof input.labelSnapshot !== 'string' || !input.labelSnapshot.trim()) {
-    return failure('INVALID_LABEL', '请填写这条记录的名称。')
-  }
-  if (unicodeLength(input.labelSnapshot) > MAX_LABEL_LENGTH) {
-    return failure('LABEL_TOO_LONG', `记录名称不能超过 ${MAX_LABEL_LENGTH} 个字符。`)
-  }
-
-  const details = validateDetails(input.eventType, input.details, input.labelSnapshot)
+  const details = validateDetails(input.eventType, input.details, items.data[0].labelSnapshot)
   if (!details.ok) return details
 
   const note = validateText(input.note, 'INVALID_NOTE', '补充说明需要填写为文字。')
@@ -174,8 +259,7 @@ function validateHealthEventInput(input, now = Date.now()) {
       localTime: input.localTime,
       timezoneOffset: input.timezoneOffset,
       stageId: input.stageId,
-      catalogItemId: input.catalogItemId,
-      labelSnapshot: input.labelSnapshot,
+      items: items.data,
       details: details.data,
       note: input.note,
       inputMethod: 'manual',
@@ -211,6 +295,7 @@ function createHealthEvent(input, context = {}) {
       schemaVersion: SCHEMA_VERSION,
       eventId,
       ...validated.data,
+      items: createStoredEventItems(eventId, validated.data.items),
       visibility: 'private',
       createdAt: now,
       updatedAt: now,
@@ -235,6 +320,7 @@ function updateHealthEvent(existing, input, now = Date.now()) {
       schemaVersion: SCHEMA_VERSION,
       eventId: existing.eventId,
       ...validated.data,
+      items: createStoredEventItems(existing.eventId, validated.data.items, existing.items),
       visibility: 'private',
       createdAt: existing.createdAt,
       updatedAt: now,
@@ -270,9 +356,20 @@ function isStoredHealthEvent(value) {
   if (!Number.isSafeInteger(value.revision) || value.revision < 1) return false
   if (value.deletedAt !== null && (!isSafeTimestamp(value.deletedAt) || value.deletedAt !== value.updatedAt)) return false
   if (value.legacySourceId !== null && (typeof value.legacySourceId !== 'string' || !value.legacySourceId)) return false
+  if (!Array.isArray(value.items) || value.items.length === 0) return false
+  const itemIds = new Set()
+  for (const item of value.items) {
+    if (!hasExactKeys(item, STORED_ITEM_FIELDS)) return false
+    if (typeof item.itemId !== 'string' || !ITEM_ID_PATTERN.test(item.itemId) || itemIds.has(item.itemId)) return false
+    itemIds.add(item.itemId)
+  }
 
   const input = {}
-  for (const field of INPUT_FIELDS) input[field] = value[field]
+  for (const field of INPUT_FIELDS) {
+    input[field] = field === 'items'
+      ? value.items.map(({ catalogItemId, labelSnapshot, source }) => ({ catalogItemId, labelSnapshot, source }))
+      : value[field]
+  }
   return validateHealthEventInput(input, Math.max(value.occurredAt, value.updatedAt)).ok
 }
 
@@ -282,8 +379,10 @@ module.exports = {
   EVENT_TYPES,
   INTENSITIES,
   MAX_LABEL_LENGTH,
+  MAX_EVENT_ITEMS,
   MAX_TEXT_LENGTH,
   SCHEMA_VERSION,
+  createStoredEventItems,
   createEventId,
   createHealthEvent,
   isStoredHealthEvent,
