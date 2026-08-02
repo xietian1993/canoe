@@ -124,7 +124,16 @@ const APPROVED_ARTICLE_IDS = new Set([
   'why-treatment-before-surgery',
   'response-assessment',
   'pathological-complete-response',
-  'record-and-communicate-during-neoadjuvant'
+  'record-and-communicate-during-neoadjuvant',
+  'preparing-for-surgery',
+  'preoperative-tests',
+  'surgery-overview',
+  'lumpectomy-vs-mastectomy',
+  'sentinel-vs-axillary',
+  'breast-reconstruction-basics',
+  'postoperative-recovery',
+  'lymphedema-risk-management',
+  'body-image-after-surgery'
 ])
 
 const ILLUSTRATION_KEYS = Object.freeze([

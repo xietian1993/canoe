@@ -43,7 +43,7 @@ test('approved science visuals have packaged assets while unreleased entries sta
   }
 
   assert.equal(assetKeys.size, 61)
-  assert.equal(approvedCount, 29)
+  assert.equal(approvedCount, 38)
   assert.equal(fs.existsSync(path.join(__dirname, '../../docs/content-review/science-illustrations-2026-08-02.md')), true)
 })
 

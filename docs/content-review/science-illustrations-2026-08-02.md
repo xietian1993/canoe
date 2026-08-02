@@ -58,3 +58,17 @@
 | response-assessment | 基线与后续复评在相同框架内比较抽象几何令牌 | PASS | PASS | 155KB | approved |
 | pathological-complete-response | 影像设备、手术入口和术后病理复核概念依次呈现 | PASS | PASS | 152KB | approved |
 | record-and-communicate-during-neoadjuvant | 纯色令牌被放进空白记录册后带入医护沟通 | PASS | PASS | 160KB | approved |
+
+## 手术与恢复
+
+| 文章 ID | 视觉概念 | 来源核对 | 禁止项 | 尺寸 | 状态 |
+| --- | --- | --- | --- | ---: | --- |
+| preparing-for-surgery | 用药核对、陪伴交通、住院包和空白问题夹组成术前准备 | PASS | PASS | 152KB | approved |
+| preoperative-tests | 血液、心肺、影像和麻醉沟通以等权节点进入手术路径 | PASS | PASS | 147KB | approved |
+| surgery-overview | 衣物卡片、圆点链和抽象轮廓卡分别表达多种手术讨论方向 | PASS | PASS | 146KB | approved |
+| lumpectomy-vs-mastectomy | 两张对等的衣物卡和后续生活路径表达选择差异 | PASS | PASS | 155KB | approved |
+| sentinel-vs-axillary | 完全着装手臂旁的单个圆点与更广圆点链表达范围差异 | PASS | PASS | 154KB | approved |
+| breast-reconstruction-basics | 时间轴、两类柔和几何材料和团队沟通表达重建概览 | PASS | PASS | 155KB | approved |
+| postoperative-recovery | 休息、密封照护包、温和活动、散步与复诊沟通 | PASS | PASS | 154KB | approved |
+| lymphedema-risk-management | 长袖成人的皮肤照护、舒适活动、衣物与纯色记录令牌 | PASS | PASS | 151KB | approved |
+| body-image-after-surgery | 完全着装的镜前自我适应与伴侣、咨询师和陪伴员支持 | PASS | PASS | 165KB | approved |
