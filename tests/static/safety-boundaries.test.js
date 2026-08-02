@@ -8,7 +8,11 @@ const { spawnSync } = require('node:child_process')
 
 const projectRoot = path.resolve(__dirname, '../..')
 const verifierPath = path.join(projectRoot, 'scripts/verify-miniprogram.js')
-const { extractJsStringLiterals, scanMiniProgram } = require('../../scripts/verify-miniprogram')
+const {
+  extractJsStringLiterals,
+  REQUIRED_BOUNDARY_COPY,
+  scanMiniProgram
+} = require('../../scripts/verify-miniprogram')
 
 test('science packs avoid prohibited medical claims and oversized paragraphs', () => {
   const scienceRoot = path.join(projectRoot, 'miniprogram/content/science')
@@ -44,6 +48,10 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
   assert.deepEqual(result.missingRequiredCopy, [])
   assert.deepEqual(result.missingLocalClearPages, [])
   assert.deepEqual(result.forbiddenCopy, [])
+  assert.deepEqual(result.legacyLanguageCopy, [])
+  for (const copy of ['乳腺健康记录', '无论你正在筛查', '我现在所处的阶段']) {
+    assert.equal(REQUIRED_BOUNDARY_COPY.includes(copy), true, `missing inclusive boundary: ${copy}`)
+  }
   assert.deepEqual(result.registeredPages, [
     'pages/onboarding/onboarding',
     'pages/journey/journey',
@@ -62,6 +70,21 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
   assert.equal(Object.hasOwn(appConfig, 'permission'), false)
   assert.equal(Object.hasOwn(appConfig, 'requiredPrivateInfos'), false)
   assert.doesNotMatch(appSource, /wx\.cloud|cloud\.init|supportGroupCloudEnabled/)
+})
+
+test('scanner rejects outdated journey language even when it is not interactive', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const fixturePage = path.join(fixtureRoot, 'miniprogram/pages/journey/journey.wxml')
+    fs.appendFileSync(fixturePage, '\n<text>返回旅程</text>\n')
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.legacyLanguageCopy, ['旅程'])
+    assert.match(result.errors.join('\n'), /Outdated user-facing language: 旅程/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
 })
 
 test('scanner reports an available forbidden control in a registered page fixture', () => {

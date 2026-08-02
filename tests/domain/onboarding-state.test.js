@@ -48,7 +48,7 @@ test('rejects an unknown stage and preserves the previous state', () => {
     ok: false,
     error: {
       code: 'INVALID_STAGE',
-      message: '请选择有效的治疗阶段。'
+      message: '请选择有效的当前阶段。'
     }
   })
   assert.equal(state.stageId, null)

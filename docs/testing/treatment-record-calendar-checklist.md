@@ -9,7 +9,7 @@
 | 编号 | 验收项 | 预期结果 | 模拟器结果 | 真机结果 | 证据/备注 |
 |---|---|---|---|---|---|
 | 1 | 顶部与底部安全区 | iPhone 刘海、菜单胶囊和底部 Home Indicator 不遮挡标题、按钮或导航 | 待执行 | 待执行 | 记录机型与基础库版本 |
-| 2 | 三项等宽导航 | “旅程、记录、我的”均可单击进入，图标清晰且点击区域分离 | 待执行 | 待执行 | 检查 iPhone 与 Android |
+| 2 | 三项等宽导航 | “阶段、记录、我的”均可单击进入，图标清晰且点击区域分离 | 待执行 | 待执行 | 检查 iPhone 与 Android |
 | 3 | 月历控制 | 月历为周一开头、固定 42 格；上月、下月、回到今天和未来日期限制正确 | 待执行 | 待执行 | 覆盖跨年月份 |
 | 4 | 同日五类记录 | 同一天可分别保存用药、检查、治疗、手术和情绪，日期格显示去重色点 | 待执行 | 待执行 | 不显示漏记或连续签到压力 |
 | 5 | 标准词与手动填写 | 可搜索标准名称，也始终可手动输入；说明明确“不代表治疗建议” | 待执行 | 待执行 | 名称快照可在详情回看 |
@@ -21,11 +21,11 @@
 
 ## 自动化结果
 
-- `npm test`：通过，191/191。
-- `npm run verify`：通过，`pages=10 components=5 assets=11 package_bytes=1423421 prototype_assets=17 RESULT=PASS`。
+- `npm test`：通过，211/211。
+- `npm run verify`：通过，`pages=11 components=5 assets=11 package_bytes=1477893 science_stages=8 science_articles=61 science_sources=30 prototype_assets=17 RESULT=PASS`。
 - JavaScript 语法检查：通过，`miniprogram/`、`cloudfunctions/`、`scripts/` 和 `tests/` 中的 `.js` 文件均通过 `node --check`。
 - `git diff --check`：通过。
-- 微信开发者工具 CLI 预览编译：通过，AppID `wxb5e471c1eba2d869`，预览包 `1336527` bytes。
+- 微信开发者工具 CLI 预览编译：通过，AppID `wxb5e471c1eba2d869`，预览包 `1346337` bytes。
 - 交互式模拟器和真机 10 项验收：待手动执行，不以编译成功代替。
 
 ## 测试环境

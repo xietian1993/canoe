@@ -28,6 +28,9 @@ const EXPECTED_COMPONENTS = ['state-panel', 'privacy-card', 'bottom-nav', 'compa
 const LOCAL_CLEAR_PAGES = ['pages/onboarding/onboarding', 'pages/profile/profile']
 const REQUIRED_BOUNDARY_COPY = [
   '这里不是诊疗工具',
+  '乳腺健康记录',
+  '无论你正在筛查',
+  '我现在所处的阶段',
   '健康信息属于敏感个人信息',
   '一般健康科普',
   '这些内容只保存在当前设备',
@@ -41,6 +44,7 @@ const REQUIRED_BOUNDARY_COPY = [
   '版本信息'
 ]
 const FORBIDDEN_UI_CONTROL_COPY = ['私聊', '添加微信', '上传病历', '医院排名', '医生推荐', '用药推荐', '积分', '连续签到']
+const OUTDATED_USER_VISIBLE_COPY = ['旅程']
 const ACCEPTED_PROTOTYPE_PNGS = {
   'prototypes/mvp/admin/14-review-dashboard.png': '54dac7f32de76e6f5b461210ab33153eacbe7c9b9a3d4fc22d57a31c6f45fa83',
   'prototypes/mvp/admin/15-review-detail.png': '4667325263c70d9dbf98f0ea1d844f23cd3a7503032532b0d1a8957747cf7890',
@@ -678,6 +682,7 @@ function scanMiniProgram(rootDir, options = {}) {
       missingRequiredCopy: [],
       missingLocalClearPages: [],
       forbiddenCopy: [],
+      legacyLanguageCopy: [],
       assets: [],
       prototypeAssets: prototypeResult.assets,
       packageBytes: 0
@@ -729,6 +734,13 @@ function scanMiniProgram(rootDir, options = {}) {
     return detectForbiddenControlCopy(isWxml ? entry.source : '', isWxml ? '' : entry.source)
   }))].sort()
   for (const copy of forbiddenCopy) errors.push(`Forbidden available UI control: ${copy}`)
+  const legacyLanguageCopy = [...new Set(sources.flatMap((entry) => {
+    const visibleStrings = entry.filePath.endsWith('.wxml')
+      ? [entry.source.replace(/<!--[\s\S]*?-->/g, '')]
+      : extractJsStringLiterals(entry.source)
+    return OUTDATED_USER_VISIBLE_COPY.filter((copy) => visibleStrings.some((value) => value.includes(copy)))
+  }))].sort()
+  for (const copy of legacyLanguageCopy) errors.push(`Outdated user-facing language: ${copy}`)
   const assetResult = verifyVisualAssets(rootDir)
   errors.push(...assetResult.errors)
   const assetFiles = listFiles(path.join(rootDir, 'miniprogram', 'assets'), errors, 'mini-program package')
@@ -751,6 +763,7 @@ function scanMiniProgram(rootDir, options = {}) {
     missingRequiredCopy,
     missingLocalClearPages,
     forbiddenCopy,
+    legacyLanguageCopy,
     assets: assetResult.assets,
     prototypeAssets: prototypeResult.assets,
     packageBytes: packageResult.totalBytes,
