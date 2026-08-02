@@ -4,6 +4,8 @@ const assert = require('node:assert/strict')
 const {
   buildDayTimeline,
   buildMonthGrid,
+  buildReminderTimeline,
+  calendarDayMode,
   shiftMonth,
   summarizeHealthEvent
 } = require('../../miniprogram/domain/treatment-calendar')
@@ -41,6 +43,38 @@ function event(eventId, eventType, localDate, localTime, deletedAt = null) {
   }
 }
 
+function reminder(reminderId, eventType, localDate, localTime, status = 'active') {
+  const scheduledAt = new Date(`${localDate}T${localTime}:00`).getTime()
+  const detailsByType = {
+    medication: { doseValue: '1', doseUnit: '片', route: '口服' },
+    examination: { hospital: '示例医院' },
+    treatment: { sessionLabel: '第 3 次', hospital: '示例医院' },
+    surgery: { hospital: '示例医院' }
+  }
+  return {
+    schemaVersion: 1,
+    reminderId,
+    eventType,
+    scheduledAt,
+    localDate,
+    localTime,
+    timezoneOffset: new Date(scheduledAt).getTimezoneOffset(),
+    stageId: 'radio-chemo-adjuvant',
+    catalogItemId: null,
+    labelSnapshot: eventType,
+    details: detailsByType[eventType],
+    note: '',
+    alarmOffsetSeconds: 1800,
+    status,
+    completedEventId: null,
+    visibility: 'private',
+    createdAt: scheduledAt - 86400000,
+    updatedAt: scheduledAt - 86400000,
+    revision: 1,
+    deletedAt: null
+  }
+}
+
 test('month grid is Monday-first, has 42 cells and marks calendar state', () => {
   const grid = buildMonthGrid(2026, 7, [], '2026-08-02', '2026-08-02')
 
@@ -53,8 +87,22 @@ test('month grid is Monday-first, has 42 cells and marks calendar state', () => 
     currentMonth: true,
     today: true,
     selected: true,
-    eventTypes: []
+    dateState: 'today',
+    eventTypes: [],
+    reminderTypes: [],
+    hasReminder: false
   })
+})
+
+test('month grid distinguishes past, today and future with reminder markers', () => {
+  const reminders = [reminder('rmd_20260803_a123456789', 'medication', '2026-08-03', '12:30')]
+  const grid = buildMonthGrid(2026, 7, [], '2026-08-03', '2026-08-02', reminders)
+
+  assert.equal(grid.find((day) => day.localDate === '2026-08-01').dateState, 'past')
+  assert.equal(grid.find((day) => day.localDate === '2026-08-02').dateState, 'today')
+  assert.equal(grid.find((day) => day.localDate === '2026-08-03').dateState, 'future')
+  assert.deepEqual(grid.find((day) => day.localDate === '2026-08-03').reminderTypes, ['medication'])
+  assert.equal(grid.find((day) => day.localDate === '2026-08-03').hasReminder, true)
 })
 
 test('month grid emits one dot per active event type', () => {
@@ -84,6 +132,28 @@ test('ledger sorts by occurredAt then eventId and ignores deleted records', () =
     'evt_20260802_aa12345678',
     'evt_20260802_b123456789'
   ])
+})
+
+test('reminder timeline keeps overdue arrangements visible without completing them', () => {
+  const items = buildReminderTimeline([
+    reminder('rmd_20260803_b123456789', 'treatment', '2026-08-03', '18:00'),
+    reminder('rmd_20260803_a123456789', 'medication', '2026-08-03', '08:00'),
+    reminder('rmd_20260803_c123456789', 'surgery', '2026-08-03', '09:00', 'cancelled')
+  ], '2026-08-03', new Date('2026-08-03T12:00:00').getTime())
+
+  assert.deepEqual(items.map((item) => item.reminderId), [
+    'rmd_20260803_a123456789',
+    'rmd_20260803_b123456789'
+  ])
+  assert.equal(items[0].overdue, true)
+  assert.equal(items[1].overdue, false)
+  assert.equal(items[0].kindLabel, '未来安排')
+})
+
+test('calendar day mode distinguishes past, today and future without color', () => {
+  assert.equal(calendarDayMode('2026-08-01', '2026-08-02'), 'past')
+  assert.equal(calendarDayMode('2026-08-02', '2026-08-02'), 'today')
+  assert.equal(calendarDayMode('2026-08-03', '2026-08-02'), 'future')
 })
 
 test('summary echoes literal stored values without interpreting them', () => {

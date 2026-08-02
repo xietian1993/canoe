@@ -29,14 +29,20 @@
         <text wx:for="{{weekdayLabels}}" wx:key="*this" class="calendar-page__weekday">{{item}}</text>
       </view>
       <view class="calendar-page__grid">
-        <button wx:for="{{days}}" wx:key="localDate" class="calendar-page__day {{item.currentMonth ? '' : 'calendar-page__day--outside'}} {{item.today ? 'calendar-page__day--today' : ''}} {{item.selected ? 'calendar-page__day--selected' : ''}}" data-date="{{item.localDate}}" disabled="{{item.localDate > today}}" bindtap="onDaySelect" aria-label="{{item.localDate}}">
+        <button wx:for="{{days}}" wx:key="localDate" class="calendar-page__day calendar-page__day--{{item.dateState}} {{item.currentMonth ? '' : 'calendar-page__day--outside'}} {{item.selected ? 'calendar-page__day--selected' : ''}} {{item.hasReminder ? 'calendar-page__day--reminder' : ''}}" data-date="{{item.localDate}}" bindtap="onDaySelect" aria-label="{{item.localDate}} {{item.dateState === 'past' ? '已发生' : (item.dateState === 'today' ? '今天' : '未来安排')}}">
           <text class="calendar-page__day-number">{{item.dayNumber}}</text>
           <view class="calendar-page__dots">
             <view wx:for="{{item.eventTypes}}" wx:for-item="eventType" wx:key="*this" class="calendar-page__dot calendar-page__dot--{{eventType}}"></view>
           </view>
+          <view wx:if="{{item.hasReminder}}" class="calendar-page__reminder-mark" aria-label="有未来安排"><view class="calendar-page__reminder-clapper"></view></view>
         </button>
       </view>
 
+      <view class="calendar-page__state-legend" aria-label="日期状态说明">
+        <view class="calendar-page__state-item"><view class="calendar-page__state-swatch calendar-page__state-swatch--past"></view><text>已发生</text></view>
+        <view class="calendar-page__state-item"><view class="calendar-page__state-swatch calendar-page__state-swatch--today"></view><text>今天</text></view>
+        <view class="calendar-page__state-item"><view class="calendar-page__state-swatch calendar-page__state-swatch--future"></view><text>未来安排</text></view>
+      </view>
       <view class="calendar-page__legend">
         <view wx:for="{{legendItems}}" wx:key="id" class="calendar-page__legend-item">
           <view class="calendar-page__dot calendar-page__dot--{{item.id}}"></view>
@@ -49,9 +55,29 @@
       <view class="calendar-page__ledger-heading">
         <view>
           <text class="calendar-page__ledger-date">{{selectedDate}}</text>
-          <text class="calendar-page__ledger-title">这一天的记录</text>
+          <text class="calendar-page__ledger-title">{{title}}</text>
         </view>
         <text class="calendar-page__private">仅保存在本机</text>
+      </view>
+
+      <view wx:if="{{reminderTimeline.length}}" class="calendar-page__reminders">
+        <button wx:for="{{reminderTimeline}}" wx:key="reminderId" class="calendar-page__reminder" data-reminder-id="{{item.reminderId}}" bindtap="onReminderSelect">
+          <view class="calendar-page__event-time">
+            <text>{{item.localTime}}</text>
+            <view class="calendar-page__reminder-time-icon"><view></view></view>
+          </view>
+          <view class="calendar-page__event-card calendar-page__event-card--reminder">
+            <view class="calendar-page__event-top">
+              <view class="calendar-page__event-type calendar-page__event-type--reminder">
+                <text>{{item.overdue ? '时间已到 · 待确认' : item.kindLabel}} · {{item.typeLabel}}</text>
+              </view>
+              <view class="calendar-page__event-chevron"></view>
+            </view>
+            <text class="calendar-page__event-label">{{item.label}}</text>
+            <text wx:for="{{item.detailLines}}" wx:key="*this" class="calendar-page__event-detail">{{item}}</text>
+            <text wx:if="{{item.note}}" class="calendar-page__event-note">{{item.note}}</text>
+          </view>
+        </button>
       </view>
 
       <view wx:if="{{timeline.length}}" class="calendar-page__events">
@@ -74,22 +100,36 @@
           </view>
         </button>
       </view>
-      <view wx:else class="calendar-page__empty">
+      <view wx:if="{{!timeline.length && !reminderTimeline.length}}" class="calendar-page__empty">
         <view class="calendar-page__empty-art">
           <view class="calendar-page__empty-line"></view>
           <view class="calendar-page__empty-leaf calendar-page__empty-leaf--one"></view>
           <view class="calendar-page__empty-leaf calendar-page__empty-leaf--two"></view>
         </view>
-        <text class="calendar-page__empty-title">这一天还没有记录</text>
-        <text class="calendar-page__empty-copy">想记的时候再写下一件已经发生的事，不需要每天都完成。</text>
+        <text class="calendar-page__empty-title">{{emptyTitle}}</text>
+        <text class="calendar-page__empty-copy">{{emptyCopy}}</text>
       </view>
     </view>
 
-    <button class="calendar-page__add" bindtap="onAdd" aria-label="新增治疗记录">
+    <button class="calendar-page__add" bindtap="onAdd" aria-label="新增记录或未来安排">
       <view class="calendar-page__plus calendar-page__plus--horizontal"></view>
       <view class="calendar-page__plus calendar-page__plus--vertical"></view>
     </button>
   </block>
+
+  <view wx:if="{{addChoiceVisible}}" class="calendar-page__choice-mask" bindtap="onCloseAddChoice">
+    <view class="calendar-page__choice" catchtap="onChoiceStay">
+      <text class="calendar-page__choice-eyebrow">今天既可以回顾，也可以先做安排</text>
+      <text class="calendar-page__choice-title">你想记下哪一件事？</text>
+      <button class="calendar-page__choice-button calendar-page__choice-button--record" bindtap="onAddRecord">
+        <text>记录已经发生的事</text><text>用药、检查、治疗、手术或情绪</text>
+      </button>
+      <button class="calendar-page__choice-button calendar-page__choice-button--reminder" bindtap="onAddReminder">
+        <text>安排稍后的提醒</text><text>保存后可主动添加到手机日历</text>
+      </button>
+      <button class="calendar-page__choice-cancel" bindtap="onCloseAddChoice">暂时不记</button>
+    </view>
+  </view>
 
   <view class="calendar-page__nav"><bottom-nav active="record" bind:select="onNavSelect" /></view>
 </view>

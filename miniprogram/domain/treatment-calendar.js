@@ -1,4 +1,5 @@
 const { EVENT_TYPES } = require('./health-event')
+const { REMINDER_TYPES } = require('./treatment-reminder')
 
 const TYPE_LABELS = Object.freeze({
   medication: '用药',
@@ -31,14 +32,23 @@ function datePartsFromUtcTimestamp(timestamp) {
   }
 }
 
-function buildMonthGrid(year, monthIndex, events = [], selectedDate = '', today = '') {
+function calendarDayMode(selectedDate, today) {
+  if (selectedDate === today) return 'today'
+  return selectedDate < today ? 'past' : 'future'
+}
+
+function buildMonthGrid(year, monthIndex, events = [], selectedDate = '', today = '', reminders = []) {
   if (!Number.isInteger(year) || !Number.isInteger(monthIndex) || monthIndex < 0 || monthIndex > 11) return []
 
   const firstWeekday = new Date(Date.UTC(year, monthIndex, 1)).getUTCDay()
   const mondayFirstOffset = (firstWeekday + 6) % 7
   const firstCellTimestamp = Date.UTC(year, monthIndex, 1 - mondayFirstOffset)
   const activeEvents = Array.isArray(events) ? events.filter((event) => event && event.deletedAt === null) : []
+  const activeReminders = Array.isArray(reminders)
+    ? reminders.filter((reminder) => reminder && reminder.deletedAt === null && reminder.status === 'active')
+    : []
   const typesByDate = new Map()
+  const reminderTypesByDate = new Map()
 
   for (const event of activeEvents) {
     if (typeof event.localDate !== 'string' || !EVENT_TYPES.includes(event.eventType)) continue
@@ -46,19 +56,63 @@ function buildMonthGrid(year, monthIndex, events = [], selectedDate = '', today 
     typesByDate.get(event.localDate).add(event.eventType)
   }
 
+  for (const reminder of activeReminders) {
+    if (typeof reminder.localDate !== 'string' || !REMINDER_TYPES.includes(reminder.eventType)) continue
+    if (!reminderTypesByDate.has(reminder.localDate)) reminderTypesByDate.set(reminder.localDate, new Set())
+    reminderTypesByDate.get(reminder.localDate).add(reminder.eventType)
+  }
+
   return Array.from({ length: 42 }, (_, index) => {
     const parts = datePartsFromUtcTimestamp(firstCellTimestamp + index * 24 * 60 * 60 * 1000)
     const localDate = formatLocalDate(parts.year, parts.monthIndex, parts.dayNumber)
     const eventTypes = EVENT_TYPES.filter((eventType) => typesByDate.get(localDate)?.has(eventType))
+    const reminderTypes = REMINDER_TYPES.filter((eventType) => reminderTypesByDate.get(localDate)?.has(eventType))
     return {
       localDate,
       dayNumber: parts.dayNumber,
       currentMonth: parts.year === year && parts.monthIndex === monthIndex,
       today: localDate === today,
       selected: localDate === selectedDate,
-      eventTypes
+      dateState: calendarDayMode(localDate, today),
+      eventTypes,
+      reminderTypes,
+      hasReminder: reminderTypes.length > 0
     }
   })
+}
+
+function summarizeReminder(reminder, now = Date.now()) {
+  if (!reminder || !REMINDER_TYPES.includes(reminder.eventType) || reminder.status !== 'active') return null
+  let detailLines = []
+  if (reminder.eventType === 'medication') {
+    const dose = nonempty([reminder.details?.doseValue, reminder.details?.doseUnit]).join(' ')
+    detailLines = nonempty([dose, reminder.details?.route])
+  } else if (reminder.eventType === 'examination' || reminder.eventType === 'surgery') {
+    detailLines = nonempty([reminder.details?.hospital])
+  } else if (reminder.eventType === 'treatment') {
+    detailLines = nonempty([reminder.details?.sessionLabel, reminder.details?.hospital])
+  }
+  return {
+    reminderId: reminder.reminderId,
+    eventType: reminder.eventType,
+    typeLabel: TYPE_LABELS[reminder.eventType],
+    kindLabel: '未来安排',
+    localDate: reminder.localDate,
+    localTime: reminder.localTime,
+    label: reminder.labelSnapshot,
+    detailLines,
+    note: reminder.note,
+    overdue: reminder.scheduledAt <= now
+  }
+}
+
+function buildReminderTimeline(reminders = [], localDate, now = Date.now()) {
+  if (!Array.isArray(reminders) || typeof localDate !== 'string') return []
+  return reminders
+    .filter((reminder) => reminder && reminder.deletedAt === null && reminder.status === 'active' && reminder.localDate === localDate)
+    .sort((left, right) => left.scheduledAt - right.scheduledAt || left.reminderId.localeCompare(right.reminderId))
+    .map((reminder) => summarizeReminder(reminder, now))
+    .filter(Boolean)
 }
 
 function nonempty(values) {
@@ -113,6 +167,9 @@ module.exports = {
   TYPE_LABELS,
   buildDayTimeline,
   buildMonthGrid,
+  buildReminderTimeline,
+  calendarDayMode,
   shiftMonth,
-  summarizeHealthEvent
+  summarizeHealthEvent,
+  summarizeReminder
 }
