@@ -462,9 +462,11 @@ test('a partially failed clear remains retryable and succeeds only after verific
 test('runtime repository is import-safe in Node and reports unavailable wx only on use', async () => {
   const repo = getJourneyRepository()
   const result = await repo.getProfile()
+  const guidance = await repo.getOnboardingGuidance()
 
   assert.equal(result.ok, false)
   assert.equal(result.error.code, 'RUNTIME_UNAVAILABLE')
+  assert.equal(guidance.error.code, 'RUNTIME_UNAVAILABLE')
 })
 
 test('same operation ID deduplicates a canonical private record but rejects a changed payload', async () => {

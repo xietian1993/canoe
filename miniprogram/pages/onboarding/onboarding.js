@@ -187,6 +187,17 @@ function createOnboardingPageDefinition(options) {
         if (typeof wx === 'undefined' || typeof wx.showModal !== 'function') return false
         return wx.showModal(modalOptions)
       })
+  const scrollToPrivacy = options && typeof options.scrollToPrivacy === 'function'
+    ? options.scrollToPrivacy
+    : (scrollOptions) => {
+        try {
+          if (typeof wx === 'undefined' || typeof wx.pageScrollTo !== 'function') return false
+          wx.pageScrollTo(scrollOptions)
+          return true
+        } catch (error) {
+          return false
+        }
+      }
 
   return {
     data: Object.assign({
@@ -198,7 +209,9 @@ function createOnboardingPageDefinition(options) {
       loadFailed: false,
       isClearing: false,
       clearError: '',
-      clearNotice: ''
+      clearNotice: '',
+      guideStep: '',
+      isGuideVisible: false
     }, pageState(createOnboardingState())),
 
     async onLoad(options) {
@@ -244,13 +257,26 @@ function createOnboardingPageDefinition(options) {
     async loadExistingProfile() {
       const token = (this._loadToken || 0) + 1
       this._loadToken = token
+      const repository = getRepository()
       const controller = createOnboardingController({
-        repository: getRepository(),
+        repository,
         reLaunch
       })
       const result = await controller.loadExistingProfile()
       if (token !== this._loadToken) return
       if (result.shouldReLaunch) return
+      this._guidanceStatus = 'completed'
+      if (result.ok && repository && typeof repository.getOnboardingGuidance === 'function') {
+        const guidanceResult = await invoke(
+          repository,
+          'getOnboardingGuidance',
+          [],
+          'GUIDANCE_READ_FAILED',
+          '操作引导状态暂时无法读取。'
+        )
+        if (token !== this._loadToken) return
+        if (guidanceResult.ok) this._guidanceStatus = guidanceResult.data.status
+      }
       this.setData({
         isLoadingProfile: false,
         loadFailed: !result.ok,
@@ -259,18 +285,26 @@ function createOnboardingPageDefinition(options) {
     },
 
     onContinue() {
+      if (this.data.onboarding.step === 2
+        && (!this.data.onboarding.stageId || !this.data.onboarding.consentAccepted)) {
+        this.setData({ inlineError: '请先选择当前阶段，并阅读后自主勾选本机保存说明。' })
+        return
+      }
       const result = setStep(this.data.onboarding, this.data.onboarding.step + 1)
       if (!result.ok) {
         this.setData({ inlineError: result.error.message })
         return
       }
-      this.setData(Object.assign({ inlineError: '' }, pageState(result.data)))
+      const guidancePatch = result.data.step === 2 && this._guidanceStatus === 'pending'
+        ? { guideStep: 'stage', isGuideVisible: true }
+        : { guideStep: '', isGuideVisible: false }
+      this.setData(Object.assign({ inlineError: '' }, guidancePatch, pageState(result.data)))
     },
 
     onBack() {
       const result = setStep(this.data.onboarding, this.data.onboarding.step - 1)
       if (!result.ok) return
-      this.setData(Object.assign({ inlineError: '' }, pageState(result.data)))
+      this.setData(Object.assign({ inlineError: '', guideStep: '', isGuideVisible: false }, pageState(result.data)))
     },
 
     onStageSelect(event) {
@@ -279,12 +313,54 @@ function createOnboardingPageDefinition(options) {
         this.setData({ inlineError: result.error.message })
         return
       }
-      this.setData(Object.assign({ inlineError: '' }, pageState(result.data)))
+      const shouldAdvanceGuide = this.data.isGuideVisible && this.data.guideStep === 'stage'
+      this.setData(Object.assign({
+        inlineError: '',
+        guideStep: shouldAdvanceGuide ? 'privacy' : this.data.guideStep
+      }, pageState(result.data)))
+      if (shouldAdvanceGuide) {
+        scrollToPrivacy({ selector: '#onboarding-privacy-target', duration: 350 })
+      }
     },
 
-    onConsentChange(event) {
+    async onConsentChange(event) {
       const state = setConsent(this.data.onboarding, event.detail.checked === true)
-      this.setData(Object.assign({ inlineError: '' }, pageState(state)))
+      const completesGuide = state.consentAccepted
+        && this.data.isGuideVisible
+        && this.data.guideStep === 'privacy'
+      this.setData(Object.assign({
+        inlineError: '',
+        guideStep: completesGuide ? '' : this.data.guideStep,
+        isGuideVisible: completesGuide ? false : this.data.isGuideVisible
+      }, pageState(state)))
+      if (completesGuide) {
+        this._guidanceStatus = 'completed'
+        const repository = getRepository()
+        if (repository && typeof repository.saveOnboardingGuidance === 'function') {
+          await invoke(
+            repository,
+            'saveOnboardingGuidance',
+            ['completed'],
+            'GUIDANCE_WRITE_FAILED',
+            '操作引导状态暂时无法保存。'
+          )
+        }
+      }
+    },
+
+    async onSkipGuide() {
+      this.setData({ guideStep: '', isGuideVisible: false })
+      this._guidanceStatus = 'skipped'
+      const repository = getRepository()
+      if (repository && typeof repository.saveOnboardingGuidance === 'function') {
+        await invoke(
+          repository,
+          'saveOnboardingGuidance',
+          ['skipped'],
+          'GUIDANCE_WRITE_FAILED',
+          '操作引导状态暂时无法保存。'
+        )
+      }
     },
 
     onCancelStageEdit() {
@@ -360,6 +436,7 @@ function createOnboardingPageDefinition(options) {
         }
 
         this._loadToken = (this._loadToken || 0) + 1
+        this._guidanceStatus = 'pending'
         this.setData(Object.assign({
           pageMode: 'onboarding',
           inlineError: '',
@@ -368,7 +445,9 @@ function createOnboardingPageDefinition(options) {
           loadFailed: false,
           isClearing: false,
           clearError: '',
-          clearNotice: CLEAR_SUCCESS_NOTICE
+          clearNotice: CLEAR_SUCCESS_NOTICE,
+          guideStep: '',
+          isGuideVisible: false
         }, pageState(createOnboardingState())))
         return result
       })()

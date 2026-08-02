@@ -34,6 +34,13 @@ function successfulProfile(stageId, accepted) {
   })
 }
 
+function pageFor(definition) {
+  return Object.assign({}, definition, {
+    data: JSON.parse(JSON.stringify(definition.data)),
+    setData(patch) { Object.assign(this.data, patch) }
+  })
+}
+
 test('onboarding page explains its non-diagnostic and local-only quick-release purpose', () => {
   const source = fs.readFileSync(pagePath, 'utf8')
 
@@ -80,6 +87,106 @@ test('onboarding edit mode isolates stage controls from first-run consent and st
   assert.match(source, /bindtap="onCancelStageEdit"[^>]*>返回阶段页/)
   assert.match(source, /bindtap="onSaveStageEdit"[^>]*>保存新阶段/)
   assert.match(source, /pageMode === 'onboarding'/)
+})
+
+test('first-run guidance moves from stage to privacy without choosing or consenting for the user', async () => {
+  const saved = []
+  const scrolls = []
+  const definition = createOnboardingPageDefinition({
+    getRepository: () => ({
+      getProfile: async () => ({ ok: true, data: { stageId: null, consent: null } }),
+      getOnboardingGuidance: async () => ({
+        ok: true,
+        data: { schemaVersion: 1, status: 'pending', updatedAt: null }
+      }),
+      saveOnboardingGuidance: async (status) => {
+        saved.push(status)
+        return { ok: true, data: { schemaVersion: 1, status, updatedAt: 1785657008000 } }
+      }
+    }),
+    scrollToPrivacy: (options) => { scrolls.push(options); return true }
+  })
+  const page = pageFor(definition)
+
+  await page.onLoad({})
+  await page.onContinue()
+  assert.equal(page.data.guideStep, 'stage')
+  assert.equal(page.data.onboarding.stageId, null)
+  assert.equal(page.data.onboarding.consentAccepted, false)
+
+  await page.onStageSelect({ detail: { stageId: 'check-waiting' } })
+  assert.equal(page.data.guideStep, 'privacy')
+  assert.deepEqual(scrolls, [{ selector: '#onboarding-privacy-target', duration: 350 }])
+  assert.equal(page.data.onboarding.consentAccepted, false)
+
+  await page.onConsentChange({ detail: { checked: true } })
+  assert.equal(page.data.guideStep, '')
+  assert.equal(page.data.isGuideVisible, false)
+  assert.deepEqual(saved, ['completed'])
+})
+
+test('skipping guidance never changes stage or consent and edit mode never opens guidance', async () => {
+  const saved = []
+  const pendingGuidance = async () => ({
+    ok: true,
+    data: { schemaVersion: 1, status: 'pending', updatedAt: null }
+  })
+  const firstRun = createOnboardingPageDefinition({
+    getRepository: () => ({
+      getProfile: async () => ({ ok: true, data: { stageId: null, consent: null } }),
+      getOnboardingGuidance: pendingGuidance,
+      saveOnboardingGuidance: async (status) => {
+        saved.push(status)
+        return { ok: true, data: { schemaVersion: 1, status, updatedAt: 1785657008000 } }
+      }
+    })
+  })
+  const firstRunPage = pageFor(firstRun)
+
+  await firstRunPage.onLoad({})
+  await firstRunPage.onContinue()
+  await firstRunPage.onSkipGuide()
+
+  assert.equal(firstRunPage.data.isGuideVisible, false)
+  assert.equal(firstRunPage.data.guideStep, '')
+  assert.equal(firstRunPage.data.onboarding.stageId, null)
+  assert.equal(firstRunPage.data.onboarding.consentAccepted, false)
+  assert.deepEqual(saved, ['skipped'])
+
+  let guidanceReads = 0
+  const edit = createOnboardingPageDefinition({
+    getRepository: () => ({
+      getProfile: () => successfulProfile('check-waiting', true),
+      getOnboardingGuidance: async () => {
+        guidanceReads += 1
+        return pendingGuidance()
+      }
+    })
+  })
+  const editPage = pageFor(edit)
+  await editPage.onLoad({ mode: 'edit-stage' })
+
+  assert.equal(editPage.data.guideStep, '')
+  assert.equal(editPage.data.isGuideVisible, false)
+  assert.equal(guidanceReads, 0)
+})
+
+test('step two cannot advance until stage and consent are both explicit', async () => {
+  const definition = createOnboardingPageDefinition({ getRepository: () => ({}) })
+  const page = pageFor(definition)
+  page.data.onboarding = { step: 2, stageId: null, consentAccepted: false }
+
+  await page.onContinue()
+  assert.equal(page.data.onboarding.step, 2)
+  assert.match(page.data.inlineError, /先选择当前阶段/)
+
+  page.data.onboarding = { step: 2, stageId: 'check-waiting', consentAccepted: false }
+  await page.onContinue()
+  assert.equal(page.data.onboarding.step, 2)
+
+  page.data.onboarding = { step: 2, stageId: 'check-waiting', consentAccepted: true }
+  await page.onContinue()
+  assert.equal(page.data.onboarding.step, 3)
 })
 
 test('onboarding always renders a recoverable local clear action outside profile loading and error gates', () => {

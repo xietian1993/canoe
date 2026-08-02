@@ -20,6 +20,8 @@ function unavailableRepository() {
     saveCustomMood: unavailable,
     getCompanionFeeling: unavailable,
     saveCompanionFeeling: unavailable,
+    getOnboardingGuidance: unavailable,
+    saveOnboardingGuidance: unavailable,
     getSupportGroupMembership: unavailable,
     listSupportGroupMembers: unavailable,
     saveSupportGroupMembership: unavailable,
