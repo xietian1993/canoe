@@ -1,0 +1,375 @@
+const { isAcceptedConsent, isValidConsent } = require('../domain/consent')
+const {
+  EVENT_TYPES,
+  createEventId,
+  createHealthEvent,
+  isStoredHealthEvent,
+  softDeleteHealthEvent: deleteStoredHealthEvent,
+  updateHealthEvent: updateStoredHealthEvent
+} = require('../domain/health-event')
+const { migrateLegacyJourneyRecord } = require('../domain/legacy-health-event-migration')
+const { findCatalogItem } = require('../domain/treatment-catalog')
+
+const HEALTH_EVENT_STORAGE_KEYS = Object.freeze({
+  events: 'canoe:v2:health-events',
+  syncMeta: 'canoe:v2:health-event-sync-meta',
+  migration: 'canoe:v2:journey-migration',
+  catalogRecent: 'canoe:v2:treatment-catalog-recent'
+})
+
+const LEGACY_STORAGE_KEYS = Object.freeze({
+  consent: 'canoe:v1:consent',
+  journeyRecords: 'canoe:v1:journey-records'
+})
+
+const MAX_RECENT_ITEMS = 8
+
+function success(data) {
+  return { ok: true, data }
+}
+
+function failure(code, message) {
+  return { ok: false, error: { code, message } }
+}
+
+function cloneValue(value) {
+  const serialized = JSON.stringify(value)
+  if (typeof serialized !== 'string') throw new Error('Value is not JSON serializable')
+  return JSON.parse(serialized)
+}
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function exactKeys(value, keys) {
+  if (!isPlainObject(value)) return false
+  const actual = Object.keys(value).sort()
+  const expected = [...keys].sort()
+  return actual.length === expected.length && actual.every((key, index) => key === expected[index])
+}
+
+function isValidEventArray(value) {
+  if (!Array.isArray(value) || !value.every(isStoredHealthEvent)) return false
+  const ids = new Set(value.map((event) => event.eventId))
+  const legacyIds = value.filter((event) => event.legacySourceId !== null).map((event) => event.legacySourceId)
+  return ids.size === value.length && new Set(legacyIds).size === legacyIds.length
+}
+
+function isValidSyncMeta(value) {
+  if (!isPlainObject(value)) return false
+  return Object.entries(value).every(([eventId, meta]) => (
+    exactKeys(meta, ['eventId', 'syncState', 'lastSyncedAt'])
+    && meta.eventId === eventId
+    && meta.syncState === 'local-only'
+    && meta.lastSyncedAt === null
+  ))
+}
+
+function isValidMigrationMarker(value) {
+  return value === null || (
+    exactKeys(value, ['version', 'completedAt'])
+    && value.version === 1
+    && Number.isSafeInteger(value.completedAt)
+    && value.completedAt >= 0
+  )
+}
+
+function isValidRecentMap(value) {
+  if (!isPlainObject(value)) return false
+  return Object.entries(value).every(([type, itemIds]) => {
+    if (!EVENT_TYPES.includes(type) || !Array.isArray(itemIds) || itemIds.length > MAX_RECENT_ITEMS) return false
+    if (new Set(itemIds).size !== itemIds.length) return false
+    return itemIds.every((itemId) => findCatalogItem(itemId)?.type === type)
+  })
+}
+
+function createLocalHealthEventRepository(options = {}) {
+  const storage = options.storage
+  const now = typeof options.now === 'function' ? options.now : Date.now
+  const randomText = typeof options.randomText === 'function'
+    ? options.randomText
+    : () => Math.random().toString(36).slice(2)
+
+  function read(key, fallback, validator) {
+    try {
+      if (!storage || typeof storage.get !== 'function') throw new Error('Storage unavailable')
+      const value = storage.get(key)
+      if (value === undefined || value === null || value === '') return success(cloneValue(fallback))
+      if (!validator(value)) throw new Error('Stored value is malformed')
+      return success(cloneValue(value))
+    } catch (error) {
+      return failure('STORAGE_READ_FAILED', '暂时没能读取治疗记录，请重新加载。')
+    }
+  }
+
+  function write(key, value) {
+    try {
+      if (!storage || typeof storage.set !== 'function') throw new Error('Storage unavailable')
+      const cloned = cloneValue(value)
+      storage.set(key, cloned)
+      return success(cloneValue(cloned))
+    } catch (error) {
+      return failure('STORAGE_WRITE_FAILED', '没有保存成功，请再试一次。')
+    }
+  }
+
+  function timestamp() {
+    const value = now()
+    if (!Number.isSafeInteger(value) || value < 0) return null
+    return value
+  }
+
+  function readConsent() {
+    return read(LEGACY_STORAGE_KEYS.consent, null, isValidConsent)
+  }
+
+  function requireConsent() {
+    const result = readConsent()
+    if (!result.ok) return result
+    return isAcceptedConsent(result.data)
+      ? result
+      : failure('CONSENT_REQUIRED', '请先单独同意敏感信息处理说明。')
+  }
+
+  function readEvents() {
+    return read(HEALTH_EVENT_STORAGE_KEYS.events, [], isValidEventArray)
+  }
+
+  function readSyncMeta() {
+    return read(HEALTH_EVENT_STORAGE_KEYS.syncMeta, {}, isValidSyncMeta)
+  }
+
+  function readMigrationMarker() {
+    return read(HEALTH_EVENT_STORAGE_KEYS.migration, null, isValidMigrationMarker)
+  }
+
+  function readRecent() {
+    return read(HEALTH_EVENT_STORAGE_KEYS.catalogRecent, {}, isValidRecentMap)
+  }
+
+  function localOnlyMeta(eventId) {
+    return { eventId, syncState: 'local-only', lastSyncedAt: null }
+  }
+
+  function persistEventsAndMeta(events, syncMeta) {
+    const eventWrite = write(HEALTH_EVENT_STORAGE_KEYS.events, events)
+    if (!eventWrite.ok) return eventWrite
+    const metaWrite = write(HEALTH_EVENT_STORAGE_KEYS.syncMeta, syncMeta)
+    if (!metaWrite.ok) return metaWrite
+    return success(null)
+  }
+
+  return {
+    createHealthEvent(input) {
+      const consent = requireConsent()
+      if (!consent.ok) return Promise.resolve(consent)
+      const eventsResult = readEvents()
+      if (!eventsResult.ok) return Promise.resolve(eventsResult)
+      const metaResult = readSyncMeta()
+      if (!metaResult.ok) return Promise.resolve(metaResult)
+      const current = timestamp()
+      if (current === null) return Promise.resolve(failure('INVALID_TIMESTAMP', '当前时间不可用，请稍后再试。'))
+
+      let eventId = createEventId(current, randomText())
+      if (eventsResult.data.some((event) => event.eventId === eventId)) {
+        eventId = createEventId(current, `${randomText()}_${eventsResult.data.length + 1}`)
+      }
+      const created = createHealthEvent(input, { now: current, eventId })
+      if (!created.ok) return Promise.resolve(created)
+      const nextEvents = eventsResult.data.concat(created.data)
+      const nextMeta = { ...metaResult.data, [created.data.eventId]: localOnlyMeta(created.data.eventId) }
+      const persisted = persistEventsAndMeta(nextEvents, nextMeta)
+      return Promise.resolve(persisted.ok ? success(cloneValue(created.data)) : persisted)
+    },
+
+    getHealthEvent(eventId, options = {}) {
+      const eventsResult = readEvents()
+      if (!eventsResult.ok) return Promise.resolve(eventsResult)
+      const found = eventsResult.data.find((event) => event.eventId === eventId)
+      if (!found || (found.deletedAt !== null && options.includeDeleted !== true)) {
+        return Promise.resolve(failure('NOT_FOUND', '没有找到这条记录。'))
+      }
+      return Promise.resolve(success(cloneValue(found)))
+    },
+
+    listHealthEvents(options = {}) {
+      const eventsResult = readEvents()
+      if (!eventsResult.ok) return Promise.resolve(eventsResult)
+      const filtered = eventsResult.data
+        .filter((event) => options.includeDeleted === true || event.deletedAt === null)
+        .filter((event) => !options.fromDate || event.localDate >= options.fromDate)
+        .filter((event) => !options.toDate || event.localDate <= options.toDate)
+        .sort((left, right) => left.occurredAt - right.occurredAt || left.eventId.localeCompare(right.eventId))
+      return Promise.resolve(success(cloneValue(filtered)))
+    },
+
+    updateHealthEvent(eventId, input, expectedRevision) {
+      const consent = requireConsent()
+      if (!consent.ok) return Promise.resolve(consent)
+      const eventsResult = readEvents()
+      if (!eventsResult.ok) return Promise.resolve(eventsResult)
+      const index = eventsResult.data.findIndex((event) => event.eventId === eventId)
+      if (index < 0) return Promise.resolve(failure('NOT_FOUND', '没有找到这条记录。'))
+      const existing = eventsResult.data[index]
+      if (existing.revision !== expectedRevision) {
+        return Promise.resolve(failure('REVISION_CONFLICT', '记录已经发生变化，请重新打开后再修改。'))
+      }
+      const current = timestamp()
+      if (current === null) return Promise.resolve(failure('INVALID_TIMESTAMP', '当前时间不可用，请稍后再试。'))
+      const updated = updateStoredHealthEvent(existing, input, current)
+      if (!updated.ok) return Promise.resolve(updated)
+      const nextEvents = eventsResult.data.slice()
+      nextEvents[index] = updated.data
+      const metaResult = readSyncMeta()
+      if (!metaResult.ok) return Promise.resolve(metaResult)
+      const nextMeta = { ...metaResult.data, [eventId]: localOnlyMeta(eventId) }
+      const persisted = persistEventsAndMeta(nextEvents, nextMeta)
+      return Promise.resolve(persisted.ok ? success(cloneValue(updated.data)) : persisted)
+    },
+
+    softDeleteHealthEvent(eventId, expectedRevision) {
+      const consent = requireConsent()
+      if (!consent.ok) return Promise.resolve(consent)
+      const eventsResult = readEvents()
+      if (!eventsResult.ok) return Promise.resolve(eventsResult)
+      const index = eventsResult.data.findIndex((event) => event.eventId === eventId)
+      if (index < 0) return Promise.resolve(failure('NOT_FOUND', '没有找到这条记录。'))
+      const existing = eventsResult.data[index]
+      if (existing.revision !== expectedRevision) {
+        return Promise.resolve(failure('REVISION_CONFLICT', '记录已经发生变化，请重新打开后再删除。'))
+      }
+      const current = timestamp()
+      if (current === null) return Promise.resolve(failure('INVALID_TIMESTAMP', '当前时间不可用，请稍后再试。'))
+      const deleted = deleteStoredHealthEvent(existing, current)
+      if (!deleted.ok) return Promise.resolve(deleted)
+      const nextEvents = eventsResult.data.slice()
+      nextEvents[index] = deleted.data
+      const metaResult = readSyncMeta()
+      if (!metaResult.ok) return Promise.resolve(metaResult)
+      const nextMeta = { ...metaResult.data, [eventId]: localOnlyMeta(eventId) }
+      const persisted = persistEventsAndMeta(nextEvents, nextMeta)
+      return Promise.resolve(persisted.ok ? success(cloneValue(deleted.data)) : persisted)
+    },
+
+    migrateLegacyJourneyRecords() {
+      const consent = requireConsent()
+      if (!consent.ok) return Promise.resolve(consent)
+      const markerResult = readMigrationMarker()
+      if (!markerResult.ok) return Promise.resolve(markerResult)
+      if (markerResult.data !== null) {
+        return Promise.resolve(success({ migrated: 0, alreadyCompleted: true }))
+      }
+
+      let legacyRecords
+      try {
+        if (!storage || typeof storage.get !== 'function') throw new Error('Storage unavailable')
+        const raw = storage.get(LEGACY_STORAGE_KEYS.journeyRecords)
+        legacyRecords = raw === undefined || raw === null || raw === '' ? [] : cloneValue(raw)
+      } catch (error) {
+        return Promise.resolve(failure('STORAGE_READ_FAILED', '暂时没能读取旧记录，请重新加载。'))
+      }
+      if (!Array.isArray(legacyRecords)) {
+        return Promise.resolve(failure('MIGRATION_FAILED', '旧记录格式异常，尚未进行迁移。'))
+      }
+      const migrated = legacyRecords.map(migrateLegacyJourneyRecord)
+      if (migrated.some((event) => event === null)) {
+        return Promise.resolve(failure('MIGRATION_FAILED', '有一条旧记录无法安全迁移，原记录仍保留在本机。'))
+      }
+
+      const eventsResult = readEvents()
+      if (!eventsResult.ok) return Promise.resolve(eventsResult)
+      const metaResult = readSyncMeta()
+      if (!metaResult.ok) return Promise.resolve(metaResult)
+      const byLegacyId = new Map(eventsResult.data
+        .filter((event) => event.legacySourceId !== null)
+        .map((event) => [event.legacySourceId, event]))
+      const nextEvents = eventsResult.data.slice()
+      const nextMeta = { ...metaResult.data }
+      let migratedCount = 0
+
+      for (const event of migrated) {
+        const existing = byLegacyId.get(event.legacySourceId)
+        if (existing) {
+          if (existing.eventId !== event.eventId) {
+            return Promise.resolve(failure('MIGRATION_CONFLICT', '旧记录与已迁移内容不一致，原记录仍保留在本机。'))
+          }
+          nextMeta[event.eventId] = localOnlyMeta(event.eventId)
+          continue
+        }
+        if (nextEvents.some((candidate) => candidate.eventId === event.eventId)) {
+          return Promise.resolve(failure('MIGRATION_CONFLICT', '旧记录标识发生冲突，原记录仍保留在本机。'))
+        }
+        nextEvents.push(event)
+        nextMeta[event.eventId] = localOnlyMeta(event.eventId)
+        byLegacyId.set(event.legacySourceId, event)
+        migratedCount += 1
+      }
+
+      const persisted = persistEventsAndMeta(nextEvents, nextMeta)
+      if (!persisted.ok) return Promise.resolve(persisted)
+      const verified = readEvents()
+      if (!verified.ok || migrated.some((expected) => !verified.data.some((actual) => actual.eventId === expected.eventId))) {
+        return Promise.resolve(failure('MIGRATION_FAILED', '旧记录尚未完成迁移，原记录仍保留在本机。'))
+      }
+      const completedAt = timestamp()
+      if (completedAt === null) return Promise.resolve(failure('INVALID_TIMESTAMP', '当前时间不可用，请稍后再试。'))
+      const markerWrite = write(HEALTH_EVENT_STORAGE_KEYS.migration, { version: 1, completedAt })
+      return Promise.resolve(markerWrite.ok
+        ? success({ migrated: migratedCount, alreadyCompleted: false })
+        : markerWrite)
+    },
+
+    listRecentCatalogItems(type) {
+      if (!EVENT_TYPES.includes(type)) return Promise.resolve(failure('INVALID_EVENT_TYPE', '记录类型无效。'))
+      const recentResult = readRecent()
+      if (!recentResult.ok) return Promise.resolve(recentResult)
+      return Promise.resolve(success(cloneValue(recentResult.data[type] || [])))
+    },
+
+    markCatalogItemUsed(type, itemId) {
+      const consent = requireConsent()
+      if (!consent.ok) return Promise.resolve(consent)
+      const item = findCatalogItem(itemId)
+      if (!item || item.type !== type) {
+        return Promise.resolve(failure('INVALID_CATALOG_ITEM', '没有找到对应的标准记录项。'))
+      }
+      const recentResult = readRecent()
+      if (!recentResult.ok) return Promise.resolve(recentResult)
+      const previous = recentResult.data[type] || []
+      const next = [itemId, ...previous.filter((candidate) => candidate !== itemId)].slice(0, MAX_RECENT_ITEMS)
+      const writeResult = write(HEALTH_EVENT_STORAGE_KEYS.catalogRecent, {
+        ...recentResult.data,
+        [type]: next
+      })
+      return Promise.resolve(writeResult.ok ? success(cloneValue(next)) : writeResult)
+    },
+
+    clearLocalHealthEventData() {
+      if (!storage || typeof storage.remove !== 'function' || typeof storage.get !== 'function') {
+        return Promise.resolve(failure('STORAGE_WRITE_FAILED', '暂时没有清除成功，请再试一次。'))
+      }
+      let failed = false
+      for (const key of Object.values(HEALTH_EVENT_STORAGE_KEYS)) {
+        try { storage.remove(key) } catch (error) { failed = true }
+      }
+      for (const key of Object.values(HEALTH_EVENT_STORAGE_KEYS)) {
+        try {
+          const remaining = storage.get(key)
+          if (remaining !== undefined && remaining !== null && remaining !== '') failed = true
+        } catch (error) {
+          failed = true
+        }
+      }
+      return Promise.resolve(failed
+        ? failure('STORAGE_WRITE_FAILED', '暂时没有清除成功，请再试一次。')
+        : success(null))
+    }
+  }
+}
+
+module.exports = {
+  HEALTH_EVENT_STORAGE_KEYS,
+  LEGACY_STORAGE_KEYS,
+  createLocalHealthEventRepository
+}
