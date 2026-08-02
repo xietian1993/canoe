@@ -142,7 +142,14 @@ const APPROVED_ARTICLE_IDS = new Set([
   'radiation-types-and-fractions',
   'radiation-side-effects',
   'psychological-support-during-radiation',
-  'long-term-adjuvant-treatment-records'
+  'long-term-adjuvant-treatment-records',
+  'recovery-is-not-linear',
+  'balanced-diet-and-supplements',
+  'gradual-activity',
+  'sleep-anxiety-and-support',
+  'body-image-intimacy-fertility',
+  'returning-to-work-and-family',
+  'long-term-oral-treatment'
 ])
 
 const ILLUSTRATION_KEYS = Object.freeze([

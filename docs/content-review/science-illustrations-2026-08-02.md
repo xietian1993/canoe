@@ -86,3 +86,15 @@
 | radiation-side-effects | 素颜照护罐、柔软衣物、休息、补水和医护沟通 | PASS | PASS | 160KB | approved |
 | psychological-support-during-radiation | 通勤、放疗、家中休息、信任的人与医护支持组成生活节奏 | PASS | PASS | 170KB | approved |
 | long-term-adjuvant-treatment-records | 四色令牌放入空白日历收纳页并带入医护复核 | PASS | PASS | 159KB | approved |
+
+## 长期恢复
+
+| 文章 ID | 视觉概念 | 来源核对 | 禁止项 | 尺寸 | 状态 |
+| --- | --- | --- | --- | ---: | --- |
+| recovery-is-not-linear | 有起伏和休息点的花园路径表达恢复节奏并非直线 | PASS | PASS | 159KB | approved |
+| balanced-diet-and-supplements | 多样餐盘、补水和规律进餐为主，补充剂留给医护共同核对 | PASS | PASS | 146KB | approved |
+| gradual-activity | 步行、拉伸、轻阻力和休息组成可调整的渐进活动 | PASS | PASS | 149KB | approved |
+| sleep-anxiety-and-support | 夜间休息、信任的人与专业支持围绕三块纯色情绪令牌 | PASS | PASS | 129KB | approved |
+| body-image-intimacy-fertility | 身体形象、亲密关系和生育咨询在三个私密等权空间展开 | PASS | PASS | 147KB | approved |
+| returning-to-work-and-family | 工作、家庭与休息由空白日程色块灵活组合 | PASS | PASS | 142KB | approved |
+| long-term-oral-treatment | 无品牌药盒、空白日历、续药盒和纯色观察令牌进入复诊沟通 | PASS | PASS | 152KB | approved |
