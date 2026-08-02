@@ -1,0 +1,42 @@
+<view class="detail-page">
+  <image class="detail-page__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
+
+  <view wx:if="{{viewState === 'loading'}}" class="detail-page__loading" role="status">正在打开这条记录…</view>
+  <state-panel wx:elif="{{viewState === 'error'}}" mode="error" title="记录暂时无法显示" description="{{errorMessage}}" bind:retry="onRetry" />
+
+  <block wx:else>
+    <view class="detail-page__header">
+      <view class="detail-page__type-mark detail-page__type-mark--{{event.eventType}}"></view>
+      <text class="detail-page__type">{{display.typeLabel}}</text>
+      <text class="detail-page__title">{{display.title}}</text>
+      <text class="detail-page__time">{{display.dateTimeLabel}}</text>
+    </view>
+
+    <view class="detail-page__card">
+      <view class="detail-page__row">
+        <text class="detail-page__label">当时所处阶段</text>
+        <text class="detail-page__value">{{display.stageLabel}}</text>
+      </view>
+      <view wx:for="{{display.fields}}" wx:key="label" class="detail-page__row">
+        <text class="detail-page__label">{{item.label}}</text>
+        <text class="detail-page__value">{{item.value}}</text>
+      </view>
+      <view wx:if="{{display.note}}" class="detail-page__note-block">
+        <text class="detail-page__label">补充说明</text>
+        <text class="detail-page__note">{{display.note}}</text>
+      </view>
+    </view>
+
+    <view class="detail-page__local-card">
+      <view class="detail-page__lock"><view class="detail-page__lock-body"></view></view>
+      <view class="detail-page__local-copy">
+        <text class="detail-page__local-title">只保存在当前设备</text>
+        <text class="detail-page__local-text">最后修改于 {{display.updatedLabel}}</text>
+      </view>
+    </view>
+
+    <text wx:if="{{deleteError}}" class="detail-page__error" role="alert">{{deleteError}}</text>
+    <button class="detail-page__edit" bindtap="onEdit">修改这条记录</button>
+    <button class="detail-page__delete" loading="{{isDeleting}}" disabled="{{isDeleting}}" bindtap="onDelete">删除记录</button>
+  </block>
+</view>
