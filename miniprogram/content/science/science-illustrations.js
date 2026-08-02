@@ -110,7 +110,16 @@ const APPROVED_ARTICLE_IDS = new Set([
   'er-pr-her2-ki67',
   'clinical-pathological-tnm-stage',
   'screening-and-diagnostic-tools',
-  'why-treatment-differs'
+  'why-treatment-differs',
+  'major-treatment-types',
+  'hr-positive-treatment',
+  'cdk46-inhibitors',
+  'her2-positive-treatment',
+  'triple-negative-treatment',
+  'immunotherapy-boundaries',
+  'breast-cancer-during-pregnancy',
+  'complementary-vs-alternative',
+  'preparing-for-multidisciplinary-care'
 ])
 
 const ILLUSTRATION_KEYS = Object.freeze([

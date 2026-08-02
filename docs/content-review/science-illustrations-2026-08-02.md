@@ -34,3 +34,17 @@
 | clinical-pathological-tnm-stage | 临床评估、治疗间隔和病理复核提供不同信息令牌 | PASS | PASS | 158KB | approved |
 | screening-and-diagnostic-tools | 多种检查设备与临床沟通以等权围环呈现 | PASS | PASS | 159KB | approved |
 | why-treatment-differs | 分期路径、生物学、身体状况和个人目标汇入不同方案 | PASS | PASS | 171KB | approved |
+
+## 制定治疗方案
+
+| 文章 ID | 视觉概念 | 来源核对 | 禁止项 | 尺寸 | 状态 |
+| --- | --- | --- | --- | ---: | --- |
+| major-treatment-types | 五类治疗以等权节点围绕多学科团队 | PASS | PASS | 165KB | approved |
+| hr-positive-treatment | 激素、受体、用药日历与随访分层衔接 | PASS | PASS | 152KB | approved |
+| cdk46-inhibitors | 抽象细胞周期与可暂停的检查门概念 | PASS | PASS | 161KB | approved |
+| her2-positive-treatment | 受体形状与匹配的靶向令牌进入医护评估 | PASS | PASS | 152KB | approved |
+| triple-negative-treatment | 三条受体通道与更广的多学科路径关联 | PASS | PASS | 161KB | approved |
+| immunotherapy-boundaries | 免疫、生物标志、病程情境与安全核对共同通过决策门 | PASS | PASS | 148KB | approved |
+| breast-cancer-during-pregnancy | 完全着装的孕妇与产科、肿瘤科和新生儿团队协作 | PASS | PASS | 148KB | approved |
+| complementary-vs-alternative | 支持性做法与标准治疗并行，替代路径设温和防护栏 | PASS | PASS | 171KB | approved |
+| preparing-for-multidisciplinary-care | 病理、影像、用药和问题资料夹整理后进入团队会诊 | PASS | PASS | 154KB | approved |
