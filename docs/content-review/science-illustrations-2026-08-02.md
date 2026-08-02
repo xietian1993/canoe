@@ -98,3 +98,15 @@
 | body-image-intimacy-fertility | 身体形象、亲密关系和生育咨询在三个私密等权空间展开 | PASS | PASS | 147KB | approved |
 | returning-to-work-and-family | 工作、家庭与休息由空白日程色块灵活组合 | PASS | PASS | 142KB | approved |
 | long-term-oral-treatment | 无品牌药盒、空白日历、续药盒和纯色观察令牌进入复诊沟通 | PASS | PASS | 152KB | approved |
+
+## 随访生活
+
+| 文章 ID | 视觉概念 | 来源核对 | 禁止项 | 尺寸 | 状态 |
+| --- | --- | --- | --- | ---: | --- |
+| purpose-of-follow-up | 空白资料夹与四块纯色资料令牌进入共同复诊回顾 | PASS | PASS | 146KB | approved |
+| follow-up-tests-not-more-is-better | 当前关注点经医护沟通后选择部分等权检查卡片 | PASS | PASS | 154KB | approved |
+| organizing-treatment-records | 五类空白彩色资料夹按时间整理并带入复诊 | PASS | PASS | 143KB | approved |
+| bone-heart-long-term-health | 三个纯色长期健康关注点连接复诊、活动、饮食和休息 | PASS | PASS | 153KB | approved |
+| when-to-contact-care-team | 纯色观察令牌先被记录，再交给护士和医生共同了解 | PASS | PASS | 159KB | approved |
+| work-travel-exercise | 工作、旅行、散步和休息通过可调整花园路径相连 | PASS | PASS | 152KB | approved |
+| fear-of-recurrence | 担忧色块被记录并带入可信任的人和专业支持空间 | PASS | PASS | 176KB | approved |

@@ -11,7 +11,7 @@ const {
   validateScienceIllustrationManifest
 } = require('../../miniprogram/content/science/science-illustrations')
 
-test('approved science visuals have packaged assets while unreleased entries stay planned', () => {
+test('every published science article has one immutable approved visual contract and packaged asset', () => {
   const articles = getAllScienceArticles()
   assert.equal(articles.length, 61)
   const assetKeys = new Set()
@@ -21,7 +21,7 @@ test('approved science visuals have packaged assets while unreleased entries sta
     const visual = getScienceIllustrationMetadata(article.articleId)
     assert.ok(visual)
     assert.equal(visual.stageId, article.stageId)
-    assert.ok(['planned', 'approved'].includes(visual.reviewStatus))
+    assert.equal(visual.reviewStatus, 'approved')
     assert.match(visual.src, new RegExp(`^/subpackages/science-${article.stageId}/assets/`))
     assert.match(visual.src, new RegExp(`/${article.articleId}\\.png$`))
     assert.equal(visual.disclaimer, FIXED_ILLUSTRATION_DISCLAIMER)
@@ -43,7 +43,7 @@ test('approved science visuals have packaged assets while unreleased entries sta
   }
 
   assert.equal(assetKeys.size, 61)
-  assert.equal(approvedCount, 54)
+  assert.equal(approvedCount, 61)
   assert.equal(fs.existsSync(path.join(__dirname, '../../docs/content-review/science-illustrations-2026-08-02.md')), true)
 })
 

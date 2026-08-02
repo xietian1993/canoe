@@ -149,7 +149,14 @@ const APPROVED_ARTICLE_IDS = new Set([
   'sleep-anxiety-and-support',
   'body-image-intimacy-fertility',
   'returning-to-work-and-family',
-  'long-term-oral-treatment'
+  'long-term-oral-treatment',
+  'purpose-of-follow-up',
+  'follow-up-tests-not-more-is-better',
+  'organizing-treatment-records',
+  'bone-heart-long-term-health',
+  'when-to-contact-care-team',
+  'work-travel-exercise',
+  'fear-of-recurrence'
 ])
 
 const ILLUSTRATION_KEYS = Object.freeze([
