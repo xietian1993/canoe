@@ -1,21 +1,21 @@
 <view class="onboarding">
   <image class="onboarding__botanical onboarding__botanical--top" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
 
-  <view wx:if="{{isLoadingProfile}}" class="onboarding__loading" role="status" aria-label="正在准备你的旅程">
+  <view wx:if="{{isLoadingProfile}}" class="onboarding__loading" role="status" aria-label="正在准备乳腺健康记录">
     <view class="onboarding__loading-dot"></view>
-    <text>正在准备一段属于你的旅程…</text>
+    <text>正在准备乳腺健康记录…</text>
   </view>
 
   <block wx:else>
     <view wx:if="{{pageMode === 'edit-stage'}}" class="onboarding__step onboarding__step--stage onboarding__step--stage-edit">
-      <text class="onboarding__eyebrow">调整我的旅程</text>
-      <text class="onboarding__title onboarding__title--compact">重新选择治疗阶段</text>
-      <text class="onboarding__body">选择最贴近你现在情况的一站。这里只更新当前旅程位置，不会改动以前记录中的阶段。</text>
+      <text class="onboarding__eyebrow">调整当前阶段</text>
+      <text class="onboarding__title onboarding__title--compact">重新选择当前阶段</text>
+      <text class="onboarding__body">选择最贴近你现在情况的一站。这里只更新当前阶段，不会改动以前记录中的阶段。</text>
       <view class="onboarding__stage-card">
         <stage-path stages="{{stages}}" current-stage-id="{{onboarding.stageId || ''}}" bind:select="onStageSelect" />
       </view>
       <view class="onboarding__actions">
-        <button class="onboarding__secondary" bindtap="onCancelStageEdit" disabled="{{isSubmitting}}">返回旅程</button>
+        <button class="onboarding__secondary" bindtap="onCancelStageEdit" disabled="{{isSubmitting}}">返回阶段页</button>
         <button class="onboarding__primary onboarding__primary--half" bindtap="onSaveStageEdit" disabled="{{!onboarding.stageId || isSubmitting}}" loading="{{isSubmitting}}">保存新阶段</button>
       </view>
     </view>
@@ -30,21 +30,21 @@
 
       <view wx:if="{{onboarding.step === 1}}" class="onboarding__step onboarding__step--welcome">
         <image class="onboarding__companion" src="/assets/companion/companion-neutral.png" mode="aspectFit" />
-        <text class="onboarding__eyebrow">陪你慢慢走</text>
+        <text class="onboarding__eyebrow">陪你慢慢来</text>
         <text class="onboarding__title">欢迎来到这里</text>
         <text class="onboarding__lead">这里不是诊疗工具</text>
-        <text class="onboarding__body">它是一段可以按自己节奏走的个人旅程。不需要留下电话、位置、头像或病历。</text>
+        <text class="onboarding__body">无论你正在筛查、等待结果、接受治疗或进入随访，这里都可以帮助你记录当下的信息和感受。不需要留下电话、位置、头像或病历。</text>
         <view class="onboarding__soft-card">
           <text class="onboarding__soft-card-title">先照顾好此刻的自己</text>
-          <text class="onboarding__soft-card-body">我们会从你所在的治疗阶段开始，把复杂的路拆成一个个可以呼吸的小片段。</text>
+          <text class="onboarding__soft-card-body">从最贴近你现在情况的阶段开始，之后可以随时调整。</text>
         </view>
-        <button class="onboarding__primary" bindtap="onContinue" aria-label="开始选择治疗阶段">开始我的旅程</button>
+        <button class="onboarding__primary" bindtap="onContinue" aria-label="开始查看乳腺健康阶段">开始使用</button>
       </view>
 
       <view wx:if="{{onboarding.step === 2}}" class="onboarding__step onboarding__step--stage">
-        <text class="onboarding__eyebrow">旅程从这里开始</text>
-        <text class="onboarding__title onboarding__title--compact">你现在走到哪里了？</text>
-        <text class="onboarding__body">选择最贴近你现在感受的一站，之后随时可以调整。术前治疗是一条可跳过的支路，不代表每个人都要经历。</text>
+        <text class="onboarding__eyebrow">先确认此刻的情况</text>
+        <text class="onboarding__title onboarding__title--compact">我现在所处的阶段</text>
+        <text class="onboarding__body">选择最贴近你现在情况的一站，之后随时可以调整。术前治疗是一条可跳过的支路，不代表每个人都要经历。</text>
         <view class="onboarding__stage-card">
           <stage-path stages="{{stages}}" current-stage-id="{{onboarding.stageId || ''}}" bind:select="onStageSelect" />
         </view>
@@ -52,14 +52,14 @@
         <text class="onboarding__privacy-note">请单独勾选后再继续；你的阶段信息仅保存在这台设备上。如果暂时不同意也没关系，我们不会写入这些信息，你可以直接退出。</text>
         <view class="onboarding__actions">
           <button class="onboarding__secondary" bindtap="onBack">上一步</button>
-          <button class="onboarding__primary onboarding__primary--half" bindtap="onContinue" disabled="{{!onboarding.stageId}}" aria-label="确认所选治疗阶段">继续</button>
+          <button class="onboarding__primary onboarding__primary--half" bindtap="onContinue" disabled="{{!onboarding.stageId}}" aria-label="确认所选当前阶段">继续</button>
         </view>
       </view>
 
       <view wx:if="{{onboarding.step === 3}}" class="onboarding__step onboarding__step--group">
         <image class="onboarding__companion onboarding__companion--small" src="/assets/companion/companion-breathe.png" mode="aspectFit" />
         <text class="onboarding__eyebrow">先照顾自己的节奏</text>
-        <text class="onboarding__title">只属于你的旅程</text>
+        <text class="onboarding__title">这些记录只属于你</text>
         <text class="onboarding__body">完成设置后，你可以查看阶段科普、记录每天的一小步，并在需要时打开情感陪伴。首发体验版不开放跨用户交流。</text>
         <view class="onboarding__future-card">
           <text class="onboarding__future-card-title">健康信息留在当前设备</text>
@@ -67,7 +67,7 @@
         </view>
         <view class="onboarding__actions">
           <button class="onboarding__secondary" bindtap="onBack" disabled="{{isSubmitting}}">上一步</button>
-          <button class="onboarding__primary onboarding__primary--half" bindtap="onFinish" disabled="{{!canFinish || isSubmitting}}" loading="{{isSubmitting}}" aria-label="保存后进入我的旅程">先进入旅程</button>
+          <button class="onboarding__primary onboarding__primary--half" bindtap="onFinish" disabled="{{!canFinish || isSubmitting}}" loading="{{isSubmitting}}" aria-label="保存后进入阶段页">进入阶段页</button>
         </view>
       </view>
     </block>

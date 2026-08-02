@@ -79,7 +79,7 @@ function createOnboardingController(options) {
         'getProfile',
         [],
         'PROFILE_READ_FAILED',
-        '暂时没能读取你的旅程，请重新加载。'
+        '暂时没能读取你的阶段记录，请重新加载。'
       )
       if (!result.ok) return Object.assign({}, result, { shouldReLaunch: false })
       if (!profileCanEnterJourney(result.data)) {
@@ -129,7 +129,7 @@ function createStageEditController(options) {
         'getProfile',
         [],
         'PROFILE_READ_FAILED',
-        '暂时没能读取你的旅程，请重新加载。'
+        '暂时没能读取你的阶段记录，请重新加载。'
       )
       if (!result.ok) return result
       if (!profileCanEnterJourney(result.data)) {
@@ -143,7 +143,7 @@ function createStageEditController(options) {
 
     async save(stageId) {
       if (!isCanonicalStageId(stageId)) {
-        return failure('INVALID_STAGE', '请选择有效的治疗阶段。')
+        return failure('INVALID_STAGE', '请选择有效的当前阶段。')
       }
       const result = await invoke(
         repository,
@@ -299,7 +299,7 @@ function createOnboardingPageDefinition(options) {
       if (this.data.isSubmitting) return
       const stageId = this.data.onboarding.stageId
       if (!isCanonicalStageId(stageId)) {
-        this.setData({ inlineError: '请选择有效的治疗阶段。' })
+        this.setData({ inlineError: '请选择有效的当前阶段。' })
         return
       }
       this.setData({ isSubmitting: true, inlineError: '' })

@@ -19,6 +19,7 @@ test('privacy page clearly documents local storage, user rights and content gove
   )
 
   for (const copy of [
+    '乳腺健康记录',
     '仅保存在当前设备',
     '你的权利',
     '内容治理与纠错',
@@ -28,6 +29,7 @@ test('privacy page clearly documents local storage, user rights and content gove
     '不请求相机、相册或 OCR',
     '当前记录不会上传'
   ]) assert.match(source, new RegExp(copy))
+  assert.doesNotMatch(source, /旅程/)
 })
 
 test('privacy contract denial or unavailable API produces an explicit recoverable notice', () => {

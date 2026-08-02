@@ -23,7 +23,7 @@ function createProgressCompatibilityPageDefinition(options = {}) {
     onLoad() {
       const opened = redirectTo({ url: EMOTION_RECORD_ROUTE })
       if (opened === false && typeof this.setData === 'function') {
-        this.setData({ navigationNotice: '新的记录页暂时没有打开，请返回旅程后再试一次。' })
+        this.setData({ navigationNotice: '新的记录页暂时没有打开，请返回阶段页后再试一次。' })
       }
     }
   }

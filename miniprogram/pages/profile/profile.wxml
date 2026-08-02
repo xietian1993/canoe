@@ -8,18 +8,18 @@
 
   <block wx:else>
     <view class="profile__header">
-      <text class="profile__eyebrow">我的旅程与数据</text>
+      <text class="profile__eyebrow">我的阶段与数据</text>
       <text class="profile__title">把选择权留在你手里</text>
-      <text class="profile__lead">首发体验版的治疗阶段、心情和文字记录只保存在当前设备，不展示给其他用户。</text>
+      <text class="profile__lead">首发体验版的当前阶段、心情和文字记录只保存在当前设备，不展示给其他用户。</text>
     </view>
 
     <view wx:if="{{networkNotice}}" class="profile__notice profile__notice--network" role="status">{{networkNotice}}</view>
     <view wx:if="{{serviceNotice}}" class="profile__notice" role="status">{{serviceNotice}}</view>
 
     <view class="profile__card profile__stage-card">
-      <text class="profile__card-kicker">当前治疗阶段</text>
+      <text class="profile__card-kicker">当前阶段</text>
       <text class="profile__stage">{{stage.label}}</text>
-      <text class="profile__card-copy">只用于安排旅程页面和本机记录，你可以随时调整。</text>
+      <text class="profile__card-copy">只用于展示阶段页和本机记录，你可以随时调整。</text>
       <view class="profile__actions">
         <button class="profile__button profile__button--primary" bindtap="onEditStage">调整阶段</button>
         <button class="profile__button" bindtap="onOpenProgress">查看我的记录</button>

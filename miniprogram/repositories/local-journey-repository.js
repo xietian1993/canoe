@@ -202,7 +202,7 @@ function createLocalJourneyRepository(options) {
         return Promise.resolve(consentResult)
       }
       if (!isValidStageId(stageId)) {
-        return Promise.resolve(failure('INVALID_STAGE', '请选择有效的治疗阶段。'))
+        return Promise.resolve(failure('INVALID_STAGE', '请选择有效的当前阶段。'))
       }
       return Promise.resolve(write(STORAGE_KEYS.profile, { stageId }))
     },

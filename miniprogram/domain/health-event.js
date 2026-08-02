@@ -139,7 +139,7 @@ function validateHealthEventInput(input, now = Date.now()) {
   if (input.localDate !== localParts.localDate) return failure('INVALID_LOCAL_DATE', '日期和记录时间不一致。')
   if (input.localTime !== localParts.localTime) return failure('INVALID_LOCAL_TIME', '时间和记录时刻不一致。')
 
-  if (!STAGE_IDS.has(input.stageId)) return failure('INVALID_STAGE', '请选择当前治疗阶段。')
+  if (!STAGE_IDS.has(input.stageId)) return failure('INVALID_STAGE', '请选择有效的当前阶段。')
   if (input.catalogItemId !== null && (
     typeof input.catalogItemId !== 'string' || !CATALOG_ITEM_ID_PATTERN.test(input.catalogItemId)
   )) {

@@ -40,14 +40,17 @@ test('onboarding page explains its non-diagnostic and local-only quick-release p
   for (const copy of [
     '欢迎来到这里',
     '这里不是诊疗工具',
-    '你现在走到哪里了？',
-    '只属于你的旅程',
+    '无论你正在筛查、等待结果、接受治疗或进入随访',
+    '我现在所处的阶段',
+    '这些记录只属于你',
     '首发体验版不开放跨用户交流',
     '如果暂时不同意也没关系'
   ]) {
     assert.match(source, new RegExp(copy))
   }
-  assert.match(source, /先进入旅程/)
+  assert.match(source, />开始使用<\/button>/)
+  assert.match(source, />进入阶段页<\/button>/)
+  assert.doesNotMatch(source, /旅程|患者|病友|治疗中/)
 })
 
 test('onboarding renders the canonical shared treatment stages and excludes unnecessary sensitive-data controls', () => {
@@ -73,8 +76,8 @@ test('onboarding edit mode isolates stage controls from first-run consent and st
   const source = fs.readFileSync(pagePath, 'utf8')
 
   assert.match(source, /pageMode === 'edit-stage'/)
-  assert.match(source, /重新选择治疗阶段/)
-  assert.match(source, /bindtap="onCancelStageEdit"[^>]*>返回旅程/)
+  assert.match(source, /重新选择当前阶段/)
+  assert.match(source, /bindtap="onCancelStageEdit"[^>]*>返回阶段页/)
   assert.match(source, /bindtap="onSaveStageEdit"[^>]*>保存新阶段/)
   assert.match(source, /pageMode === 'onboarding'/)
 })

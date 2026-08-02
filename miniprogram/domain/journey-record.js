@@ -15,7 +15,7 @@ function error(code, message) {
  */
 function validateJourneyRecord(input) {
   if (!input || !STAGES.some((stage) => stage.id === input.stageId)) {
-    return error('INVALID_STAGE', '请选择有效的治疗阶段。')
+    return error('INVALID_STAGE', '请选择有效的当前阶段。')
   }
   const mood = resolveMood(input.moodId, input.moodLabel)
   if (!mood) {

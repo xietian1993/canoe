@@ -93,7 +93,7 @@ function createTreatmentRecordController(options = {}) {
 
   return {
     async load(query = {}) {
-      const profileResult = await invoke(journeyRepository, 'getProfile', [], '暂时没能读取你的旅程，请重新加载。')
+      const profileResult = await invoke(journeyRepository, 'getProfile', [], '暂时没能读取你的阶段记录，请重新加载。')
       if (!profileResult.ok) return profileResult
       const profile = profileResult.data
       if (!profile || !STAGES.some((stage) => stage.id === profile.stageId) || !isAcceptedConsent(profile.consent)) {

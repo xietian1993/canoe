@@ -2,7 +2,7 @@
   <image class="privacy-page__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
   <text class="privacy-page__eyebrow">清楚、克制、由你决定</text>
   <text class="privacy-page__title">隐私与数据说明</text>
-  <text class="privacy-page__lead">这里不是诊疗工具。首发体验版只提供个人治疗旅程记录、阶段科普和情感陪伴，不开放跨用户交流。</text>
+  <text class="privacy-page__lead">这里不是诊疗工具。首发体验版只提供个人乳腺健康记录、阶段科普和情感陪伴，不开放跨用户交流。</text>
 
   <text wx:if="{{networkNotice}}" class="privacy-page__notice" role="status">{{networkNotice}}</text>
 
@@ -19,7 +19,7 @@
 
   <view class="privacy-page__card">
     <text class="privacy-page__card-title">如何使用与保存</text>
-    <text class="privacy-page__copy">这些信息只用于恢复你的本机旅程、展示个人时间线和匹配对应的陪伴文案，不会展示给其他用户，不用于广告或个性化营销，也不会出售。</text>
+    <text class="privacy-page__copy">这些信息只用于恢复你的本机记录、展示个人时间线和匹配对应的陪伴文案，不会展示给其他用户，不用于广告或个性化营销，也不会出售。</text>
   </view>
 
   <view class="privacy-page__card">

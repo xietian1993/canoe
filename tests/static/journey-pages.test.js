@@ -61,6 +61,9 @@ test('journey home renders the approved watercolor garden as native interactive 
   assert.match(source, /item\.optional/)
   assert.doesNotMatch(source, /<stage-path/)
   assert.match(source, /<state-panel[^>]*bind:retry="onRetry"/)
+  assert.match(source, /aria-label="乳腺健康阶段导览"/)
+  assert.doesNotMatch(source, /旅程/)
+  assert.doesNotMatch(fs.readFileSync(detailPage, 'utf8'), /旅程/)
   assert.match(style, /\.journey__nav\s*\{[^}]*position:\s*fixed/s)
 
   for (let order = 1; order <= 8; order += 1) {

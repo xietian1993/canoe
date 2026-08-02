@@ -57,12 +57,12 @@ function createProfileController(options) {
   const repository = options && options.repository
   return {
     async load() {
-      const profileResult = await safelyCall(repository, 'getProfile', '暂时没能读取你的旅程资料，请重新加载。')
+      const profileResult = await safelyCall(repository, 'getProfile', '暂时没能读取你的本机资料，请重新加载。')
       if (!profileResult.ok) return profileResult
       if (!isCompleteProfile(profileResult.data)) return { ok: true, data: { redirectToOnboarding: true } }
 
       const stage = getCanonicalStage(profileResult.data.stageId)
-      const membershipResult = await safelyCall(repository, 'getSupportGroupMembership', '旧版本名单状态暂时无法读取，你仍可正常使用个人旅程。')
+      const membershipResult = await safelyCall(repository, 'getSupportGroupMembership', '旧版本名单状态暂时无法读取，你仍可正常使用阶段与记录功能。')
       return {
         ok: true,
         data: {
@@ -116,7 +116,7 @@ function createProfilePageDefinition(options) {
     : () => new Promise((resolve) => {
         const requested = callWx(getWxApi(), 'showModal', {
           title: '删除旧版本名单？',
-          content: '这会删除旧版本在本机留下的群内识别名、就诊地点、医院和展示选择，不影响个人旅程记录。',
+          content: '这会删除旧版本在本机留下的群内识别名、就诊地点、医院和展示选择，不影响个人阶段和健康记录。',
           confirmText: '确认删除',
           cancelText: '先保留',
           success: (result) => resolve(Boolean(result && result.confirm)),

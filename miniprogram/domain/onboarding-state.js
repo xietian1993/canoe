@@ -52,7 +52,7 @@ function setStep(state, step) {
 function selectStage(state, stageId) {
   if (!hasValidShape(state)) return invalidState()
   if (!isValidStageId(stageId)) {
-    return failure('INVALID_STAGE', '请选择有效的治疗阶段。')
+    return failure('INVALID_STAGE', '请选择有效的当前阶段。')
   }
   return success(toState(Object.assign({}, state, { stageId })))
 }

@@ -53,7 +53,7 @@ test('bottom navigation uses stable geometric icons instead of font glyphs', () 
   )
 
   assert.deepEqual(NAV_ITEMS, [
-    { id: 'journey', label: '旅程', iconType: 'journey' },
+    { id: 'journey', label: '阶段', iconType: 'journey' },
     { id: 'record', label: '记录', iconType: 'calendar' },
     { id: 'profile', label: '我的', iconType: 'profile' }
   ])

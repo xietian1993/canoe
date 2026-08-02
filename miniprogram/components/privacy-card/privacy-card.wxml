@@ -1,9 +1,9 @@
 <view class="privacy-card {{compact ? 'privacy-card--compact' : ''}}">
   <view class="privacy-card__copy">
     <text class="privacy-card__title">你的隐私由你决定</text>
-    <text class="privacy-card__description">健康信息属于敏感个人信息，仅在你同意后保存在本机，用于记录你的旅程。</text>
+    <text class="privacy-card__description">健康信息属于敏感个人信息，仅在你同意后保存在本机，用于记录当前阶段和你主动填写的内容。</text>
   </view>
-  <button class="privacy-card__check {{checked ? 'privacy-card__check--on' : ''}}" bindtap="toggle" aria-label="同意本地保存健康旅程信息">
+  <button class="privacy-card__check {{checked ? 'privacy-card__check--on' : ''}}" bindtap="toggle" aria-label="同意本地保存乳腺健康记录信息">
     <text>{{checked ? '✓' : ''}}</text>
   </button>
 </view>

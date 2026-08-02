@@ -109,7 +109,7 @@ function createJourneyController(options) {
 
   return {
     async load() {
-      const profileResult = await safelyCall(repository, 'getProfile', '暂时没能读取你的旅程，请重新加载。')
+      const profileResult = await safelyCall(repository, 'getProfile', '暂时没能读取你的阶段记录，请重新加载。')
       if (!profileResult.ok) return profileResult
       if (!profileCanEnterJourney(profileResult.data)) {
         return { ok: true, data: { redirectToOnboarding: true } }

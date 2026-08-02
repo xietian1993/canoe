@@ -1,4 +1,4 @@
-const OFFLINE_NOTICE = '当前网络不可用；旅程、记录和陪伴仍可在本机使用，隐私协议与反馈请联网后再试。'
+const OFFLINE_NOTICE = '当前网络不可用；阶段、记录和陪伴仍可在本机使用，隐私协议与反馈请联网后再试。'
 const UNKNOWN_NOTICE = '暂时无法确认网络状态；本机功能仍可使用，需要联网的操作请稍后重试。'
 
 function startNetworkStatusMonitor(wxApi, onNotice) {

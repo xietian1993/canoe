@@ -1,11 +1,11 @@
 <view class="journey">
   <view wx:if="{{viewState === 'loading'}}" class="journey__loading" role="status">
     <view class="journey__loading-dot"></view>
-    <text>正在打开你的旅程…</text>
+    <text>正在打开阶段页…</text>
   </view>
 
   <view wx:elif="{{viewState === 'error'}}" class="journey__state">
-    <state-panel mode="error" title="旅程暂时没有打开" description="{{errorMessage}}" bind:retry="onRetry" />
+    <state-panel mode="error" title="阶段页暂时没有打开" description="{{errorMessage}}" bind:retry="onRetry" />
   </view>
 
   <block wx:else>
@@ -13,7 +13,7 @@
       <text class="journey__title">慢慢走，也是在向前</text>
       <view class="journey__status">
         <text class="journey__status-text">此刻在「{{currentStage.label}}」</text>
-        <button class="journey__edit" bindtap="onEditStage" aria-label="重新选择治疗阶段">调整阶段</button>
+        <button class="journey__edit" bindtap="onEditStage" aria-label="重新选择当前阶段">调整阶段</button>
       </view>
       <view class="journey__flourish" aria-hidden="true">
         <view class="journey__flourish-line"></view>
@@ -21,7 +21,7 @@
       </view>
     </view>
 
-    <view class="journey__map" aria-label="八阶段治疗旅程地图">
+    <view class="journey__map" aria-label="乳腺健康阶段导览">
       <image class="journey__map-art" src="/assets/journey/journey-map.jpg" mode="aspectFill" />
 
       <button
@@ -48,7 +48,7 @@
     </view>
 
     <view class="journey__shortcuts">
-      <button class="journey__shortcut journey__shortcut--mentor" bindtap="onViewCurrentStage" aria-label="了解当前治疗阶段">
+      <button class="journey__shortcut journey__shortcut--mentor" bindtap="onViewCurrentStage" aria-label="了解当前阶段">
         <image class="journey__shortcut-art" src="/assets/journey/shortcut-envelope.jpg" mode="aspectFill" />
         <view class="journey__shortcut-shade"></view>
         <text class="journey__shortcut-title">了解这一站</text>

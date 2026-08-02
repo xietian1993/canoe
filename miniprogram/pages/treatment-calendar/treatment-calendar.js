@@ -74,7 +74,7 @@ function createTreatmentCalendarController(options = {}) {
 
   return {
     async load(requestedDate) {
-      const profileResult = await invoke(journeyRepository, 'getProfile', [], '暂时没能读取你的旅程，请重新加载。')
+      const profileResult = await invoke(journeyRepository, 'getProfile', [], '暂时没能读取你的阶段记录，请重新加载。')
       if (!profileResult.ok) return profileResult
       const stage = STAGES.find((item) => item.id === profileResult.data?.stageId)
       if (!stage || !isAcceptedConsent(profileResult.data?.consent)) {
