@@ -21,11 +21,11 @@
 
 ## 自动化结果
 
-- `npm test`：通过，211/211。
-- `npm run verify`：通过，`pages=11 components=5 assets=11 package_bytes=1477893 science_stages=8 science_articles=61 science_sources=30 prototype_assets=17 RESULT=PASS`。
+- `npm test`：通过，220/220。
+- `npm run verify`：通过，`pages=11 components=5 assets=11 package_bytes=1485357 science_stages=8 science_articles=61 science_sources=30 prototype_assets=17 RESULT=PASS`。
 - JavaScript 语法检查：通过，`miniprogram/`、`cloudfunctions/`、`scripts/` 和 `tests/` 中的 `.js` 文件均通过 `node --check`。
 - `git diff --check`：通过。
-- 微信开发者工具 CLI 预览编译：通过，AppID `wxb5e471c1eba2d869`，预览包 `1346337` bytes。
+- 微信开发者工具 CLI 预览编译：通过，AppID `wxb5e471c1eba2d869`，预览包 `1393529` bytes。
 - 交互式模拟器和真机 10 项验收：待手动执行，不以编译成功代替。
 
 ## 测试环境
