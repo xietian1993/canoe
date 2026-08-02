@@ -27,7 +27,11 @@ test('privacy page clearly documents local storage, user rights and content gove
     '不申请定位',
     '本机缓存不是医疗档案备份',
     '不请求相机、相册或 OCR',
-    '当前记录不会上传'
+    '当前记录不会上传',
+    '未来安排',
+    '主动点击',
+    '手机系统日历',
+    '不会自动删除'
   ]) assert.match(source, new RegExp(copy))
   assert.doesNotMatch(source, /旅程/)
 })

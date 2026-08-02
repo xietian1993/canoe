@@ -70,6 +70,8 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
     'pages/treatment-calendar/treatment-calendar',
     'pages/treatment-record/treatment-record',
     'pages/treatment-record-detail/treatment-record-detail',
+    'pages/treatment-reminder/treatment-reminder',
+    'pages/treatment-reminder-detail/treatment-reminder-detail',
     'pages/science-article/science-article'
   ])
   assert.equal(result.registeredComponents.length, 5)
@@ -476,7 +478,7 @@ test('verifier CLI prints deterministic handoff counts and pass result', () => {
   })
 
   assert.equal(run.status, 0, run.stderr)
-  assert.match(run.stdout, /^pages=11$/m)
+  assert.match(run.stdout, /^pages=13$/m)
   assert.match(run.stdout, /^components=5$/m)
   assert.match(run.stdout, /^assets=11$/m)
   assert.match(run.stdout, /^package_bytes=\d+$/m)

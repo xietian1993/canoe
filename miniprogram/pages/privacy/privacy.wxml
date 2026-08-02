@@ -8,7 +8,7 @@
 
   <view class="privacy-page__card">
     <text class="privacy-page__card-title">保存哪些信息</text>
-    <text class="privacy-page__copy">治疗阶段、自定义感受、治疗日历里的用药、检查、治疗、手术和情绪记录，以及最近一次选择的陪伴感受。它们属于医疗健康相关信息，仅保存在当前设备的微信小程序缓存中。当前记录不会上传。</text>
+    <text class="privacy-page__copy">治疗阶段、自定义感受、治疗日历里的用药、检查、治疗、手术和情绪记录、你主动填写的未来安排，以及最近一次选择的陪伴感受。它们属于医疗健康相关信息，仅保存在当前设备的微信小程序缓存中。当前记录不会上传。</text>
     <text class="privacy-page__copy">本机缓存不是医疗档案备份。卸载小程序、清理微信数据或更换设备后，记录可能无法恢复。</text>
   </view>
 
@@ -20,11 +20,12 @@
   <view class="privacy-page__card">
     <text class="privacy-page__card-title">如何使用与保存</text>
     <text class="privacy-page__copy">这些信息只用于恢复你的本机记录、展示个人时间线和匹配对应的陪伴文案，不会展示给其他用户，不用于广告或个性化营销，也不会出售。</text>
+    <text class="privacy-page__copy">只有当你在某项未来安排中主动点击“添加到手机日历”时，小程序才会请求微信的手机日历权限，并把该项的名称、时间、地点、备注和提醒提前量交给手机系统日历。拒绝授权不影响本机记录功能。</text>
   </view>
 
   <view class="privacy-page__card">
     <text class="privacy-page__card-title">你的权利</text>
-    <text class="privacy-page__copy">你可以随时调整治疗阶段、停止使用、撤回后续记录，并在“我的”或记录页一键清除全部本机数据。清除后无法恢复。</text>
+    <text class="privacy-page__copy">你可以随时调整治疗阶段、停止使用、撤回后续记录，并在“我的”或记录页一键清除全部本机数据。清除后无法恢复。已经加入手机系统日历的事项不会自动删除，请在手机日历中自行修改或删除。</text>
   </view>
 
   <view class="privacy-page__card">

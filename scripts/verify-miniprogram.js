@@ -22,6 +22,8 @@ const EXPECTED_PAGES = [
   'pages/treatment-calendar/treatment-calendar',
   'pages/treatment-record/treatment-record',
   'pages/treatment-record-detail/treatment-record-detail',
+  'pages/treatment-reminder/treatment-reminder',
+  'pages/treatment-reminder-detail/treatment-reminder-detail',
   'pages/science-article/science-article'
 ]
 const EXPECTED_COMPONENTS = ['state-panel', 'privacy-card', 'bottom-nav', 'companion-card', 'stage-path']
@@ -700,7 +702,7 @@ function scanMiniProgram(rootDir, options = {}) {
   errors.push(...projectResult.errors)
   const registeredPages = projectResult.pages
   if (JSON.stringify(registeredPages) !== JSON.stringify(EXPECTED_PAGES)) {
-    errors.push('miniprogram/app.json must register exactly the eleven offline MVP pages')
+    errors.push('miniprogram/app.json must register exactly the thirteen offline MVP pages')
   }
   const componentsDir = path.join(rootDir, 'miniprogram', 'components')
   let actualComponentNames = []
@@ -817,7 +819,7 @@ function verifyJourneyPages(rootDir) {
   const expectedPages = EXPECTED_PAGES
   const errors = [...projectResult.errors]
   if (JSON.stringify(projectResult.pages) !== JSON.stringify(expectedPages)) {
-    errors.push('miniprogram/app.json must register exactly the eleven offline MVP pages')
+    errors.push('miniprogram/app.json must register exactly the thirteen offline MVP pages')
   }
 
   const journeyFile = path.join(rootDir, 'miniprogram/pages/journey/journey.wxml')
@@ -872,7 +874,7 @@ function verifyJourneyPages(rootDir) {
     const calendarSource = fs.readFileSync(calendarFile, 'utf8')
     const recordSource = fs.readFileSync(recordFile, 'utf8')
     const detailSource = fs.readFileSync(recordDetailFile, 'utf8')
-    for (const copy of ['治疗记录', '回到今天', '新增治疗记录', 'active="record"']) {
+    for (const copy of ['治疗记录', '回到今天', '新增记录或未来安排', 'active="record"']) {
       if (!calendarSource.includes(copy)) errors.push(`Missing treatment calendar copy: ${copy}`)
     }
     for (const copy of ['这些内容只保存在当前设备', '不代表治疗建议', '保存这条记录']) {

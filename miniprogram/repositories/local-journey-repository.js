@@ -19,7 +19,10 @@ const STORAGE_KEYS = Object.freeze({
   healthEventSyncMeta: 'canoe:v2:health-event-sync-meta',
   journeyMigration: 'canoe:v2:journey-migration',
   treatmentCatalogRecent: 'canoe:v2:treatment-catalog-recent',
-  onboardingGuidance: 'canoe:v2:onboarding-guidance'
+  onboardingGuidance: 'canoe:v2:onboarding-guidance',
+  treatmentReminders: 'canoe:v1:treatment-reminders',
+  treatmentReminderSyncMeta: 'canoe:v1:treatment-reminder-sync-meta',
+  treatmentReminderDeviceMeta: 'canoe:device:treatment-reminder-calendar-meta'
 })
 
 function success(data) {

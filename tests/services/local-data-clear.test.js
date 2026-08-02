@@ -36,6 +36,8 @@ test('shared local clear confirmation uses the calm explicit local-only contract
   assert.match(modalOptions.content, /最近一次陪伴感受/)
   assert.match(modalOptions.content, /旧版本留下的本机名单/)
   assert.match(modalOptions.content, /治疗日历/)
+  assert.match(modalOptions.content, /未来安排/)
+  assert.match(modalOptions.content, /手机系统日历中的事项不会自动删除/)
   assert.match(modalOptions.content, /迁移和同步状态/)
   assert.match(modalOptions.content, /操作引导状态/)
   assert.match(modalOptions.content, /首发体验版不上传跨用户数据/)
