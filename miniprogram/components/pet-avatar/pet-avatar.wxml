@@ -11,7 +11,7 @@
     <block wx:if="{{!assetFailed}}">
       <image wx:if="{{showCushion}}" class="pet-avatar__item pet-avatar__item--cushion" src="/assets/pet/moon-cushion.png" mode="aspectFit" data-item-id="moon-cushion" catchtap="onItemTap" binderror="onAssetError" />
 
-      <view class="pet-avatar__reaction-layer" bindanimationend="onMotionEnd">
+      <view class="pet-avatar__reaction-layer" id="pet-avatar-reaction" data-animation-root="pet-avatar-reaction" bindanimationend="onMotionEnd">
         <view class="pet-avatar__layer-group pet-avatar__layer-group--body">
           <image class="pet-avatar__layer pet-avatar__layer--body" src="{{assets.body}}" mode="aspectFit" binderror="onAssetError" />
         </view>
@@ -60,4 +60,5 @@
     <image wx:elif="{{!fallbackFailed}}" class="pet-avatar__fallback" src="{{assets.fallback}}" mode="aspectFit" binderror="onFallbackError" />
     <text wx:else class="pet-avatar__fallback-text" role="img" aria-label="{{nickname}}的水彩电子宠物图像暂时无法显示">{{nickname}}的水彩电子宠物</text>
   </view>
+  <button wx:if="{{interactive && normalizedInteractionMode === 'journey' && openHomeVisible}}" class="pet-avatar__open-home" bindtap="onOpenHome">去小屋看看</button>
 </view>

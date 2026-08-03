@@ -69,8 +69,24 @@ function eventTime(event) {
 
 function emitNormalizedInteraction(component, value) {
   const normalized = normalizePetInteraction(value)
-  if (normalized) component.triggerEvent('interact', normalized)
+  if (normalized) {
+    component.triggerEvent('interact', normalized)
+    if (normalizeInteractionMode(component.properties.interactionMode) === 'journey'
+      && !component.data.openHomeVisible) {
+      component.setData({ openHomeVisible: true })
+    }
+  }
   return Boolean(normalized)
+}
+
+function completeReducedMotion(component, motion) {
+  if (!component.properties.reducedMotion || motion === 'breathe') {
+    component._completedReducedMotion = null
+    return
+  }
+  if (component._completedReducedMotion === motion) return
+  component._completedReducedMotion = motion
+  component.triggerEvent('motionend', { motion })
 }
 
 function createPetAvatarDefinition(options = {}) {
@@ -100,6 +116,7 @@ function createPetAvatarDefinition(options = {}) {
       showPin: false,
       assetFailed: false,
       fallbackFailed: false,
+      openHomeVisible: false,
       rpxPerPx: 2
     },
     observers: {
@@ -110,10 +127,24 @@ function createPetAvatarDefinition(options = {}) {
         this.setData({ normalizedExpression: normalizeExpression(value) })
       },
       motion(value) {
-        this.setData({ normalizedMotion: normalizeMotion(value) })
+        const normalizedMotion = normalizeMotion(value)
+        this._completedReducedMotion = null
+        this.setData({ normalizedMotion })
+        completeReducedMotion(this, normalizedMotion)
+      },
+      reducedMotion(value) {
+        if (!value) {
+          this._completedReducedMotion = null
+          return
+        }
+        completeReducedMotion(this, normalizeMotion(this.data.normalizedMotion))
       },
       interactionMode(value) {
-        this.setData({ normalizedInteractionMode: normalizeInteractionMode(value) })
+        const normalizedInteractionMode = normalizeInteractionMode(value)
+        this.setData({
+          normalizedInteractionMode,
+          openHomeVisible: normalizedInteractionMode === 'journey' ? this.data.openHomeVisible : false
+        })
       },
       unlockedItems(value) {
         const normalizedUnlockedItems = normalizeUnlockedItems(value)
@@ -224,11 +255,24 @@ function createPetAvatarDefinition(options = {}) {
         })
       },
       onMotionEnd(event) {
-        if (event && event.currentTarget && event.target && event.currentTarget !== event.target) return
+        if (this.properties.reducedMotion) return
+        const currentTarget = event && event.currentTarget ? event.currentTarget : {}
+        const target = event && event.target ? event.target : {}
+        const animationName = event && event.detail ? event.detail.animationName : null
+        const rootId = 'pet-avatar-reaction'
+        if (currentTarget.id !== rootId
+          || target.id !== rootId
+          || !currentTarget.dataset
+          || currentTarget.dataset.animationRoot !== rootId
+          || !target.dataset
+          || target.dataset.animationRoot !== rootId
+          || animationName !== 'pet-motion-clock') return
         const motion = normalizeMotion(this.data.normalizedMotion)
         if (motion !== 'breathe') this.triggerEvent('motionend', { motion })
       },
       onOpenHome() {
+        if (!this.data.openHomeVisible
+          || normalizeInteractionMode(this.properties.interactionMode) !== 'journey') return
         this.triggerEvent('openhome')
       }
     }

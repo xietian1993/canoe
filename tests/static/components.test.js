@@ -254,7 +254,7 @@ test('pet avatar adapts ordinary touch events to one normalized semantic interac
   ])
 })
 
-test('pet avatar asset and finite-motion handlers expose only safe state and events', () => {
+test('pet avatar emits motionend only for the explicit root motion-clock animation', () => {
   const events = []
   const definition = createPetAvatarDefinition({ getWxApi: () => ({}) })
   const component = {
@@ -264,19 +264,79 @@ test('pet avatar asset and finite-motion handlers expose only safe state and eve
     triggerEvent(name, detail) { events.push([name, detail]) }
   }
 
+  definition.methods.onMotionEnd.call(component, {
+    currentTarget: { id: 'pet-avatar-reaction', dataset: { animationRoot: 'pet-avatar-reaction' } },
+    target: { id: 'pet-avatar-reaction', dataset: { animationRoot: 'pet-avatar-reaction' } },
+    detail: { animationName: 'pet-motion-clock' }
+  })
+  definition.methods.onMotionEnd.call(component, {
+    currentTarget: { id: 'pet-avatar-reaction', dataset: { animationRoot: 'pet-avatar-reaction' } },
+    target: { id: '', dataset: {} },
+    detail: { animationName: 'pet-gentle-nod' }
+  })
+
+  assert.deepEqual(events, [['motionend', { motion: 'gentle-nod' }]])
+})
+
+test('pet avatar completes reduced finite motion synchronously and renders blink as a static eye swap', () => {
+  const events = []
+  const definition = createPetAvatarDefinition()
+  const component = {
+    data: { ...definition.data },
+    properties: { reducedMotion: true },
+    setData(patch) { Object.assign(this.data, patch) },
+    triggerEvent(name, detail) { events.push([name, detail]) }
+  }
+
+  definition.observers.motion.call(component, 'blink')
+  definition.methods.onMotionEnd.call(component, {
+    currentTarget: { id: 'pet-avatar-reaction', dataset: { animationRoot: 'pet-avatar-reaction' } },
+    target: { id: 'pet-avatar-reaction', dataset: { animationRoot: 'pet-avatar-reaction' } },
+    detail: { animationName: 'pet-motion-clock' }
+  })
+
+  assert.equal(component.data.normalizedMotion, 'blink')
+  assert.deepEqual(events, [['motionend', { motion: 'blink' }]])
+})
+
+test('journey avatar exposes openhome only through its post-interaction CTA', () => {
+  const events = []
+  const definition = createPetAvatarDefinition()
+  const component = {
+    data: { ...definition.data, normalizedInteractionMode: 'journey' },
+    properties: { interactive: true, interactionMode: 'journey' },
+    setData(patch) { Object.assign(this.data, patch) },
+    triggerEvent(name, detail) { events.push([name, detail]) }
+  }
+
+  definition.methods.onOpenHome.call(component)
+  assert.deepEqual(events, [])
+  assert.equal(component.data.openHomeVisible, false)
+
+  definition.methods.onZoneTap.call(component, { currentTarget: { dataset: { zone: 'head' } } })
+  assert.equal(component.data.openHomeVisible, true)
+  assert.deepEqual(events, [[
+    'interact', { interactionType: 'journey-tap', hitZone: null, itemId: null, direction: null }
+  ]])
+
+  definition.methods.onOpenHome.call(component)
+  assert.deepEqual(events[1], ['openhome', undefined])
+})
+
+test('pet avatar asset handlers switch from layers to descriptive fallback state', () => {
+  const definition = createPetAvatarDefinition({ getWxApi: () => ({}) })
+  const component = {
+    data: { ...definition.data },
+    properties: {},
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
   definition.lifetimes.attached.call(component)
   assert.equal(component.data.rpxPerPx, 2)
   definition.methods.onAssetError.call(component)
   assert.equal(component.data.assetFailed, true)
   definition.methods.onFallbackError.call(component)
   assert.equal(component.data.fallbackFailed, true)
-  const reactionLayer = {}
-  definition.methods.onMotionEnd.call(component, { currentTarget: reactionLayer, target: reactionLayer })
-  definition.methods.onOpenHome.call(component)
-  assert.deepEqual(events, [
-    ['motionend', { motion: 'gentle-nod' }],
-    ['openhome', undefined]
-  ])
 })
 
 test('layered pet avatar exposes twelve low-stimulation motions without forbidden runtimes', () => {
@@ -296,16 +356,22 @@ test('layered pet avatar exposes twelve low-stimulation motions without forbidde
   assert.match(markup, /bindtouchstart="onTouchStart"/)
   assert.match(markup, /bindtouchmove="onTouchMove"/)
   assert.match(markup, /bindtouchend="onTouchEnd"/)
+  assert.match(markup, /id="pet-avatar-reaction"[^>]*data-animation-root="pet-avatar-reaction"[^>]*bindanimationend="onMotionEnd"/s)
+  assert.match(markup, /wx:if="\{\{interactive && normalizedInteractionMode === 'journey' && openHomeVisible\}\}"[^>]*class="pet-avatar__open-home"[^>]*bindtap="onOpenHome"[^>]*>\s*去小屋看看\s*<\/button>/s)
   assert.doesNotMatch(markup, /catchtouchmove|canvas/i)
   assert.doesNotMatch(markup, /\.includes\s*\(/, 'WXML expressions must not call Array.prototype methods')
   assert.doesNotMatch(style, /:not\s*\(/, 'WXSS motion selectors must remain class-only')
   assert.match(style, /\.pet-avatar__item\s*\{[^}]*z-index:\s*40/s, 'items must stay tappable above generic hit zones')
   assert.match(style, /\.pet-avatar__hit-zone\s*\{[^}]*z-index:\s*30/s)
+  assert.match(style, /\.pet-avatar__open-home\s*\{[^}]*min-height:\s*88rpx/s)
   assert.doesNotMatch(`${logic}\n${markup}\n${style}`, /setInterval|setTimeout|requestAnimationFrame|\.gif\b|createInnerAudioContext|audioContext|<audio/i)
   assert.doesNotMatch(style, /translateY\(-(?:9|[1-9]\d+)rpx\)/)
   assert.doesNotMatch(style, /rotate\(-?(?:7|8|9|[1-9]\d+)deg\)/)
   assert.match(style, /\.pet-avatar--reduced[^}]*animation:\s*none/s)
   assert.match(style, /\.pet-avatar--reduced[^}]*transform:\s*none\s*!important/s)
+  assert.match(style, /\.pet-avatar--reduced\.pet-avatar--blink \.pet-avatar__layer--eyes-open\s*\{[^}]*opacity:\s*0/s)
+  assert.match(style, /\.pet-avatar--reduced\.pet-avatar--blink \.pet-avatar__layer--eyes-closed\s*\{[^}]*opacity:\s*1/s)
+  assert.doesNotMatch(style, /pet-motion-clock-reduced|\.pet-avatar--reduced[^}]*pet-motion-clock/s)
 })
 
 test('stage topology preserves the main treatment spine and attaches optional treatment as a branch', () => {

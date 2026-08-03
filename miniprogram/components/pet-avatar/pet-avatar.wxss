@@ -3,9 +3,12 @@
   margin: 0 auto;
 }
 
-.pet-avatar--size-small { width: 160rpx; height: 160rpx; }
-.pet-avatar--size-medium { width: 240rpx; height: 240rpx; }
-.pet-avatar--size-large { width: 320rpx; height: 320rpx; }
+.pet-avatar--size-small { width: 160rpx; }
+.pet-avatar--size-medium { width: 240rpx; }
+.pet-avatar--size-large { width: 320rpx; }
+.pet-avatar--size-small .pet-avatar__surface { height: 160rpx; }
+.pet-avatar--size-medium .pet-avatar__surface { height: 240rpx; }
+.pet-avatar--size-large .pet-avatar__surface { height: 320rpx; }
 
 .pet-avatar__surface,
 .pet-avatar__reaction-layer,
@@ -66,6 +69,20 @@
 .pet-avatar__hit-zone--head { left: 25%; top: 10%; width: 50%; height: 38%; }
 .pet-avatar__hit-zone--scarf { left: 28%; top: 55%; width: 44%; height: 28%; }
 
+.pet-avatar__open-home {
+  display: block;
+  min-width: 176rpx;
+  min-height: 88rpx;
+  margin: 16rpx auto 0;
+  padding: 0 28rpx;
+  border: 1rpx solid #afa0bd;
+  border-radius: 26rpx;
+  background: #fffaf5;
+  color: #655676;
+  font-size: var(--font-24);
+  line-height: 86rpx;
+}
+
 .pet-avatar__fallback-text {
   display: flex;
   align-items: center;
@@ -112,24 +129,11 @@
 
 .pet-avatar--reduced .pet-avatar__layer-group,
 .pet-avatar--reduced .pet-avatar__layer { animation: none !important; transform: none !important; }
-.pet-avatar--reduced.pet-avatar--breathe .pet-avatar__reaction-layer { animation: none; transform: none !important; }
-.pet-avatar--reduced.pet-avatar--blink .pet-avatar__reaction-layer,
-.pet-avatar--reduced.pet-avatar--smile .pet-avatar__reaction-layer,
-.pet-avatar--reduced.pet-avatar--lower-head .pet-avatar__reaction-layer,
-.pet-avatar--reduced.pet-avatar--look-up .pet-avatar__reaction-layer,
-.pet-avatar--reduced.pet-avatar--listen .pet-avatar__reaction-layer,
-.pet-avatar--reduced.pet-avatar--gentle-nod .pet-avatar__reaction-layer,
-.pet-avatar--reduced.pet-avatar--look-task .pet-avatar__reaction-layer,
-.pet-avatar--reduced.pet-avatar--scarf-sway .pet-avatar__reaction-layer,
-.pet-avatar--reduced.pet-avatar--leaf-stretch .pet-avatar__reaction-layer,
-.pet-avatar--reduced.pet-avatar--curl .pet-avatar__reaction-layer,
-.pet-avatar--reduced.pet-avatar--welcome .pet-avatar__reaction-layer {
-  animation: pet-motion-clock-reduced 1.2s linear 1;
-  transform: none !important;
-}
+.pet-avatar--reduced .pet-avatar__reaction-layer { animation: none !important; transform: none !important; }
+.pet-avatar--reduced.pet-avatar--blink .pet-avatar__layer--eyes-open { opacity: 0; }
+.pet-avatar--reduced.pet-avatar--blink .pet-avatar__layer--eyes-closed { opacity: 1; }
 
 @keyframes pet-motion-clock { 0%, 100% { opacity: 1; } 50% { opacity: .99; } }
-@keyframes pet-motion-clock-reduced { 0%, 100% { opacity: 1; } 50% { opacity: .985; } }
 @keyframes pet-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.018); } }
 @keyframes pet-eyes-open-blink { 0%, 35%, 65%, 100% { opacity: 1; } 45%, 55% { opacity: 0; } }
 @keyframes pet-eyes-closed-blink { 0%, 35%, 65%, 100% { opacity: 0; } 45%, 55% { opacity: 1; } }
