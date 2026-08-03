@@ -196,6 +196,8 @@ test('pet avatar exposes and normalizes the complete public component API', () =
   assert.equal(normalizeMotion('welcome'), 'welcome')
   assert.equal(normalizeMotion('spin'), 'breathe')
   assert.deepEqual(definition.data.assets, PET_LAYER_ASSETS)
+  assert.equal(definition.properties.interactive.value, false)
+  assert.equal(definition.properties.interactionMode.value, 'status')
 
   const component = {
     data: { ...definition.data },

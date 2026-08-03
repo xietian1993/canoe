@@ -534,5 +534,6 @@ test('new record returns with one pet response marker while an edit returns quie
 
   assert.match(routes[0], /petReply=record-saved/)
   assert.match(routes[0], /eventType=medication/)
+  assert.match(routes[0], /^\/pages\/treatment-calendar\/treatment-calendar\?date=2026-08-02&petReply=record-saved&eventType=medication$/)
   assert.doesNotMatch(routes[1], /petReply=/)
 })

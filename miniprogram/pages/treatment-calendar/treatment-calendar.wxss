@@ -10,8 +10,7 @@
 .calendar-page__stage { margin-top: 12rpx; color: #80746b; font-size: var(--font-23); }
 .calendar-page__pet-follow { position: relative; display: flex; min-height: 150rpx; align-items: center; gap: 10rpx; margin: 0 26rpx 22rpx; padding: 18rpx 86rpx 18rpx 16rpx; border: 1rpx solid #d6cadd; border-radius: 30rpx; background: linear-gradient(145deg, #fffdf9, #f1ebf4); overflow: hidden; }
 .calendar-page__pet-follow--quiet { border-color: #d9d2c8; background: linear-gradient(145deg, #fffdf9, #f2efe9); }
-.calendar-page__pet-avatar-wrap { width: 136rpx; height: 136rpx; flex: 0 0 136rpx; overflow: hidden; }
-.calendar-page__pet-avatar-wrap pet-avatar { display: block; width: 360rpx; height: 330rpx; transform: scale(.4); transform-origin: left top; }
+.calendar-page__pet-avatar-wrap { width: 160rpx; height: 160rpx; flex: 0 0 160rpx; }
 .calendar-page__pet-copy { flex: 1; color: #665b68; font-size: var(--font-23); line-height: 1.55; }
 .calendar-page__pet-name { display: block; margin-bottom: 5rpx; color: #55485d; font-size: var(--font-27); font-weight: 600; }
 .calendar-page__pet-close { position: absolute; right: 10rpx; top: 10rpx; min-width: 68rpx; min-height: 60rpx; padding: 0 8rpx; background: transparent; color: #83748a; font-size: var(--font-20); line-height: 60rpx; }
