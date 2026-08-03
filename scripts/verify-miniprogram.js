@@ -990,6 +990,7 @@ function parsePng(filePath, limits = {}) {
 
   let previous = Buffer.alloc(stride)
   const corners = []
+  let visiblePixels = 0
   for (let rowIndex = 0, inputOffset = 0; rowIndex < height; rowIndex += 1) {
     const filter = raw[inputOffset]
     inputOffset += 1
@@ -1015,11 +1016,14 @@ function parsePng(filePath, limits = {}) {
     if (rowIndex === 0 || rowIndex === height - 1) {
       corners.push(row[3], row[stride - 1])
     }
+    for (let alphaOffset = 3; alphaOffset < stride; alphaOffset += 4) {
+      if (row[alphaOffset] >= 16) visiblePixels += 1
+    }
     previous = row
     inputOffset += stride
   }
 
-  return { width, height, colorType, corners }
+  return { width, height, colorType, corners, visibleRatio: visiblePixels / (width * height) }
 }
 
 function verifyVisualAssets(rootDir) {
@@ -1038,8 +1042,8 @@ function verifyVisualAssets(rootDir) {
     { file: 'miniprogram/assets/pet/warm-lamp.png', maxWidth: 160, maxHeight: 160 },
     { file: 'miniprogram/assets/pet/moon-cushion.png', maxWidth: 160, maxHeight: 160 },
     { file: 'miniprogram/assets/pet/scarf-pin.png', maxWidth: 160, maxHeight: 160 },
-    { file: 'miniprogram/assets/pet/avatar-v2/pet-body.png', maxWidth: 320, maxHeight: 320 },
-    { file: 'miniprogram/assets/pet/avatar-v2/pet-head.png', maxWidth: 320, maxHeight: 320 },
+    { file: 'miniprogram/assets/pet/avatar-v2/pet-body.png', maxWidth: 320, maxHeight: 320, minVisibleRatio: 0.08 },
+    { file: 'miniprogram/assets/pet/avatar-v2/pet-head.png', maxWidth: 320, maxHeight: 320, minVisibleRatio: 0.08 },
     { file: 'miniprogram/assets/pet/avatar-v2/pet-ear-left.png', maxWidth: 320, maxHeight: 320 },
     { file: 'miniprogram/assets/pet/avatar-v2/pet-ear-right.png', maxWidth: 320, maxHeight: 320 },
     { file: 'miniprogram/assets/pet/avatar-v2/pet-arm-left.png', maxWidth: 320, maxHeight: 320 },
@@ -1051,7 +1055,7 @@ function verifyVisualAssets(rootDir) {
     { file: 'miniprogram/assets/pet/avatar-v2/pet-mouth-concerned.png', maxWidth: 320, maxHeight: 320 },
     { file: 'miniprogram/assets/pet/avatar-v2/pet-cheeks.png', maxWidth: 320, maxHeight: 320 },
     { file: 'miniprogram/assets/pet/avatar-v2/pet-scarf.png', maxWidth: 320, maxHeight: 320 },
-    { file: 'miniprogram/assets/pet/avatar-v2/pet-static-fallback.png', maxWidth: 320, maxHeight: 320 },
+    { file: 'miniprogram/assets/pet/avatar-v2/pet-static-fallback.png', maxWidth: 320, maxHeight: 320, minVisibleRatio: 0.15 },
     { file: 'miniprogram/assets/botanicals/corner-sage.png', maxWidth: 640, maxHeight: 360 }
   ]
   const errors = []
@@ -1078,12 +1082,15 @@ function verifyVisualAssets(rootDir) {
     }
     try {
       const png = parsePng(filePath, expectation)
-      assets.push({ file: expectation.file, bytes, width: png.width, height: png.height })
+      assets.push({ file: expectation.file, bytes, width: png.width, height: png.height, visibleRatio: png.visibleRatio })
       if (png.width > expectation.maxWidth || png.height > expectation.maxHeight) {
         errors.push(`Oversized dimensions: ${expectation.file} is ${png.width}x${png.height}`)
       }
       if (png.corners.some((alpha) => alpha !== 0)) {
         errors.push(`Asset must have transparent corners: ${expectation.file}`)
+      }
+      if (expectation.minVisibleRatio && png.visibleRatio < expectation.minVisibleRatio) {
+        errors.push(`Visible coverage below ${Math.round(expectation.minVisibleRatio * 100)}%: ${expectation.file}`)
       }
     } catch (error) {
       errors.push(`Invalid visual asset: ${expectation.file} (${error.message})`)

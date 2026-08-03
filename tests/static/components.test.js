@@ -209,6 +209,31 @@ test('visual verifier rejects oversized source files before parsing their conten
   assert.equal(result.errors.some((error) => error.includes('Invalid visual asset: miniprogram/assets/companion/companion-neutral.png')), false)
 })
 
+test('visual verifier rejects structurally empty core pet layers', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'canoe-png-coverage-'))
+  const target = path.join(root, 'miniprogram/assets/pet/avatar-v2')
+  fs.mkdirSync(target, { recursive: true })
+  fs.writeFileSync(path.join(target, 'pet-body.png'), pngFixture({
+    width: 320,
+    height: 320,
+    decompressed: Buffer.alloc(320 * ((320 * 4) + 1))
+  }))
+  fs.writeFileSync(path.join(target, 'pet-head.png'), pngFixture({
+    width: 320,
+    height: 320,
+    decompressed: Buffer.alloc(320 * ((320 * 4) + 1))
+  }))
+
+  const result = verifyVisualAssets(root)
+
+  assert.equal(result.errors.some((error) => error.includes(
+    'Visible coverage below 8%: miniprogram/assets/pet/avatar-v2/pet-body.png'
+  )), true)
+  assert.equal(result.errors.some((error) => error.includes(
+    'Visible coverage below 8%: miniprogram/assets/pet/avatar-v2/pet-head.png'
+  )), true)
+})
+
 test('PNG parser bounds source reads before loading oversized files', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'canoe-png-read-'))
   const oversized = path.join(root, 'oversized.png')
