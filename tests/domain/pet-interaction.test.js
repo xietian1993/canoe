@@ -125,3 +125,12 @@ test('interaction state replaces a third input, replies, becomes quiet, and dism
   assert.equal(quiet.phase, 'quiet')
   assert.deepEqual(dismissPetInteraction(third), createPetInteractionState())
 })
+
+test('a new interaction replaces the visible reply instead of queueing behind its old motion', () => {
+  const reply = markPetReplyShown(queuePetInteraction(createPetInteractionState(), headTap))
+  const replacement = queuePetInteraction(reply, scarfTap)
+
+  assert.equal(replacement.phase, 'reacting')
+  assert.equal(replacement.active.hitZone, 'scarf')
+  assert.equal(replacement.queued, null)
+})

@@ -141,6 +141,9 @@ function queuePetInteraction(state, value) {
     active: cloneInteraction(current.active),
     queued: cloneInteraction(current.queued)
   }
+  if (current.phase === 'replying') {
+    return { phase: 'reacting', active: nextInteraction, queued: null }
+  }
   if (!current.active) {
     return { phase: 'reacting', active: nextInteraction, queued: null }
   }
