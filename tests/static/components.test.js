@@ -5,7 +5,7 @@ const os = require('node:os')
 const path = require('node:path')
 const zlib = require('node:zlib')
 
-const { parsePng, verifyComponents, verifyVisualAssets } = require('../../scripts/verify-miniprogram')
+const { parsePng, verifyComponents, verifySinglePetRenderer, verifyVisualAssets } = require('../../scripts/verify-miniprogram')
 const { NAV_ITEMS, createBottomNavDefinition } = require('../../miniprogram/components/bottom-nav/bottom-nav')
 const { buildStageTopology } = require('../../miniprogram/components/stage-path/stage-path')
 const { STAGES } = require('../../miniprogram/domain/stages')
@@ -66,51 +66,10 @@ function pngFixture({ width = 1, height = 1, ihdrLength = 13, decompressed = Buf
   ])
 }
 
-function listSourceFiles(directory) {
-  return fs.readdirSync(directory, { withFileTypes: true })
-    .flatMap((entry) => {
-      const entryPath = path.join(directory, entry.name)
-      return entry.isDirectory() ? listSourceFiles(entryPath) : [entryPath]
-    })
-    .sort()
-}
-
 test('release sources keep pet-avatar as the single runtime pet renderer', () => {
-  const miniprogramRoot = path.resolve(__dirname, '../../miniprogram')
-  const sourceFiles = listSourceFiles(miniprogramRoot)
-    .filter((file) => /\.(?:js|json|wxml|wxss)$/.test(file))
-  const onboardingIllustrations = path.join(miniprogramRoot, 'pages/onboarding/onboarding.wxml')
-  const permittedOnboardingAssets = [
-    '/assets/companion/companion-breathe.png',
-    '/assets/companion/companion-neutral.png'
-  ]
-  const violations = []
+  const result = verifySinglePetRenderer(path.resolve(__dirname, '../..'))
 
-  for (const file of sourceFiles) {
-    const source = fs.readFileSync(file, 'utf8')
-    const relativeFile = path.relative(miniprogramRoot, file)
-    const legacyAssets = source.match(/\/assets\/companion\/companion-[^\s'"]+?\.png/g) || []
-
-    if (file === onboardingIllustrations) {
-      assert.deepEqual([...legacyAssets].sort(), permittedOnboardingAssets)
-      for (const asset of permittedOnboardingAssets) {
-        const illustrationTag = source.match(new RegExp(`<image[^>]+src="${asset.replaceAll('.', '\\.')}"[^>]*>`))
-        assert.ok(illustrationTag, `missing documented onboarding illustration: ${asset}`)
-        assert.doesNotMatch(illustrationTag[0], /\b(?:bind|catch)[a-z:-]*=/, `${asset} must stay noninteractive`)
-      }
-    } else if (legacyAssets.length > 0) {
-      violations.push(`${relativeFile}: legacy companion assets ${[...new Set(legacyAssets)].join(', ')}`)
-    }
-
-    if (/\.(?:json|wxml)$/.test(file) && /companion-card/.test(source)) {
-      violations.push(`${relativeFile}: obsolete companion-card registration or rendering`)
-    }
-    if (/\.(?:wxml|wxss)$/.test(file) && /\.pet-avatar__(?:body|eye|mouth)\b|radial-gradient\([^)]*(?:face|eye|mouth)/.test(source)) {
-      violations.push(`${relativeFile}: CSS-drawn pet body or face`)
-    }
-  }
-
-  assert.deepEqual(violations, [], violations.join('\n'))
+  assert.equal(result.ok, true, result.errors.join('\n'))
 })
 
 test('shared components expose complete four-file sets', () => {

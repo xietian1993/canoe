@@ -12,6 +12,7 @@ const MAX_PNG_WIDTH = 640
 const MAX_PNG_HEIGHT = 512
 const MAX_SINGLE_PACKAGE_BYTES = Math.floor(1.8 * 1024 * 1024)
 const MAX_TOTAL_PACKAGE_BYTES = 20 * 1024 * 1024
+const WXML_INTERACTION_ATTRIBUTE = /(?:^|\s)(?:(?:capture-)?(?:bind|catch)(?::?[A-Za-z][\w-]*)?|mut-bind(?::[A-Za-z][\w-]*))(?=\s*=|\s|$)/i
 const EXPECTED_PAGES = [
   'pages/onboarding/onboarding',
   'pages/journey/journey',
@@ -322,7 +323,9 @@ function tokenizeWxmlElements(wxmlSource) {
       tagName: openMatch[1].toLowerCase(),
       attributes: openMatch[2] || '',
       attributeMap: parseWxmlAttributes(openMatch[2] || ''),
-      descendantText: ''
+      descendantText: '',
+      hasInteraction: WXML_INTERACTION_ATTRIBUTE.test(openMatch[2] || ''),
+      hasInteractiveAncestor: stack.some((ancestor) => ancestor.hasInteraction || ancestor.hasInteractiveAncestor)
     }
     nodes.push(node)
     if (!selfClosing) stack.push(node)
@@ -346,9 +349,8 @@ function hasLocalClearAction(wxmlSource) {
 function detectForbiddenControlCopy(wxmlSource, jsSource) {
   const matches = new Set()
   const inherentInteractiveTags = new Set(['button', 'navigator', 'input', 'textarea', 'switch', 'form', 'checkbox', 'radio', 'picker', 'slider'])
-  const eventAttribute = /(?:^|\s)(?:(?:capture-)?(?:bind|catch)(?::?[A-Za-z][\w-]*)?)(?=\s*=|\s|$)/i
   for (const element of tokenizeWxmlElements(wxmlSource)) {
-    if (!inherentInteractiveTags.has(element.tagName) && !eventAttribute.test(element.attributes)) continue
+    if (!inherentInteractiveTags.has(element.tagName) && !WXML_INTERACTION_ATTRIBUTE.test(element.attributes)) continue
     const controlSource = `${element.attributes}\n${element.descendantText}`
     for (const copy of FORBIDDEN_UI_CONTROL_COPY) {
       if (controlSource.includes(copy)) matches.add(copy)
@@ -551,6 +553,49 @@ function verifyComponentBundle(component, errors) {
   }
 }
 
+function collectRegisteredPagePaths(rootDir, mainPages, errors) {
+  const miniprogramDir = path.join(rootDir, 'miniprogram')
+  const appConfigPath = path.join(miniprogramDir, 'app.json')
+  const appConfig = readJson(appConfigPath, errors)
+  const registeredPages = [...mainPages]
+  const seen = new Set(registeredPages)
+  const subpackages = appConfig && Array.isArray(appConfig.subPackages) ? appConfig.subPackages : []
+
+  for (const subpackage of subpackages) {
+    const root = subpackage && subpackage.root
+    const pages = subpackage && subpackage.pages
+    const validRoot = typeof root === 'string'
+      && root.length > 0
+      && root === path.posix.normalize(root)
+      && !path.posix.isAbsolute(root)
+      && !root.startsWith('../')
+    if (!validRoot || !Array.isArray(pages)) {
+      errors.push(`Invalid subpackage registration: ${appConfigPath}`)
+      continue
+    }
+    for (const page of pages) {
+      const validPage = typeof page === 'string'
+        && page.length > 0
+        && page === path.posix.normalize(page)
+        && !path.posix.isAbsolute(page)
+        && !page.startsWith('../')
+      if (!validPage) {
+        errors.push(`Invalid subpackage page registration: ${String(page)}`)
+        continue
+      }
+      const registeredPage = path.posix.join(root, page)
+      const pageBasePath = path.resolve(miniprogramDir, registeredPage)
+      if (!isWithinDirectory(pageBasePath, miniprogramDir)) {
+        errors.push(`Subpackage page escapes miniprogram root: ${registeredPage}`)
+      } else if (!seen.has(registeredPage)) {
+        seen.add(registeredPage)
+        registeredPages.push(registeredPage)
+      }
+    }
+  }
+  return registeredPages
+}
+
 function collectRegisteredComponentClosure(rootDir, registeredPages, errors) {
   const miniprogramDir = path.join(rootDir, 'miniprogram')
   const components = new Map()
@@ -596,6 +641,104 @@ function collectRegisteredSources(rootDir, registeredPages, registeredComponents
     files.push(`${component.basePath}.wxml`, `${component.basePath}.js`)
   }
   return files.map((filePath) => ({ filePath, source: readSource(filePath, errors) }))
+}
+
+function classNamesFromWxml(source) {
+  return tokenizeWxmlElements(source).flatMap((element) => (
+    (element.attributeMap.class || '').match(/[A-Za-z][\w-]*/g) || []
+  ))
+}
+
+function classNamesFromWxss(source) {
+  return [...source.matchAll(/\.([A-Za-z_][\w-]*)/g)].map((match) => match[1])
+}
+
+function classTokens(className) {
+  return new Set(className.toLowerCase().split(/[^a-z]+/).filter(Boolean))
+}
+
+function containsReplacementPetAnatomy(wxmlSource, wxssSource) {
+  const classNames = [...new Set([
+    ...classNamesFromWxml(wxmlSource),
+    ...classNamesFromWxss(wxssSource)
+  ])]
+  const petSubjects = new Set(['pet', 'companion', 'mascot', 'avatar', 'character', 'animal', 'creature'])
+  const bodyParts = new Set(['body', 'torso', 'head', 'face', 'shape'])
+  const faceParts = new Set(['eye', 'eyes', 'ocular', 'pupil', 'mouth', 'lips', 'smile', 'nose', 'snout', 'cheek', 'cheeks', 'face'])
+  const tokenSets = classNames.map(classTokens)
+  const hasPetBody = tokenSets.some((tokens) => (
+    [...petSubjects].some((token) => tokens.has(token))
+      && [...bodyParts].some((token) => tokens.has(token))
+  ))
+  const hasFacePart = tokenSets.some((tokens) => [...faceParts].some((token) => tokens.has(token)))
+  return hasPetBody && hasFacePart
+}
+
+function verifySinglePetRenderer(rootDir, context = {}) {
+  const errors = []
+  const miniprogramDir = path.join(rootDir, 'miniprogram')
+  let registeredPages = context.registeredPages
+  let registeredComponents = context.registeredComponents
+  if (!Array.isArray(registeredPages)) {
+    const projectResult = verifyProject(rootDir)
+    errors.push(...projectResult.errors)
+    registeredPages = collectRegisteredPagePaths(rootDir, projectResult.pages, errors)
+  }
+  if (!Array.isArray(registeredComponents)) {
+    registeredComponents = collectRegisteredComponentClosure(rootDir, registeredPages, errors)
+  }
+  const surfaces = [
+    ...registeredPages.map((page) => ({ basePath: path.join(miniprogramDir, page), relativeBase: page })),
+    ...registeredComponents.map((component) => ({
+      basePath: component.basePath,
+      relativeBase: path.relative(miniprogramDir, component.basePath).split(path.sep).join('/')
+    }))
+  ]
+  const allowedOnboardingAssets = new Set([
+    '/assets/companion/companion-neutral.png',
+    '/assets/companion/companion-breathe.png'
+  ])
+
+  for (const surface of surfaces) {
+    const wxml = readSource(`${surface.basePath}.wxml`, errors)
+    const js = readSource(`${surface.basePath}.js`, errors)
+    const wxss = readSource(`${surface.basePath}.wxss`, errors)
+    const isPetAvatar = surface.relativeBase === 'components/pet-avatar/pet-avatar'
+    const isOnboarding = surface.relativeBase === 'pages/onboarding/onboarding'
+
+    if (!isPetAvatar && [wxml, js, wxss].some((source) => source.includes('/assets/pet/avatar-v2/'))) {
+      errors.push(`Direct pet-avatar asset outside shared renderer: ${surface.relativeBase}`)
+    }
+
+    const legacyPattern = /\/assets\/companion\/companion-[^\s'"`]+?\.png/g
+    const wxmlLegacyReferences = wxml.match(legacyPattern) || []
+    const jsLegacyReferences = js.match(legacyPattern) || []
+    const wxssLegacyReferences = wxss.match(legacyPattern) || []
+    const legacyReferences = [...wxmlLegacyReferences, ...jsLegacyReferences, ...wxssLegacyReferences]
+    if (isOnboarding) {
+      const illustrationNodes = tokenizeWxmlElements(wxml).filter((element) => (
+        element.tagName === 'image' && allowedOnboardingAssets.has(element.attributeMap.src)
+      ))
+      const allowedReferences = illustrationNodes.map((element) => element.attributeMap.src)
+      if (jsLegacyReferences.length > 0
+        || wxssLegacyReferences.length > 0
+        || wxmlLegacyReferences.length !== allowedReferences.length
+        || wxmlLegacyReferences.some((reference) => !allowedOnboardingAssets.has(reference))) {
+        errors.push(`Legacy companion asset outside documented onboarding illustration: ${surface.relativeBase}`)
+      }
+      if (illustrationNodes.some((element) => element.hasInteraction || element.hasInteractiveAncestor)) {
+        errors.push(`Interactive onboarding companion illustration: ${surface.relativeBase}`)
+      }
+    } else if (legacyReferences.length > 0) {
+      errors.push(`Legacy companion asset outside onboarding illustration: ${surface.relativeBase}`)
+    }
+
+    if (!isPetAvatar && containsReplacementPetAnatomy(wxml, wxss)) {
+      errors.push(`Replacement pet anatomy renderer outside shared component: ${surface.relativeBase}`)
+    }
+  }
+
+  return { ok: errors.length === 0, errors }
 }
 
 function normalizePrototypeManifest(rootDir, prototypeManifest, errors) {
@@ -743,7 +886,8 @@ function scanMiniProgram(rootDir, options = {}) {
   } catch (error) {
     errors.push(`Unable to inspect components directory: ${componentsDir} (${error.message})`)
   }
-  const registeredComponentBundles = collectRegisteredComponentClosure(rootDir, registeredPages, errors)
+  const registeredSurfacePages = collectRegisteredPagePaths(rootDir, registeredPages, errors)
+  const registeredComponentBundles = collectRegisteredComponentClosure(rootDir, registeredSurfacePages, errors)
   const registeredComponents = registeredComponentBundles.map((component) => component.name)
   const expectedComponents = [...EXPECTED_COMPONENTS].sort()
   if (JSON.stringify(actualComponentNames) !== JSON.stringify(expectedComponents)) {
@@ -754,7 +898,12 @@ function scanMiniProgram(rootDir, options = {}) {
   }
   const componentResult = verifyComponents(rootDir, expectedComponents)
   errors.push(...componentResult.errors)
-  const sources = collectRegisteredSources(rootDir, registeredPages, registeredComponentBundles, errors)
+  const rendererResult = verifySinglePetRenderer(rootDir, {
+    registeredPages: registeredSurfacePages,
+    registeredComponents: registeredComponentBundles
+  })
+  errors.push(...rendererResult.errors)
+  const sources = collectRegisteredSources(rootDir, registeredSurfacePages, registeredComponentBundles, errors)
   const renderedWxml = sources
     .filter((entry) => entry.filePath.endsWith('.wxml'))
     .map((entry) => entry.source.replace(/<!--[\s\S]*?-->/g, ''))
@@ -1122,6 +1271,7 @@ module.exports = {
   verifyPackageSize,
   verifyProject,
   verifyScienceLibrary,
+  verifySinglePetRenderer,
   verifyPrototypeIntegrity,
   verifyVisualAssets
 }

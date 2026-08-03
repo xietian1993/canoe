@@ -253,6 +253,96 @@ test('scanner requires the registered companion surfaces to disclose the platfor
   }
 })
 
+test('scanner rejects direct pet-avatar layer assets outside the shared renderer', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const journeyPage = path.join(fixtureRoot, 'miniprogram/pages/journey/journey.wxml')
+    fs.appendFileSync(journeyPage, '\n<image class="journey__pet-copy" src="/assets/pet/avatar-v2/pet-static-fallback.png" />\n')
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.match(result.errors.join('\n'), /Direct pet-avatar asset outside shared renderer: pages\/journey\/journey/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner rejects direct pet-avatar layer assets from registered subpackage pages', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const articlePage = path.join(fixtureRoot, 'miniprogram/subpackages/science-check-waiting/pages/article/article.wxml')
+    fs.appendFileSync(articlePage, '\n<image src="/assets/pet/avatar-v2/pet-static-fallback.png" />\n')
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.match(result.errors.join('\n'), /Direct pet-avatar asset outside shared renderer: subpackages\/science-check-waiting\/pages\/article\/article/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner rejects replacement pet anatomy assembled in a registered surface', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const journeyWxml = path.join(fixtureRoot, 'miniprogram/pages/journey/journey.wxml')
+    const journeyWxss = path.join(fixtureRoot, 'miniprogram/pages/journey/journey.wxss')
+    fs.appendFileSync(journeyWxml, '\n<view class="pet-body"><view class="eye"></view><view class="mouth"></view></view>\n')
+    fs.appendFileSync(journeyWxss, '\n.pet-body { border-radius: 50%; }\n.pet-body > .eye { border-radius: 50%; }\n.pet-body > .mouth { border-bottom: 2rpx solid; }\n')
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.match(result.errors.join('\n'), /Replacement pet anatomy renderer outside shared component: pages\/journey\/journey/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner rejects onboarding illustrations nested inside interactive ancestors', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const onboardingPage = path.join(fixtureRoot, 'miniprogram/pages/onboarding/onboarding.wxml')
+    const source = fs.readFileSync(onboardingPage, 'utf8')
+    const illustration = '<image class="onboarding__companion" src="/assets/companion/companion-neutral.png" mode="aspectFit" />'
+    const mutated = source.replace(illustration, `<view mut-bind:tap="onCompanionTap">${illustration}</view>`)
+    assert.notEqual(mutated, source)
+    fs.writeFileSync(onboardingPage, mutated)
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.match(result.errors.join('\n'), /Interactive onboarding companion illustration: pages\/onboarding\/onboarding/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner rejects onboarding companion assets outside documented image tags', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const onboardingLogic = path.join(fixtureRoot, 'miniprogram/pages/onboarding/onboarding.js')
+    fs.appendFileSync(onboardingLogic, '\nconst alternateCompanion = "/assets/companion/companion-neutral.png"\n')
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.match(result.errors.join('\n'), /Legacy companion asset outside documented onboarding illustration: pages\/onboarding\/onboarding/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner rejects legacy companion assets inside the shared renderer', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const petAvatarLogic = path.join(fixtureRoot, 'miniprogram/components/pet-avatar/pet-avatar.js')
+    fs.appendFileSync(petAvatarLogic, '\nconst legacyFallback = "/assets/companion/companion-neutral.png"\n')
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.match(result.errors.join('\n'), /Legacy companion asset outside onboarding illustration: components\/pet-avatar\/pet-avatar/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
 test('scanner requires the user-facing local data clear entry on onboarding and profile', () => {
   const fixtureRoot = makeFixture()
   try {
