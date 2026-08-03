@@ -34,7 +34,14 @@ test('privacy page clearly documents local storage, user rights and content gove
     '一条组合记录',
     '不会自动删除',
     '朗读公开科普文章',
-    '不会提交你的治疗记录'
+    '不会提交你的治疗记录',
+    '宠物名字',
+    '成长进度',
+    '陪伴回应历史',
+    '预设互动电子宠物',
+    '不读取备注正文',
+    '不是 AI 对话',
+    '不是真人或医生'
   ]) assert.match(source, new RegExp(copy))
   assert.doesNotMatch(source, /旅程/)
 })

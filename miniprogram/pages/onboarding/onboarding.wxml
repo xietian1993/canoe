@@ -76,7 +76,7 @@
         <image class="onboarding__companion onboarding__companion--small" src="/assets/companion/companion-breathe.png" mode="aspectFit" />
         <text class="onboarding__eyebrow">先照顾自己的节奏</text>
         <text class="onboarding__title">这些记录只属于你</text>
-        <text class="onboarding__body">完成设置后，你可以查看阶段科普、记录每天的一小步，并在需要时打开情感陪伴。首发体验版不开放跨用户交流。</text>
+        <text class="onboarding__body">完成设置后，你可以查看阶段科普、记录健康事项，并在需要时打开电子宠物陪伴。当前版本不开放跨用户交流。</text>
         <view class="onboarding__future-card">
           <text class="onboarding__future-card-title">健康信息留在当前设备</text>
           <text class="onboarding__future-card-body">阶段、心情和文字记录默认只保存在本机，不会展示给其他用户；你可以在“我的”里随时清除。</text>
@@ -96,7 +96,7 @@
 
   <view class="onboarding__clear-card">
     <text class="onboarding__clear-title">本机数据与隐私</text>
-    <text class="onboarding__clear-copy">无需同意或选择阶段，也可以随时清除当前设备上的阶段、隐私同意、自定义感受和私密记录。首发体验版不上传跨用户数据。</text>
+    <text class="onboarding__clear-copy">无需同意或选择阶段，也可以随时清除当前设备上的阶段、隐私同意、自定义感受和私密记录。当前版本不上传跨用户数据。</text>
     <text wx:if="{{clearError}}" class="onboarding__clear-error" role="alert">{{clearError}}</text>
     <text wx:if="{{clearNotice}}" class="onboarding__clear-notice" role="status">{{clearNotice}}</text>
     <button class="onboarding__clear" loading="{{isClearing}}" disabled="{{isClearing || isSubmitting}}" bindtap="onClearLocalData">清除本机数据</button>

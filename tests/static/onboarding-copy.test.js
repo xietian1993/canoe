@@ -52,7 +52,7 @@ test('onboarding page explains its non-diagnostic and local-only quick-release p
     '无论你正在筛查、等待结果、接受治疗或进入随访',
     '我现在所处的阶段',
     '这些记录只属于你',
-    '首发体验版不开放跨用户交流',
+    '当前版本不开放跨用户交流',
     '如果暂时不同意也没关系'
   ]) {
     assert.match(source, new RegExp(copy))
