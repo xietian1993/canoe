@@ -1,8 +1,0 @@
-<view class="companion-card">
-  <image class="companion-card__image" src="{{assetPath}}" mode="aspectFit" role="img" aria-label="{{title}}状态的虚拟陪伴员表情" />
-  <view class="companion-card__copy">
-    <text class="companion-card__identity">平台虚拟陪伴员</text>
-    <text class="companion-card__title">{{title}}</text>
-    <text class="companion-card__description">{{description}}</text>
-  </view>
-</view>

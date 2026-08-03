@@ -32,7 +32,6 @@ const EXPECTED_COMPONENTS = [
   'state-panel',
   'privacy-card',
   'bottom-nav',
-  'companion-card',
   'pet-avatar',
   'stage-path',
   'science-article-view',
@@ -748,10 +747,10 @@ function scanMiniProgram(rootDir, options = {}) {
   const registeredComponents = registeredComponentBundles.map((component) => component.name)
   const expectedComponents = [...EXPECTED_COMPONENTS].sort()
   if (JSON.stringify(actualComponentNames) !== JSON.stringify(expectedComponents)) {
-    errors.push('Component directory inventory must contain exactly the nine release components')
+    errors.push('Component directory inventory must contain exactly the eight release components')
   }
   if (JSON.stringify(registeredComponents) !== JSON.stringify(expectedComponents)) {
-    errors.push('Registered components must be exactly the nine release components')
+    errors.push('Registered components must be exactly the eight release components')
   }
   const componentResult = verifyComponents(rootDir, expectedComponents)
   errors.push(...componentResult.errors)
@@ -1030,14 +1029,6 @@ function verifyVisualAssets(rootDir) {
   const expectations = [
     { file: 'miniprogram/assets/companion/companion-neutral.png', maxWidth: 320, maxHeight: 320 },
     { file: 'miniprogram/assets/companion/companion-breathe.png', maxWidth: 320, maxHeight: 320 },
-    { file: 'miniprogram/assets/companion/companion-afraid.png', maxWidth: 320, maxHeight: 320 },
-    { file: 'miniprogram/assets/companion/companion-sad.png', maxWidth: 320, maxHeight: 320 },
-    { file: 'miniprogram/assets/companion/companion-tired.png', maxWidth: 320, maxHeight: 320 },
-    { file: 'miniprogram/assets/companion/companion-quiet.png', maxWidth: 320, maxHeight: 320 },
-    { file: 'miniprogram/assets/companion/companion-calm.png', maxWidth: 320, maxHeight: 320 },
-    { file: 'miniprogram/assets/companion/companion-reassured.png', maxWidth: 320, maxHeight: 320 },
-    { file: 'miniprogram/assets/companion/companion-stronger.png', maxWidth: 320, maxHeight: 320 },
-    { file: 'miniprogram/assets/companion/companion-okay.png', maxWidth: 320, maxHeight: 320 },
     { file: 'miniprogram/assets/pet/leaf-plant.png', maxWidth: 160, maxHeight: 160 },
     { file: 'miniprogram/assets/pet/warm-lamp.png', maxWidth: 160, maxHeight: 160 },
     { file: 'miniprogram/assets/pet/moon-cushion.png', maxWidth: 160, maxHeight: 160 },

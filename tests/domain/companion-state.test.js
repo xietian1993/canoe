@@ -26,7 +26,6 @@ test('each supported feeling maps to fixed non-medical grounding care', () => {
     assert.equal(typeof result.data.guidanceCopy, 'string')
     assert.equal(typeof result.data.supportTitle, 'string')
     assert.equal(typeof result.data.supportCopy, 'string')
-    assert.match(result.data.assetPath, new RegExp(`/companion-${result.data.pose}\\.png$`))
   }
 })
 

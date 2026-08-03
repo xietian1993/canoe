@@ -66,12 +66,58 @@ function pngFixture({ width = 1, height = 1, ihdrLength = 13, decompressed = Buf
   ])
 }
 
+function listSourceFiles(directory) {
+  return fs.readdirSync(directory, { withFileTypes: true })
+    .flatMap((entry) => {
+      const entryPath = path.join(directory, entry.name)
+      return entry.isDirectory() ? listSourceFiles(entryPath) : [entryPath]
+    })
+    .sort()
+}
+
+test('release sources keep pet-avatar as the single runtime pet renderer', () => {
+  const miniprogramRoot = path.resolve(__dirname, '../../miniprogram')
+  const sourceFiles = listSourceFiles(miniprogramRoot)
+    .filter((file) => /\.(?:js|json|wxml|wxss)$/.test(file))
+  const onboardingIllustrations = path.join(miniprogramRoot, 'pages/onboarding/onboarding.wxml')
+  const permittedOnboardingAssets = [
+    '/assets/companion/companion-breathe.png',
+    '/assets/companion/companion-neutral.png'
+  ]
+  const violations = []
+
+  for (const file of sourceFiles) {
+    const source = fs.readFileSync(file, 'utf8')
+    const relativeFile = path.relative(miniprogramRoot, file)
+    const legacyAssets = source.match(/\/assets\/companion\/companion-[^\s'"]+?\.png/g) || []
+
+    if (file === onboardingIllustrations) {
+      assert.deepEqual([...legacyAssets].sort(), permittedOnboardingAssets)
+      for (const asset of permittedOnboardingAssets) {
+        const illustrationTag = source.match(new RegExp(`<image[^>]+src="${asset.replaceAll('.', '\\.')}"[^>]*>`))
+        assert.ok(illustrationTag, `missing documented onboarding illustration: ${asset}`)
+        assert.doesNotMatch(illustrationTag[0], /\b(?:bind|catch)[a-z:-]*=/, `${asset} must stay noninteractive`)
+      }
+    } else if (legacyAssets.length > 0) {
+      violations.push(`${relativeFile}: legacy companion assets ${[...new Set(legacyAssets)].join(', ')}`)
+    }
+
+    if (/\.(?:json|wxml)$/.test(file) && /companion-card/.test(source)) {
+      violations.push(`${relativeFile}: obsolete companion-card registration or rendering`)
+    }
+    if (/\.(?:wxml|wxss)$/.test(file) && /\.pet-avatar__(?:body|eye|mouth)\b|radial-gradient\([^)]*(?:face|eye|mouth)/.test(source)) {
+      violations.push(`${relativeFile}: CSS-drawn pet body or face`)
+    }
+  }
+
+  assert.deepEqual(violations, [], violations.join('\n'))
+})
+
 test('shared components expose complete four-file sets', () => {
   const result = verifyComponents(path.resolve(__dirname, '../..'), [
     'state-panel',
     'privacy-card',
     'bottom-nav',
-    'companion-card',
     'pet-avatar',
     'stage-path'
   ])
@@ -113,27 +159,6 @@ test('bottom navigation keeps its controls above the iPhone home indicator', () 
   definition.lifetimes.attached.call(component)
 
   assert.equal(component.data.safeBottomStyle, 'padding-bottom: calc(14rpx + 34px);')
-})
-
-test('companion card always renders the platform virtual companion identity itself', () => {
-  const source = fs.readFileSync(
-    path.resolve(__dirname, '../../miniprogram/components/companion-card/companion-card.wxml'),
-    'utf8'
-  )
-
-  assert.match(source, />\s*平台虚拟陪伴员\s*</)
-  assert.doesNotMatch(source, /\{\{[^}]*平台虚拟陪伴员/)
-})
-
-test('companion card maps every supported feeling to its own expression asset', () => {
-  const source = fs.readFileSync(
-    path.resolve(__dirname, '../../miniprogram/components/companion-card/companion-card.js'),
-    'utf8'
-  )
-
-  for (const pose of ['afraid', 'sad', 'tired', 'quiet', 'calm', 'reassured', 'stronger', 'okay']) {
-    assert.match(source, new RegExp(`${pose}: '/assets/companion/companion-${pose}\\.png'`))
-  }
 })
 
 test('pet avatar manifest freezes every registered watercolor layer path', () => {

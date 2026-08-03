@@ -78,7 +78,7 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
     'pages/treatment-reminder-detail/treatment-reminder-detail',
     'pages/science-article/science-article'
   ])
-  assert.equal(result.registeredComponents.length, 9)
+  assert.equal(result.registeredComponents.length, 8)
   assert.equal(result.assets.length, visualAssets.assets.length)
   assert.equal(Object.hasOwn(appConfig, 'permission'), false)
   assert.equal(Object.hasOwn(appConfig, 'requiredPrivateInfos'), false)
@@ -241,9 +241,6 @@ test('required boundary copy inside a WXML comment does not satisfy the scanner'
 test('scanner requires the registered companion surfaces to disclose the platform identity', () => {
   const fixtureRoot = makeFixture()
   try {
-    const companionCard = path.join(fixtureRoot, 'miniprogram/components/companion-card/companion-card.wxml')
-    const source = fs.readFileSync(companionCard, 'utf8')
-    fs.writeFileSync(companionCard, source.replace('平台虚拟陪伴员', ''))
     const companionPage = path.join(fixtureRoot, 'miniprogram/pages/companion/companion.wxml')
     const pageSource = fs.readFileSync(companionPage, 'utf8')
     fs.writeFileSync(companionPage, pageSource.replace('平台虚拟陪伴员', ''))
@@ -358,7 +355,7 @@ test('scanner follows nested usingComponents before scanning component controls'
 
     const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
 
-    assert.equal(result.registeredComponents.length, 9)
+    assert.equal(result.registeredComponents.length, 8)
     assert.deepEqual(result.forbiddenCopy, ['私聊'])
   } finally {
     removeFixture(fixtureRoot)
@@ -452,7 +449,7 @@ test('scanner rejects a component inventory that is not registered by the releas
 
     const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
 
-    assert.match(result.errors.join('\n'), /Registered components must be exactly the nine release components/)
+    assert.match(result.errors.join('\n'), /Registered components must be exactly the eight release components/)
   } finally {
     removeFixture(fixtureRoot)
   }
@@ -487,7 +484,7 @@ test('verifier CLI prints deterministic handoff counts and pass result', () => {
   assert.equal(run.status, 0, run.stderr)
   const assetCounts = [...run.stdout.matchAll(/^assets=(\d+)$/gm)]
   assert.match(run.stdout, /^pages=14$/m)
-  assert.match(run.stdout, /^components=9$/m)
+  assert.match(run.stdout, /^components=8$/m)
   assert.equal(assetCounts.length, 1, 'expected exactly one deterministic assets handoff count')
   assert.equal(Number(assetCounts[0][1]), verifyVisualAssets(projectRoot).assets.length)
   assert.match(run.stdout, /^package_bytes=\d+$/m)

@@ -120,9 +120,7 @@ function selectFeeling(feelingId) {
   }
   return {
     ok: true,
-    data: Object.assign({}, feeling, {
-      assetPath: `/assets/companion/companion-${feeling.pose}.png`
-    })
+    data: Object.assign({}, feeling)
   }
 }
 
