@@ -7,7 +7,11 @@ const { getHealthEventRepository } = require('../../repositories/health-event-re
 const { isAcceptedConsent } = require('../../domain/consent')
 const { selectFeeling } = require('../../domain/companion-state')
 const { buildPetTaskView, selectPetReply } = require('../../domain/pet-companion')
-const { normalizePetInteraction, selectPetInteractionReply } = require('../../domain/pet-interaction')
+const {
+  normalizePetInteraction,
+  normalizePetInteractionContext,
+  selectPetInteractionReply
+} = require('../../domain/pet-interaction')
 const { getPetRepository } = require('../../repositories/pet-repository')
 const { getTreatmentReminderRepository } = require('../../repositories/treatment-reminder-repository')
 const { resolveHeaderTopPx } = require('../../utils/safe-area')
@@ -40,6 +44,10 @@ const FEELING_REACTIONS = Object.freeze({
 
 function failure(message) {
   return { ok: false, error: { message } }
+}
+
+function nextPetMotionRun(page) {
+  return (Number.isSafeInteger(page.data.motionRun) ? page.data.motionRun : 0) + 1
 }
 
 function profileCanEnterJourney(profile) {
@@ -248,6 +256,7 @@ function createJourneyPageDefinition(options) {
       currentStage: null,
       latestRecord: null,
       companion: Object.assign({}, DEFAULT_COMPANION),
+      motionRun: 0,
       headerStyle: ''
     },
 
@@ -363,19 +372,22 @@ function createJourneyPageDefinition(options) {
       this._journeyPetPrompted = true
       const nickname = this.data.companion.nickname || DEFAULT_COMPANION.nickname
       const fallback = `${nickname}，我在这里陪你。`
-      this.setData({ companion: Object.assign({}, this.data.companion, {
-        copy: fallback,
-        expression: 'soft',
-        motion: 'gentle-nod',
-        petPrompt: true
-      }) })
+      this.setData({
+        motionRun: nextPetMotionRun(this),
+        companion: Object.assign({}, this.data.companion, {
+          copy: fallback,
+          expression: 'soft',
+          motion: 'gentle-nod',
+          petPrompt: true
+        })
+      })
       const pending = (async () => {
         try {
           const petRepository = getPet()
           if (!petRepository || typeof petRepository.getDialogueHistory !== 'function') return
           const history = await petRepository.getDialogueHistory()
           if (!history || history.ok !== true) return
-          const reply = selectInteractionReply({
+          const reply = selectInteractionReply(normalizePetInteractionContext({
             nickname,
             interactionType: interaction.interactionType,
             hitZone: interaction.hitZone,
@@ -383,7 +395,7 @@ function createJourneyPageDefinition(options) {
             direction: interaction.direction,
             stageId: this.data.currentStage && this.data.currentStage.id,
             feelingId: this.data.companion.feelingId
-          }, { entries: history.data && history.data.entries, now: now() })
+          }), { entries: history.data && history.data.entries, now: now() })
           if (!reply || reply.ok !== true) return
           this.setData({ companion: Object.assign({}, this.data.companion, {
             copy: reply.data.text,

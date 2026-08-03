@@ -53,7 +53,7 @@ npm run verify
 RESULT=PASS
 ```
 
-`git diff --check` also passed.
+This report originally stated that `git diff --check` passed. Final branch review later found one trailing space in the implementation plan that predated Task 6; the final-fix report records its removal and the fresh branch-wide check.
 
 ## Concerns
 

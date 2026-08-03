@@ -3,6 +3,10 @@ const {
   derivePetRewards,
   normalizePetNickname
 } = require('../domain/pet-companion')
+const {
+  PACKED_REPLY_PREFIX,
+  unpackReplyHistoryEntry
+} = require('../domain/pet-reply-history')
 
 const PET_STORAGE_KEYS = Object.freeze({
   profile: 'canoe:v1:pet-profile',
@@ -45,53 +49,43 @@ function clone(value) {
   return JSON.parse(JSON.stringify(value))
 }
 
-function unpackReplyIds(entry) {
-  return entry.replyId.startsWith('seen_')
-    ? entry.replyId.slice(5).split('_').filter(Boolean)
-    : [entry.replyId]
-}
-
 function compactDialogueEntries(entries, replyId, timestamp) {
-  const recent = entries.filter((entry) => (
-    timestamp >= entry.shownAt && timestamp - entry.shownAt < SEVEN_DAYS_MS
-  ))
   const atomicById = new Map()
   const opaque = []
-  for (const entry of recent.concat({ replyId, shownAt: timestamp })) {
-    for (const id of unpackReplyIds(entry)) {
-      if (/^[A-Za-z0-9-]+$/.test(id)) {
-        atomicById.set(id, Math.max(atomicById.get(id) || 0, entry.shownAt))
+  for (const entry of entries.concat({ replyId, shownAt: timestamp })) {
+    for (const atom of unpackReplyHistoryEntry(entry)) {
+      if (timestamp < atom.shownAt || timestamp - atom.shownAt >= SEVEN_DAYS_MS) continue
+      if (/^[A-Za-z0-9-]+$/.test(atom.replyId)) {
+        atomicById.set(atom.replyId, Math.max(atomicById.get(atom.replyId) || 0, atom.shownAt))
       } else {
-        opaque.push({ replyId: id, shownAt: entry.shownAt })
+        opaque.push({ replyId: atom.replyId, shownAt: atom.shownAt })
       }
     }
   }
 
-  const groups = new Map()
-  for (const [id, shownAt] of atomicById) {
-    const day = Math.floor(shownAt / (24 * 60 * 60 * 1000))
-    if (!groups.has(day)) groups.set(day, [])
-    groups.get(day).push({ id, shownAt })
-  }
+  const atoms = Array.from(atomicById, ([id, shownAt]) => ({ id, shownAt }))
+    .sort((left, right) => left.shownAt - right.shownAt || left.id.localeCompare(right.id))
   const packed = []
-  for (const group of groups.values()) {
-    group.sort((left, right) => left.shownAt - right.shownAt || left.id.localeCompare(right.id))
-    let ids = []
-    let shownAt = 0
-    const flush = () => {
-      if (!ids.length) return
-      packed.push({ replyId: `seen_${ids.join('_')}`, shownAt })
-      ids = []
-      shownAt = 0
-    }
-    for (const item of group) {
-      const candidate = `seen_${ids.concat(item.id).join('_')}`
-      if (candidate.length > 240) flush()
-      ids.push(item.id)
-      shownAt = Math.max(shownAt, item.shownAt)
-    }
-    flush()
+  let tokens = []
+  let packedShownAt = 0
+  const flush = () => {
+    if (!tokens.length) return
+    packed.push({ replyId: `${PACKED_REPLY_PREFIX}${tokens.join('_')}`, shownAt: packedShownAt })
+    tokens = []
+    packedShownAt = 0
   }
+  for (const item of atoms) {
+    const token = `${item.shownAt.toString(36)}-${item.id}`
+    const candidate = `${PACKED_REPLY_PREFIX}${tokens.concat(token).join('_')}`
+    if (candidate.length > 240) flush()
+    if (`${PACKED_REPLY_PREFIX}${token}`.length > 240) {
+      opaque.push({ replyId: item.id, shownAt: item.shownAt })
+    } else {
+      tokens.push(token)
+      packedShownAt = Math.max(packedShownAt, item.shownAt)
+    }
+  }
+  flush()
   return opaque.concat(packed)
     .sort((left, right) => left.shownAt - right.shownAt || left.replyId.localeCompare(right.replyId))
     .slice(-HISTORY_LIMIT)

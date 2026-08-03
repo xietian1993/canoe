@@ -11,6 +11,7 @@ const {
   syncPetProgress
 } = require('../../miniprogram/repositories/pet-repository')
 const { selectPetReply } = require('../../miniprogram/domain/pet-companion')
+const { selectPetInteractionReply } = require('../../miniprogram/domain/pet-interaction')
 
 const NOW = new Date(2026, 7, 3, 10, 0).getTime()
 
@@ -153,6 +154,49 @@ test('twenty-two replies in one seven-day window remain unique after storage com
   }
 
   assert.equal((await repo.getDialogueHistory()).data.entries.length <= 20, true)
+})
+
+test('packed dialogue history preserves each reply exact seven-day boundary after roundtrip', async () => {
+  let currentTime = NOW
+  const storage = createMemoryStorage()
+  const repo = createLocalPetRepository({ storage, now: () => currentTime })
+  const context = {
+    nickname: '小舟',
+    interactionType: 'tap',
+    hitZone: 'head',
+    itemId: null,
+    stageId: 'check-waiting',
+    taskState: 'today',
+    feelingId: 'calm',
+    timeBand: 'morning',
+    recordCount: 5
+  }
+
+  const first = selectPetInteractionReply(context, { entries: [], now: currentTime })
+  assert.equal(first.ok, true)
+  assert.equal((await repo.recordReply(first.data.replyId)).ok, true)
+
+  currentTime += 12 * 60 * 60 * 1000
+  const beforeSecond = await repo.getDialogueHistory()
+  const second = selectPetInteractionReply(context, {
+    entries: beforeSecond.data.entries,
+    now: currentTime
+  })
+  assert.equal(second.ok, true)
+  assert.notEqual(second.data.replyId, first.data.replyId)
+  assert.equal((await repo.recordReply(second.data.replyId)).ok, true)
+
+  currentTime = NOW + 7 * 24 * 60 * 60 * 1000
+  const roundtripped = await repo.getDialogueHistory()
+  assert.match(roundtripped.data.entries[0].replyId, /^seen_/)
+  const eligible = selectPetInteractionReply(context, {
+    entries: roundtripped.data.entries,
+    now: currentTime
+  })
+
+  assert.equal(eligible.ok, true)
+  assert.equal(eligible.data.replyId, first.data.replyId)
+  assert.notEqual(eligible.data.replyId, second.data.replyId)
 })
 
 test('pet writes fail independently and retain prior valid data', async () => {

@@ -45,6 +45,7 @@
         size="medium"
         expression="{{companion.expression}}"
         motion="{{companion.motion}}"
+        motion-run="{{motionRun}}"
         reduced-motion="{{companion.reducedMotion}}"
         interactive="{{true}}"
         interaction-mode="journey"

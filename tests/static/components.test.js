@@ -167,7 +167,7 @@ test('pet avatar exposes and normalizes the complete public component API', () =
   const definition = createPetAvatarDefinition()
 
   assert.deepEqual(Object.keys(definition.properties), [
-    'nickname', 'size', 'expression', 'motion', 'reducedMotion',
+    'nickname', 'size', 'expression', 'motion', 'motionRun', 'reducedMotion',
     'interactive', 'interactionMode', 'unlockedItems'
   ])
   assert.deepEqual(PET_EXPRESSIONS, ['neutral', 'soft', 'quiet', 'happy', 'concerned'])
@@ -240,6 +240,34 @@ test('pet avatar adapts ordinary touch events to one normalized semantic interac
   ])
 })
 
+test('pet avatar retains maximum excursion so moving away and returning is never a long press or stroke', () => {
+  const events = []
+  const definition = createPetAvatarDefinition({
+    getWxApi: () => ({ getWindowInfo: () => ({ windowWidth: 375 }) })
+  })
+  const component = {
+    data: { ...definition.data },
+    properties: { interactive: true, interactionMode: 'home' },
+    setData(patch) { Object.assign(this.data, patch) },
+    triggerEvent(name, detail) { events.push([name, detail]) }
+  }
+  const touch = (clientX, clientY) => ({ clientX, clientY })
+  definition.lifetimes.attached.call(component)
+
+  definition.methods.onTouchStart.call(component, { timeStamp: 100, touches: [touch(100, 100)] })
+  definition.methods.onTouchMove.call(component, { timeStamp: 300, touches: [touch(110, 100)] })
+  definition.methods.onTouchMove.call(component, { timeStamp: 500, touches: [touch(100, 100)] })
+  definition.methods.onTouchEnd.call(component, { timeStamp: 800, changedTouches: [touch(100, 100)] })
+  definition.methods.onZoneTap.call(component, { currentTarget: { dataset: { zone: 'body' } } })
+
+  definition.methods.onTouchStart.call(component, { timeStamp: 1000, touches: [touch(100, 100)] })
+  definition.methods.onTouchMove.call(component, { timeStamp: 1100, touches: [touch(161, 100)] })
+  definition.methods.onTouchMove.call(component, { timeStamp: 1200, touches: [touch(125, 100)] })
+  definition.methods.onTouchEnd.call(component, { timeStamp: 1300, changedTouches: [touch(125, 100)] })
+
+  assert.deepEqual(events, [])
+})
+
 test('pet avatar emits motionend only for the explicit root motion-clock animation', () => {
   const events = []
   const definition = createPetAvatarDefinition({ getWxApi: () => ({}) })
@@ -253,7 +281,7 @@ test('pet avatar emits motionend only for the explicit root motion-clock animati
   definition.methods.onMotionEnd.call(component, {
     currentTarget: { id: 'pet-avatar-reaction', dataset: { animationRoot: 'pet-avatar-reaction' } },
     target: { id: 'pet-avatar-reaction', dataset: { animationRoot: 'pet-avatar-reaction' } },
-    detail: { animationName: 'pet-motion-clock' }
+    detail: { animationName: 'pet-motion-clock-a' }
   })
   definition.methods.onMotionEnd.call(component, {
     currentTarget: { id: 'pet-avatar-reaction', dataset: { animationRoot: 'pet-avatar-reaction' } },
@@ -261,7 +289,7 @@ test('pet avatar emits motionend only for the explicit root motion-clock animati
     detail: { animationName: 'pet-gentle-nod' }
   })
 
-  assert.deepEqual(events, [['motionend', { motion: 'gentle-nod' }]])
+  assert.deepEqual(events, [['motionend', { motion: 'gentle-nod', motionRun: 0 }]])
 })
 
 test('pet avatar completes reduced finite motion synchronously and renders blink as a static eye swap', () => {
@@ -275,14 +303,35 @@ test('pet avatar completes reduced finite motion synchronously and renders blink
   }
 
   definition.observers.motion.call(component, 'blink')
+  definition.observers.motionRun.call(component, 1)
   definition.methods.onMotionEnd.call(component, {
     currentTarget: { id: 'pet-avatar-reaction', dataset: { animationRoot: 'pet-avatar-reaction' } },
     target: { id: 'pet-avatar-reaction', dataset: { animationRoot: 'pet-avatar-reaction' } },
-    detail: { animationName: 'pet-motion-clock' }
+    detail: { animationName: 'pet-motion-clock-a' }
   })
 
   assert.equal(component.data.normalizedMotion, 'blink')
-  assert.deepEqual(events, [['motionend', { motion: 'blink' }]])
+  assert.deepEqual(events, [['motionend', { motion: 'blink', motionRun: 1 }]])
+})
+
+test('pet avatar restarts the same reduced finite motion for each monotonic run token', () => {
+  const events = []
+  const definition = createPetAvatarDefinition()
+  const component = {
+    data: { ...definition.data, normalizedMotion: 'scarf-sway' },
+    properties: { reducedMotion: true },
+    setData(patch) { Object.assign(this.data, patch) },
+    triggerEvent(name, detail) { events.push([name, detail]) }
+  }
+
+  definition.observers.motionRun.call(component, 1)
+  definition.observers.motionRun.call(component, 2)
+
+  assert.equal(component.data.motionRunClass, 'a')
+  assert.deepEqual(events, [
+    ['motionend', { motion: 'scarf-sway', motionRun: 1 }],
+    ['motionend', { motion: 'scarf-sway', motionRun: 2 }]
+  ])
 })
 
 test('journey avatar exposes openhome only through its post-interaction CTA', () => {
@@ -324,19 +373,44 @@ test('journey avatar exposes openhome only through its post-interaction CTA', ()
 })
 
 test('pet avatar asset handlers switch from layers to descriptive fallback state', () => {
+  const events = []
   const definition = createPetAvatarDefinition({ getWxApi: () => ({}) })
   const component = {
-    data: { ...definition.data },
-    properties: {},
-    setData(patch) { Object.assign(this.data, patch) }
+    data: { ...definition.data, normalizedInteractionMode: 'journey' },
+    properties: { interactive: true, interactionMode: 'journey' },
+    setData(patch) { Object.assign(this.data, patch) },
+    triggerEvent(name, detail) { events.push([name, detail]) }
   }
 
   definition.lifetimes.attached.call(component)
   assert.equal(component.data.rpxPerPx, 2)
   definition.methods.onAssetError.call(component)
   assert.equal(component.data.assetFailed, true)
+  definition.methods.onZoneTap.call(component, { currentTarget: { dataset: { zone: 'head' } } })
+  assert.equal(component.data.openHomeVisible, true)
+  definition.methods.onOpenHome.call(component)
+  assert.deepEqual(events, [
+    ['interact', { interactionType: 'journey-tap', hitZone: null, itemId: null, direction: null }],
+    ['openhome', undefined]
+  ])
   definition.methods.onFallbackError.call(component)
   assert.equal(component.data.fallbackFailed, true)
+})
+
+test('fallback rendering retains the transparent semantic hit zones outside the layer branch', () => {
+  const markup = fs.readFileSync(
+    path.resolve(__dirname, '../../miniprogram/components/pet-avatar/pet-avatar.wxml'),
+    'utf8'
+  )
+  const fallbackIndex = markup.indexOf('wx:elif="{{!fallbackFailed}}"')
+  const bodyHitZoneIndex = markup.indexOf('pet-avatar__hit-zone--body')
+  const headHitZoneIndex = markup.indexOf('pet-avatar__hit-zone--head')
+  const scarfHitZoneIndex = markup.indexOf('pet-avatar__hit-zone--scarf')
+
+  assert.ok(fallbackIndex >= 0)
+  assert.ok(bodyHitZoneIndex > fallbackIndex)
+  assert.ok(headHitZoneIndex > fallbackIndex)
+  assert.ok(scarfHitZoneIndex > fallbackIndex)
 })
 
 test('layered pet avatar exposes twelve low-stimulation motions without forbidden runtimes', () => {
@@ -356,6 +430,7 @@ test('layered pet avatar exposes twelve low-stimulation motions without forbidde
   assert.match(markup, /bindtouchstart="onTouchStart"/)
   assert.match(markup, /bindtouchmove="onTouchMove"/)
   assert.match(markup, /bindtouchend="onTouchEnd"/)
+  assert.match(markup, /pet-avatar--run-\{\{motionRunClass\}\}/)
   assert.match(markup, /id="pet-avatar-reaction"[^>]*data-animation-root="pet-avatar-reaction"[^>]*bindanimationend="onMotionEnd"/s)
   assert.match(markup, /wx:if="\{\{interactive && normalizedInteractionMode === 'journey' && openHomeVisible\}\}"[^>]*class="pet-avatar__open-home"[^>]*bindtap="onOpenHome"[^>]*>\s*去小屋看看\s*<\/button>/s)
   assert.doesNotMatch(markup, /catchtouchmove|canvas/i)
@@ -372,6 +447,8 @@ test('layered pet avatar exposes twelve low-stimulation motions without forbidde
   assert.match(style, /\.pet-avatar--reduced\.pet-avatar--blink \.pet-avatar__layer--eyes-open\s*\{[^}]*opacity:\s*0/s)
   assert.match(style, /\.pet-avatar--reduced\.pet-avatar--blink \.pet-avatar__layer--eyes-closed\s*\{[^}]*opacity:\s*1/s)
   assert.doesNotMatch(style, /pet-motion-clock-reduced|\.pet-avatar--reduced[^}]*pet-motion-clock/s)
+  assert.match(style, /pet-avatar--run-a[^\{]*\{[^}]*animation-name:\s*pet-motion-clock-a/s)
+  assert.match(style, /pet-avatar--run-b[^\{]*\{[^}]*animation-name:\s*pet-motion-clock-b/s)
 })
 
 test('stage topology preserves the main treatment spine and attaches optional treatment as a branch', () => {

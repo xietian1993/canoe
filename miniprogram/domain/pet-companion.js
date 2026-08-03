@@ -1,4 +1,5 @@
 const DEFAULT_PET_NICKNAME = '小舟'
+const { recentReplyIds } = require('./pet-reply-history')
 const LOCAL_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const SUPPORTED_EVENT_TYPES = new Set(['medication', 'examination', 'treatment', 'surgery'])
 const PET_REPLY_EVENT_TYPES = new Set([...SUPPORTED_EVENT_TYPES, 'emotion'])
@@ -16,7 +17,6 @@ const PET_STAGE_IDS = new Set([
   'long-term-recovery',
   'follow-up-life'
 ])
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
 const TODAY_PLAN_SAFE_FRAGMENT_IDS = new Set([
   'intent-today-plan-5',
   'generic-5',
@@ -222,20 +222,8 @@ function selectPetReply(context, history = {}) {
   })
 
   const now = history && Number.isSafeInteger(history.now) && history.now >= 0 ? history.now : Date.now()
-  const recentEntries = history && Array.isArray(history.entries)
-    ? history.entries.filter((entry) => entry
-      && typeof entry.replyId === 'string'
-      && Number.isSafeInteger(entry.shownAt)
-      && entry.shownAt >= 0
-      && now - entry.shownAt >= 0
-      && now - entry.shownAt < SEVEN_DAYS_MS)
-    : []
-  const recentReplyIds = new Set(recentEntries.flatMap((entry) => (
-    entry.replyId.startsWith('seen_')
-      ? entry.replyId.slice(5).split('_').filter(Boolean)
-      : [entry.replyId]
-  )))
-  const selected = replies.find((reply) => !recentReplyIds.has(reply.replyId))
+  const seen = recentReplyIds(history && history.entries, now)
+  const selected = replies.find((reply) => !seen.has(reply.replyId))
   return selected
     ? { ok: true, data: selected }
     : failure('NO_COMPATIBLE_PET_REPLY', `${normalized.nickname}会先安静陪在这里。`)

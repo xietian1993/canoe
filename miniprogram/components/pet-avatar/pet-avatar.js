@@ -41,6 +41,10 @@ function normalizeInteractionMode(value) {
   return normalizeAllowed(value, PET_INTERACTION_MODES, 'status')
 }
 
+function normalizeMotionRun(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : 0
+}
+
 function normalizeUnlockedItems(value) {
   if (!Array.isArray(value)) return []
   return PET_ITEM_IDS.filter((itemId) => value.includes(itemId))
@@ -79,14 +83,16 @@ function emitNormalizedInteraction(component, value) {
   return Boolean(normalized)
 }
 
-function completeReducedMotion(component, motion) {
+function completeReducedMotion(component, motion, motionRun) {
   if (!component.properties.reducedMotion || motion === 'breathe') {
     component._completedReducedMotion = null
     return
   }
-  if (component._completedReducedMotion === motion) return
-  component._completedReducedMotion = motion
-  component.triggerEvent('motionend', { motion })
+  const run = normalizeMotionRun(motionRun)
+  const completionKey = `${motion}:${run}`
+  if (component._completedReducedMotion === completionKey) return
+  component._completedReducedMotion = completionKey
+  component.triggerEvent('motionend', { motion, motionRun: run })
 }
 
 function createPetAvatarDefinition(options = {}) {
@@ -98,6 +104,7 @@ function createPetAvatarDefinition(options = {}) {
       size: { type: String, value: 'medium' },
       expression: { type: String, value: 'neutral' },
       motion: { type: String, value: 'breathe' },
+      motionRun: { type: Number, value: 0 },
       reducedMotion: { type: Boolean, value: false },
       interactive: { type: Boolean, value: false },
       interactionMode: { type: String, value: 'status' },
@@ -108,6 +115,8 @@ function createPetAvatarDefinition(options = {}) {
       normalizedSize: 'medium',
       normalizedExpression: 'neutral',
       normalizedMotion: 'breathe',
+      normalizedMotionRun: 0,
+      motionRunClass: 'a',
       normalizedInteractionMode: 'status',
       normalizedUnlockedItems: [],
       showPlant: false,
@@ -128,16 +137,26 @@ function createPetAvatarDefinition(options = {}) {
       },
       motion(value) {
         const normalizedMotion = normalizeMotion(value)
-        this._completedReducedMotion = null
         this.setData({ normalizedMotion })
-        completeReducedMotion(this, normalizedMotion)
+      },
+      motionRun(value) {
+        const normalizedMotionRun = normalizeMotionRun(value)
+        this.setData({
+          normalizedMotionRun,
+          motionRunClass: normalizedMotionRun % 2 === 0 ? 'a' : 'b'
+        })
+        completeReducedMotion(this, normalizeMotion(this.data.normalizedMotion), normalizedMotionRun)
       },
       reducedMotion(value) {
         if (!value) {
           this._completedReducedMotion = null
           return
         }
-        completeReducedMotion(this, normalizeMotion(this.data.normalizedMotion))
+        completeReducedMotion(
+          this,
+          normalizeMotion(this.data.normalizedMotion),
+          normalizeMotionRun(this.data.normalizedMotionRun)
+        )
       },
       interactionMode(value) {
         const normalizedInteractionMode = normalizeInteractionMode(value)
@@ -189,6 +208,8 @@ function createPetAvatarDefinition(options = {}) {
           startY: point.y,
           lastX: point.x,
           lastY: point.y,
+          maxDeltaXRpx: 0,
+          maxDeltaYRpx: 0,
           cancelled: false
         }
       },
@@ -198,7 +219,10 @@ function createPetAvatarDefinition(options = {}) {
         if (!candidate || !point) return
         candidate.lastX = point.x
         candidate.lastY = point.y
+        const deltaXRpx = (point.x - candidate.startX) * this.data.rpxPerPx
         const deltaYRpx = (point.y - candidate.startY) * this.data.rpxPerPx
+        candidate.maxDeltaXRpx = Math.max(candidate.maxDeltaXRpx, Math.abs(deltaXRpx))
+        candidate.maxDeltaYRpx = Math.max(candidate.maxDeltaYRpx, Math.abs(deltaYRpx))
         if (Math.abs(deltaYRpx) > 24) candidate.cancelled = true
       },
       onTouchEnd(event) {
@@ -209,12 +233,24 @@ function createPetAvatarDefinition(options = {}) {
           x: candidate.lastX,
           y: candidate.lastY
         }
+        const deltaXRpx = (point.x - candidate.startX) * this.data.rpxPerPx
+        const deltaYRpx = (point.y - candidate.startY) * this.data.rpxPerPx
+        candidate.maxDeltaXRpx = Math.max(candidate.maxDeltaXRpx, Math.abs(deltaXRpx))
+        candidate.maxDeltaYRpx = Math.max(candidate.maxDeltaYRpx, Math.abs(deltaYRpx))
         const classified = classifyPetGesture({
           durationMs: Math.max(0, eventTime(event) - candidate.startTime),
-          deltaXRpx: (point.x - candidate.startX) * this.data.rpxPerPx,
-          deltaYRpx: (point.y - candidate.startY) * this.data.rpxPerPx
+          deltaXRpx,
+          deltaYRpx,
+          maxDeltaXRpx: candidate.maxDeltaXRpx,
+          maxDeltaYRpx: candidate.maxDeltaYRpx
         })
-        if (!classified || classified.interactionType === 'tap') return
+        if (!classified) {
+          if (candidate.maxDeltaXRpx > 12 || candidate.maxDeltaYRpx > 12) {
+            this._suppressNextTap = true
+          }
+          return
+        }
+        if (classified.interactionType === 'tap') return
         if (normalizeInteractionMode(this.properties.interactionMode) === 'journey') {
           this._suppressNextTap = true
           return
@@ -264,15 +300,23 @@ function createPetAvatarDefinition(options = {}) {
         const target = event && event.target ? event.target : {}
         const animationName = event && event.detail ? event.detail.animationName : null
         const rootId = 'pet-avatar-reaction'
+        const expectedAnimationName = this.data.motionRunClass === 'b'
+          ? 'pet-motion-clock-b'
+          : 'pet-motion-clock-a'
         if (currentTarget.id !== rootId
           || target.id !== rootId
           || !currentTarget.dataset
           || currentTarget.dataset.animationRoot !== rootId
           || !target.dataset
           || target.dataset.animationRoot !== rootId
-          || animationName !== 'pet-motion-clock') return
+          || animationName !== expectedAnimationName) return
         const motion = normalizeMotion(this.data.normalizedMotion)
-        if (motion !== 'breathe') this.triggerEvent('motionend', { motion })
+        if (motion !== 'breathe') {
+          this.triggerEvent('motionend', {
+            motion,
+            motionRun: normalizeMotionRun(this.data.normalizedMotionRun)
+          })
+        }
       },
       onOpenHome() {
         if (!this.data.openHomeVisible
@@ -295,6 +339,7 @@ module.exports = {
   normalizeExpression,
   normalizeInteractionMode,
   normalizeMotion,
+  normalizeMotionRun,
   normalizeSize,
   normalizeUnlockedItems
 }

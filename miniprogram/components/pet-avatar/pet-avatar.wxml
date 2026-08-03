@@ -1,4 +1,4 @@
-<view class="pet-avatar pet-avatar--size-{{normalizedSize}} pet-avatar--{{normalizedMotion}} pet-avatar--expression-{{normalizedExpression}} {{reducedMotion ? 'pet-avatar--reduced' : ''}}">
+<view class="pet-avatar pet-avatar--size-{{normalizedSize}} pet-avatar--{{normalizedMotion}} pet-avatar--run-{{motionRunClass}} pet-avatar--expression-{{normalizedExpression}} {{reducedMotion ? 'pet-avatar--reduced' : ''}}">
   <view
     class="pet-avatar__surface"
     role="img"
@@ -51,14 +51,14 @@
       <image wx:if="{{showLamp}}" class="pet-avatar__item pet-avatar__item--lamp" src="/assets/pet/warm-lamp.png" mode="aspectFit" data-item-id="warm-lamp" catchtap="onItemTap" binderror="onAssetError" />
       <image wx:if="{{showPin}}" class="pet-avatar__item pet-avatar__item--pin" src="/assets/pet/scarf-pin.png" mode="aspectFit" data-item-id="scarf-pin" catchtap="onItemTap" binderror="onAssetError" />
 
-      <block wx:if="{{interactive}}">
-        <view class="pet-avatar__hit-zone pet-avatar__hit-zone--body" data-zone="body" bindtap="onZoneTap" />
-        <view class="pet-avatar__hit-zone pet-avatar__hit-zone--head" data-zone="head" bindtap="onZoneTap" />
-        <view class="pet-avatar__hit-zone pet-avatar__hit-zone--scarf" data-zone="scarf" bindtap="onZoneTap" />
-      </block>
     </block>
     <image wx:elif="{{!fallbackFailed}}" class="pet-avatar__fallback" src="{{assets.fallback}}" mode="aspectFit" binderror="onFallbackError" />
     <text wx:else class="pet-avatar__fallback-text" role="img" aria-label="{{nickname}}的水彩电子宠物图像暂时无法显示">{{nickname}}的水彩电子宠物</text>
+    <block wx:if="{{interactive}}">
+      <view class="pet-avatar__hit-zone pet-avatar__hit-zone--body" data-zone="body" bindtap="onZoneTap" />
+      <view class="pet-avatar__hit-zone pet-avatar__hit-zone--head" data-zone="head" bindtap="onZoneTap" />
+      <view class="pet-avatar__hit-zone pet-avatar__hit-zone--scarf" data-zone="scarf" bindtap="onZoneTap" />
+    </block>
   </view>
   <button wx:if="{{interactive && normalizedInteractionMode === 'journey' && openHomeVisible}}" class="pet-avatar__open-home" bindtap="onOpenHome">去小屋看看</button>
 </view>

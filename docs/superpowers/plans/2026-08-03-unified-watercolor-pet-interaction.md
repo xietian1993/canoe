@@ -845,7 +845,7 @@ On an authorized iPhone test account, verify:
 7. visible equivalent buttons;
 8. vertical page scrolling through the pet region;
 9. reduced-motion mode;
-10. journey first tap then explicit “去小屋看看”; 
+10. journey first tap then explicit “去小屋看看”;
 11. calendar next-task state;
 12. new-record saved feedback.
 

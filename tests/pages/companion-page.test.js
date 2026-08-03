@@ -378,8 +378,8 @@ test('body, scarf, quiet, stroke and unlocked items keep their own normalized sa
     { interactionType: 'item', hitZone: null, itemId: 'scarf-pin' }
   ])
   assert.deepEqual(Object.keys(contexts[0]), [
-    'nickname', 'interactionType', 'hitZone', 'itemId', 'direction',
-    'stageId', 'taskState', 'feelingId', 'timeBand', 'recordCount'
+    'nickname', 'interactionType', 'hitZone', 'itemId', 'stageId',
+    'taskState', 'feelingId', 'timeBand', 'recordCount'
   ])
   assert.equal(JSON.stringify(contexts).includes('不应进入'), false)
 })
@@ -457,6 +457,76 @@ test('rapid pet inputs keep only the last queued interaction and motion end cons
   assert.equal(page.data.motion, 'breathe')
 })
 
+test('queued interactions restart the same finite motion with a new run token', async () => {
+  const selected = []
+  const { page } = interactionPage({
+    selectInteractionReply: (context) => {
+      selected.push(`${context.interactionType}:${context.hitZone || context.itemId}`)
+      return {
+        ok: true,
+        data: { replyId: `same-motion-${selected.length}`, fragmentIds: ['fixture'], text: '小舟，我在这里。' }
+      }
+    },
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+
+  const first = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'scarf', itemId: null, direction: null
+  })
+  page.handlePetInteraction({
+    interactionType: 'item', hitZone: null, itemId: 'scarf-pin', direction: null
+  })
+  await first
+  assert.equal(page.data.motion, 'scarf-sway')
+  assert.equal(page.data.motionRun, 1)
+
+  await page.onPetMotionEnd()
+  assert.equal(page.data.motion, 'scarf-sway')
+  assert.equal(page.data.motionRun, 2)
+  assert.deepEqual(selected, ['tap:scarf', 'item:scarf-pin'])
+
+  await page.onPetMotionEnd()
+  assert.equal(page._petInteractionState.phase, 'idle')
+})
+
+test('reduced motion drains queued same-motion interactions once per run token', async () => {
+  const selected = []
+  const { page } = interactionPage({
+    selectInteractionReply: (context) => {
+      selected.push(`${context.interactionType}:${context.hitZone || context.itemId}`)
+      return {
+        ok: true,
+        data: { replyId: `reduced-same-${selected.length}`, fragmentIds: ['fixture'], text: '小舟，我在这里。' }
+      }
+    },
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+  page.data.reducedMotion = true
+  page.setData = function setData(patch) {
+    const previousRun = this.data.motionRun
+    Object.assign(this.data, patch)
+    if (patch.motionRun > previousRun) this.onPetMotionEnd()
+  }
+
+  const first = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'scarf', itemId: null, direction: null
+  })
+  const second = page.handlePetInteraction({
+    interactionType: 'item', hitZone: null, itemId: 'scarf-pin', direction: null
+  })
+  await Promise.all([first, second])
+
+  assert.deepEqual(selected, ['tap:scarf', 'item:scarf-pin'])
+  assert.equal(page._petInteractionState.phase, 'idle')
+  assert.equal(page.data.motionRun, 2)
+})
+
 test('duplicate active component events write once and long press stays quiet until dismissed', async () => {
   let writes = 0
   const { definition, page } = interactionPage({
@@ -519,6 +589,69 @@ test('a history read failure resets pet interaction state so the next input can 
     interactionType: 'tap', hitZone: 'scarf', itemId: null, direction: null
   })
   assert.equal(page.data.motion, 'scarf-sway')
+  assert.equal(page.data.replyVisible, true)
+  assert.equal(writes, 1)
+})
+
+test('an exhausted interaction reply pool calmly resets active and queued interactions', async () => {
+  const { page } = interactionPage({
+    selectInteractionReply: () => ({
+      ok: false,
+      error: {
+        code: 'NO_COMPATIBLE_PET_INTERACTION_REPLY',
+        message: '小舟会先安静陪在这里。'
+      }
+    }),
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => { throw new Error('must not write without a reply') }
+    })
+  })
+
+  const first = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'head', itemId: null, direction: null
+  })
+  page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'scarf', itemId: null, direction: null
+  })
+  await first
+
+  assert.deepEqual(page._petInteractionState, {
+    phase: 'idle', active: null, queued: null
+  })
+  assert.equal(page.data.motion, 'breathe')
+  assert.equal(page.data.expression, 'neutral')
+  assert.equal(page.data.replyVisible, false)
+})
+
+test('a throwing interaction selector resets deterministically and permits the next interaction', async () => {
+  let shouldThrow = true
+  let writes = 0
+  const { page } = interactionPage({
+    selectInteractionReply: () => {
+      if (shouldThrow) throw new Error('selector failed')
+      return {
+        ok: true,
+        data: { replyId: 'reply-recovered', fragmentIds: ['fixture'], text: '小舟，我在这里。' }
+      }
+    },
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => { writes += 1; return { ok: true, data: {} } }
+    })
+  })
+
+  await page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'head', itemId: null, direction: null
+  })
+  assert.equal(page._petInteractionState.phase, 'idle')
+
+  shouldThrow = false
+  await page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'body', itemId: null, direction: null
+  })
+  assert.equal(page._petInteractionState.phase, 'reacting')
+  assert.equal(page.data.motion, 'smile')
   assert.equal(page.data.replyVisible, true)
   assert.equal(writes, 1)
 })
@@ -704,7 +837,7 @@ test('pet home derives component items, large interactive bindings, visible alte
   assert.equal(page.data.gestureHintVisible, false)
   assert.equal(storage.get('canoe:v1:pet-interaction-hint-seen'), true)
 
-  assert.match(source, /<pet-avatar[\s\S]*size="large"[\s\S]*interactive="\{\{true\}\}"[\s\S]*interaction-mode="home"[\s\S]*unlocked-items="\{\{unlockedItems\}\}"[\s\S]*bind:interact="onPetInteract"[\s\S]*bind:motionend="onPetMotionEnd"/)
+  assert.match(source, /<pet-avatar[\s\S]*size="large"[\s\S]*motion-run="\{\{motionRun\}\}"[\s\S]*interactive="\{\{true\}\}"[\s\S]*interaction-mode="home"[\s\S]*unlocked-items="\{\{unlockedItems\}\}"[\s\S]*bind:interact="onPetInteract"[\s\S]*bind:motionend="onPetMotionEnd"/)
   assert.match(source, />\s*\u6478\u6478\{\{nickname\}\}\s*</)
   assert.match(source, />\s*\u966a\u6211\u5750\u4f1a\u513f\s*</)
   assert.match(source, /gestureHintVisible[\s\S]*bindtap="onDismissGestureHint"/)

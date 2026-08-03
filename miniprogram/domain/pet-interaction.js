@@ -1,6 +1,6 @@
 const LONG_PRESS_MIN_MS = 600
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
 const { normalizePetNickname } = require('./pet-companion')
+const { recentReplyIds: collectRecentReplyIds } = require('./pet-reply-history')
 const { PET_INTERACTION_FRAGMENTS } = require('../content/pet-interaction-content')
 const LONG_PRESS_MAX_MOVE_RPX = 12
 const STROKE_MIN_MS = 120
@@ -46,24 +46,33 @@ function classifyPetGesture(value) {
   if (!isFiniteNonNegativeNumber(durationMs) || !isFiniteNumber(deltaXRpx) || !isFiniteNumber(deltaYRpx)) return null
   const absoluteX = Math.abs(deltaXRpx)
   const absoluteY = Math.abs(deltaYRpx)
+  const maximumX = value.maxDeltaXRpx === undefined
+    ? absoluteX
+    : value.maxDeltaXRpx
+  const maximumY = value.maxDeltaYRpx === undefined
+    ? absoluteY
+    : value.maxDeltaYRpx
+  if (!isFiniteNonNegativeNumber(maximumX) || !isFiniteNonNegativeNumber(maximumY)) return null
+  const pathX = Math.max(absoluteX, maximumX)
+  const pathY = Math.max(absoluteY, maximumY)
 
   if (durationMs >= LONG_PRESS_MIN_MS
-    && absoluteX <= LONG_PRESS_MAX_MOVE_RPX
-    && absoluteY <= LONG_PRESS_MAX_MOVE_RPX) {
+    && pathX <= LONG_PRESS_MAX_MOVE_RPX
+    && pathY <= LONG_PRESS_MAX_MOVE_RPX) {
     return interaction('long-press', 'body')
   }
 
   if (durationMs >= STROKE_MIN_MS
     && durationMs <= STROKE_MAX_MS
     && absoluteX >= STROKE_MIN_X_RPX
-    && absoluteX <= STROKE_MAX_X_RPX
-    && absoluteY <= STROKE_MAX_Y_RPX) {
+    && pathX <= STROKE_MAX_X_RPX
+    && pathY <= STROKE_MAX_Y_RPX) {
     return interaction('stroke', 'body', null, deltaXRpx < 0 ? 'left' : 'right')
   }
 
   if (durationMs < LONG_PRESS_MIN_MS
-    && absoluteX <= LONG_PRESS_MAX_MOVE_RPX
-    && absoluteY <= LONG_PRESS_MAX_MOVE_RPX) {
+    && pathX <= LONG_PRESS_MAX_MOVE_RPX
+    && pathY <= LONG_PRESS_MAX_MOVE_RPX) {
     return interaction('tap', 'body')
   }
 
@@ -103,7 +112,9 @@ function normalizePetInteractionContext(value) {
     interactionType: source.interactionType,
     hitZone: source.hitZone,
     itemId: source.itemId,
-    direction: source.direction === undefined ? null : source.direction
+    direction: source.direction === undefined
+      ? (source.interactionType === 'stroke' ? 'right' : null)
+      : source.direction
   })
   const safeInteraction = normalizedInteraction || interaction(null)
   return {
@@ -212,17 +223,6 @@ function normalizedReplySeed(context) {
   ].join('|')
 }
 
-function recentReplyIds(history, now) {
-  const entries = history && Array.isArray(history.entries) ? history.entries : []
-  return new Set(entries.flatMap((entry) => {
-    if (!entry || typeof entry.replyId !== 'string' || !Number.isSafeInteger(entry.shownAt) || entry.shownAt < 0) return []
-    if (now < entry.shownAt || now - entry.shownAt >= SEVEN_DAYS_MS) return []
-    return entry.replyId.startsWith('seen_')
-      ? entry.replyId.slice(5).split('_').filter(Boolean)
-      : [entry.replyId]
-  }))
-}
-
 function interactionReplyFailure(nickname) {
   return {
     ok: false,
@@ -258,7 +258,7 @@ function selectPetInteractionReply(context, history = {}) {
   })
 
   const now = history && Number.isSafeInteger(history.now) && history.now >= 0 ? history.now : Date.now()
-  const seen = recentReplyIds(history, now)
+  const seen = collectRecentReplyIds(history && history.entries, now)
   const selected = replies.find((reply) => !seen.has(reply.replyId))
   return selected ? { ok: true, data: selected } : interactionReplyFailure(nickname)
 }

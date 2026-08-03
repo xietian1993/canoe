@@ -25,6 +25,7 @@ const {
   } = require("../../repositories/pet-repository"),
   {
     normalizePetInteraction: normalizePetInteraction,
+    normalizePetInteractionContext: normalizePetInteractionContext,
     createPetInteractionState: createPetInteractionState,
     queuePetInteraction: queuePetInteraction,
     completePetMotion: completePetMotion,
@@ -176,6 +177,13 @@ function petReaction(interaction) {
       expression: "soft",
     }
   );
+}
+
+function nextPetMotionRun(page) {
+  const current = Number.isSafeInteger(page.data.motionRun)
+    ? page.data.motionRun
+    : 0;
+  return current + 1;
 }
 
 function createPetHomeController(options = {}) {
@@ -370,6 +378,15 @@ function createCompanionPageDefinition(options = {}) {
       return !1;
     }
   }
+  function resetPetInteractionWithoutReply(page) {
+    page._petInteractionState = dismissPetInteraction();
+    page.setData({
+      reply: null,
+      replyVisible: !1,
+      motion: "breathe",
+      expression: "neutral",
+    });
+  }
   async function showReply(page, intent, extras = {}) {
     const interaction = extras.interaction,
       guard = interaction ? "_petInteractionPromise" : "_replyPromise";
@@ -383,17 +400,11 @@ function createCompanionPageDefinition(options = {}) {
           "暂时没能读取陪伴记录。",
         );
       if (!history.ok) {
-        if (interaction) {
-          page._petInteractionState = dismissPetInteraction();
-          page.setData({
-            motion: "breathe",
-            expression: "neutral",
-          });
-        }
+        interaction && resetPetInteractionWithoutReply(page);
         return null;
       }
       const context = interaction
-          ? {
+          ? normalizePetInteractionContext({
               nickname: page.data.nickname,
               ...interaction,
               stageId: page.data.stageId,
@@ -401,7 +412,7 @@ function createCompanionPageDefinition(options = {}) {
               feelingId: page.data.selectedFeelingId,
               timeBand: timeBand(now()),
               recordCount: page.data.recordCount,
-            }
+            })
           : {
               nickname: page.data.nickname,
               intent: intent,
@@ -412,18 +423,32 @@ function createCompanionPageDefinition(options = {}) {
               timeBand: timeBand(now()),
               recordCount: page.data.recordCount,
             },
-        result = (interaction ? selectInteractionReply : selectPetReply)(
-          context,
-          {
-            entries: history.data.entries,
-            now: now(),
-          },
-        );
-      if (!result.ok) return null;
+        result = (() => {
+          try {
+            return (interaction ? selectInteractionReply : selectPetReply)(
+              context,
+              {
+                entries: history.data.entries,
+                now: now(),
+              },
+            );
+          } catch (error) {
+            return null;
+          }
+        })();
+      if (!result || !result.ok) {
+        interaction && resetPetInteractionWithoutReply(page);
+        return null;
+      }
       page.setData({
         reply: result.data,
         replyVisible: !0,
-        ...(interaction ? petReaction(interaction) : {}),
+        ...(interaction
+          ? {
+              ...petReaction(interaction),
+              motionRun: nextPetMotionRun(page),
+            }
+          : {}),
       });
       return {
         repository: repository,
@@ -475,6 +500,7 @@ function createCompanionPageDefinition(options = {}) {
       reply: null,
       replyVisible: !1,
       motion: "breathe",
+      motionRun: 0,
       expression: "neutral",
       reducedMotion: !1,
       canGentleNod: !1,

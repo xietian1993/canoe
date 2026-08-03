@@ -27,6 +27,7 @@
         size="large"
         expression="{{expression}}"
         motion="{{motion}}"
+        motion-run="{{motionRun}}"
         reduced-motion="{{reducedMotion}}"
         interactive="{{true}}"
         interaction-mode="home"

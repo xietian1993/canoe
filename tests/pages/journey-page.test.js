@@ -472,9 +472,11 @@ test('first journey pet tap responds in place with one sanitized stage-compatibl
     interactionType: 'journey-tap',
     hitZone: null,
     itemId: null,
-    direction: null,
     stageId: 'surgery-recovery',
-    feelingId: 'sad'
+    taskState: null,
+    feelingId: 'sad',
+    timeBand: null,
+    recordCount: 0
   }])
   assert.equal(JSON.stringify(contexts).includes('私密'), false)
 })

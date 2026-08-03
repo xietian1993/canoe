@@ -52,6 +52,32 @@ test('gesture classification honors long-press, stroke, and rejection boundaries
   assert.equal(classifyPetGesture({ durationMs: 200, deltaXRpx: 121, deltaYRpx: 0 }), null)
 })
 
+test('gesture classification rejects move-away-return paths by their maximum excursion', () => {
+  assert.equal(classifyPetGesture({
+    durationMs: 700,
+    deltaXRpx: 0,
+    deltaYRpx: 0,
+    maxDeltaXRpx: 20,
+    maxDeltaYRpx: 0
+  }), null)
+  assert.equal(classifyPetGesture({
+    durationMs: 300,
+    deltaXRpx: 50,
+    deltaYRpx: 0,
+    maxDeltaXRpx: 121,
+    maxDeltaYRpx: 0
+  }), null)
+  assert.deepEqual(classifyPetGesture({
+    durationMs: 300,
+    deltaXRpx: 50,
+    deltaYRpx: 0,
+    maxDeltaXRpx: 80,
+    maxDeltaYRpx: 10
+  }), {
+    interactionType: 'stroke', hitZone: 'body', itemId: null, direction: 'right'
+  })
+})
+
 test('interaction normalization allows supported zones and items while rejecting unknown values', () => {
   assert.deepEqual(normalizePetInteraction(headTap), headTap)
   assert.deepEqual(normalizePetInteraction({
@@ -122,6 +148,24 @@ test('interaction context exposes only the privacy-safe allowlist', () => {
   assert.deepEqual(Object.keys(context), [
     'nickname', 'interactionType', 'hitZone', 'itemId', 'stageId', 'taskState', 'feelingId', 'timeBand', 'recordCount'
   ])
+})
+
+test('the exact nine-field stroke context remains valid when normalized at both page and selector boundaries', () => {
+  const pageContext = normalizePetInteractionContext({
+    nickname: '阿福',
+    interactionType: 'stroke',
+    hitZone: 'body',
+    itemId: null,
+    direction: 'left',
+    stageId: 'check-waiting',
+    taskState: 'today',
+    feelingId: 'calm',
+    timeBand: 'morning',
+    recordCount: 3
+  })
+
+  assert.deepEqual(normalizePetInteractionContext(pageContext), pageContext)
+  assert.equal(selectPetInteractionReply(pageContext, { entries: [], now: NOW }).ok, true)
 })
 
 test('interaction state queues one follow-up and promotes it after motion completes', () => {
