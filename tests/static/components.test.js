@@ -11,6 +11,28 @@ const { buildStageTopology } = require('../../miniprogram/components/stage-path/
 const { STAGES } = require('../../miniprogram/domain/stages')
 const { PET_MOTIONS } = require('../../miniprogram/components/pet-avatar/pet-avatar')
 
+const REQUIRED_PET_LAYERS = [
+  'body', 'head', 'earLeft', 'earRight', 'armLeft', 'armRight',
+  'eyesOpen', 'eyesClosed', 'mouthNeutral', 'mouthSmile',
+  'mouthConcerned', 'cheeks', 'scarf', 'fallback'
+]
+const REQUIRED_PET_LAYER_FILES = [
+  'pet-body.png',
+  'pet-head.png',
+  'pet-ear-left.png',
+  'pet-ear-right.png',
+  'pet-arm-left.png',
+  'pet-arm-right.png',
+  'pet-eyes-open.png',
+  'pet-eyes-closed.png',
+  'pet-mouth-neutral.png',
+  'pet-mouth-smile.png',
+  'pet-mouth-concerned.png',
+  'pet-cheeks.png',
+  'pet-scarf.png',
+  'pet-static-fallback.png'
+].map((file) => `miniprogram/assets/pet/avatar-v2/${file}`)
+
 function pngChunk(type, data) {
   const chunk = Buffer.alloc(12 + data.length)
   chunk.writeUInt32BE(data.length, 0)
@@ -105,17 +127,34 @@ test('companion card maps every supported feeling to its own expression asset', 
   }
 })
 
+test('pet avatar manifest freezes every registered watercolor layer path', () => {
+  const { PET_LAYER_ASSETS } = require('../../miniprogram/components/pet-avatar/pet-avatar-assets')
+
+  assert.deepEqual(Object.keys(PET_LAYER_ASSETS), REQUIRED_PET_LAYERS)
+  assert.equal(Object.isFrozen(PET_LAYER_ASSETS), true)
+  for (const [key, file] of Object.entries(PET_LAYER_ASSETS)) {
+    assert.match(file, /^\/assets\/pet\/avatar-v2\/pet-[a-z-]+\.png$/, key)
+  }
+  assert.deepEqual(Object.values(PET_LAYER_ASSETS).map((file) => `miniprogram${file}`), REQUIRED_PET_LAYER_FILES)
+})
+
 test('visual assets ship with alpha, bounded dimensions and a small package budget', () => {
   const result = verifyVisualAssets(path.resolve(__dirname, '../..'))
 
   assert.equal(result.ok, true, result.errors.join('\n'))
-  assert.equal(result.assets.length, 15)
-  assert.deepEqual(result.assets.filter((asset) => asset.file.includes('/pet/')).map((asset) => asset.file), [
+  const shippedFiles = result.assets.map((asset) => asset.file)
+  assert.equal(REQUIRED_PET_LAYER_FILES.every((file) => shippedFiles.includes(file)), true)
+  assert.equal([
     'miniprogram/assets/pet/leaf-plant.png',
     'miniprogram/assets/pet/warm-lamp.png',
     'miniprogram/assets/pet/moon-cushion.png',
     'miniprogram/assets/pet/scarf-pin.png'
-  ])
+  ].every((file) => shippedFiles.includes(file)), true)
+  for (const asset of result.assets.filter((entry) => REQUIRED_PET_LAYER_FILES.includes(entry.file))) {
+    assert.equal(asset.width, 320, asset.file)
+    assert.equal(asset.height, 320, asset.file)
+    assert.equal(asset.bytes < 300 * 1024, true, asset.file)
+  }
 })
 
 test('layered pet avatar exposes twelve low-stimulation motions without JavaScript timers', () => {

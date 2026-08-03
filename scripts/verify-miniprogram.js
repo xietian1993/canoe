@@ -792,8 +792,8 @@ function scanMiniProgram(rootDir, options = {}) {
     .map((filePath) => path.relative(rootDir, filePath).split(path.sep).join('/'))
     .sort()
   const expectedAssetFiles = assetResult.assets.map((asset) => asset.file).sort()
-  if (JSON.stringify(assetFiles) !== JSON.stringify(expectedAssetFiles) || assetResult.assets.length !== 15) {
-    errors.push('miniprogram/assets must contain exactly the fifteen generated release PNG assets')
+  if (JSON.stringify(assetFiles) !== JSON.stringify(expectedAssetFiles)) {
+    errors.push('miniprogram/assets must contain exactly the expected generated release PNG assets')
   }
   const packageResult = verifyPackageSize(rootDir)
   errors.push(...packageResult.errors)
@@ -1038,6 +1038,20 @@ function verifyVisualAssets(rootDir) {
     { file: 'miniprogram/assets/pet/warm-lamp.png', maxWidth: 160, maxHeight: 160 },
     { file: 'miniprogram/assets/pet/moon-cushion.png', maxWidth: 160, maxHeight: 160 },
     { file: 'miniprogram/assets/pet/scarf-pin.png', maxWidth: 160, maxHeight: 160 },
+    { file: 'miniprogram/assets/pet/avatar-v2/pet-body.png', maxWidth: 320, maxHeight: 320 },
+    { file: 'miniprogram/assets/pet/avatar-v2/pet-head.png', maxWidth: 320, maxHeight: 320 },
+    { file: 'miniprogram/assets/pet/avatar-v2/pet-ear-left.png', maxWidth: 320, maxHeight: 320 },
+    { file: 'miniprogram/assets/pet/avatar-v2/pet-ear-right.png', maxWidth: 320, maxHeight: 320 },
+    { file: 'miniprogram/assets/pet/avatar-v2/pet-arm-left.png', maxWidth: 320, maxHeight: 320 },
+    { file: 'miniprogram/assets/pet/avatar-v2/pet-arm-right.png', maxWidth: 320, maxHeight: 320 },
+    { file: 'miniprogram/assets/pet/avatar-v2/pet-eyes-open.png', maxWidth: 320, maxHeight: 320 },
+    { file: 'miniprogram/assets/pet/avatar-v2/pet-eyes-closed.png', maxWidth: 320, maxHeight: 320 },
+    { file: 'miniprogram/assets/pet/avatar-v2/pet-mouth-neutral.png', maxWidth: 320, maxHeight: 320 },
+    { file: 'miniprogram/assets/pet/avatar-v2/pet-mouth-smile.png', maxWidth: 320, maxHeight: 320 },
+    { file: 'miniprogram/assets/pet/avatar-v2/pet-mouth-concerned.png', maxWidth: 320, maxHeight: 320 },
+    { file: 'miniprogram/assets/pet/avatar-v2/pet-cheeks.png', maxWidth: 320, maxHeight: 320 },
+    { file: 'miniprogram/assets/pet/avatar-v2/pet-scarf.png', maxWidth: 320, maxHeight: 320 },
+    { file: 'miniprogram/assets/pet/avatar-v2/pet-static-fallback.png', maxWidth: 320, maxHeight: 320 },
     { file: 'miniprogram/assets/botanicals/corner-sage.png', maxWidth: 640, maxHeight: 360 }
   ]
   const errors = []
