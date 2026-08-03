@@ -77,6 +77,21 @@ test('interaction normalization allows supported zones and items while rejecting
   }), null)
 })
 
+test('journey avatar taps normalize without leaking a hit zone or item identifier', () => {
+  assert.deepEqual(normalizePetInteraction({
+    interactionType: 'journey-tap',
+    hitZone: null,
+    itemId: null,
+    direction: null,
+    projectData: { stageName: '不应被复制' }
+  }), {
+    interactionType: 'journey-tap', hitZone: null, itemId: null, direction: null
+  })
+  assert.equal(normalizePetInteraction({
+    interactionType: 'journey-tap', hitZone: 'head', itemId: null, direction: null
+  }), null)
+})
+
 test('interaction context exposes only the privacy-safe allowlist', () => {
   const context = normalizePetInteractionContext({
     nickname: '阿福',

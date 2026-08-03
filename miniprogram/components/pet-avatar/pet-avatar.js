@@ -1,3 +1,6 @@
+const { classifyPetGesture, normalizePetInteraction } = require('../../domain/pet-interaction')
+const { PET_LAYER_ASSETS } = require('./pet-avatar-assets')
+
 const PET_MOTIONS = Object.freeze([
   'breathe',
   'blink',
@@ -14,37 +17,219 @@ const PET_MOTIONS = Object.freeze([
 ])
 
 const PET_EXPRESSIONS = Object.freeze(['neutral', 'soft', 'quiet', 'happy', 'concerned'])
+const PET_SIZES = Object.freeze(['small', 'medium', 'large'])
+const PET_INTERACTION_MODES = Object.freeze(['home', 'journey', 'status'])
+const PET_ITEM_IDS = Object.freeze(['leaf-plant', 'warm-lamp', 'moon-cushion', 'scarf-pin'])
+
+function normalizeAllowed(value, allowed, fallback) {
+  return allowed.includes(value) ? value : fallback
+}
 
 function normalizeMotion(value) {
-  return PET_MOTIONS.includes(value) ? value : 'breathe'
+  return normalizeAllowed(value, PET_MOTIONS, 'breathe')
 }
 
 function normalizeExpression(value) {
-  return PET_EXPRESSIONS.includes(value) ? value : 'neutral'
+  return normalizeAllowed(value, PET_EXPRESSIONS, 'neutral')
 }
 
-function createPetAvatarDefinition() {
+function normalizeSize(value) {
+  return normalizeAllowed(value, PET_SIZES, 'medium')
+}
+
+function normalizeInteractionMode(value) {
+  return normalizeAllowed(value, PET_INTERACTION_MODES, 'status')
+}
+
+function normalizeUnlockedItems(value) {
+  if (!Array.isArray(value)) return []
+  return PET_ITEM_IDS.filter((itemId) => value.includes(itemId))
+}
+
+function runtimeWxApi() {
+  return typeof wx === 'object' && wx ? wx : {}
+}
+
+function finiteNumber(value, fallback = 0) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback
+}
+
+function eventPoint(event, key) {
+  const collection = event && Array.isArray(event[key]) ? event[key] : []
+  const point = collection[0]
+  if (!point) return null
+  const x = finiteNumber(point.clientX, finiteNumber(point.pageX, NaN))
+  const y = finiteNumber(point.clientY, finiteNumber(point.pageY, NaN))
+  return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null
+}
+
+function eventTime(event) {
+  return finiteNumber(event && event.timeStamp, Date.now())
+}
+
+function emitNormalizedInteraction(component, value) {
+  const normalized = normalizePetInteraction(value)
+  if (normalized) component.triggerEvent('interact', normalized)
+  return Boolean(normalized)
+}
+
+function createPetAvatarDefinition(options = {}) {
+  const getWxApi = typeof options.getWxApi === 'function' ? options.getWxApi : runtimeWxApi
+
   return {
     properties: {
       nickname: { type: String, value: '小舟' },
+      size: { type: String, value: 'medium' },
       expression: { type: String, value: 'neutral' },
       motion: { type: String, value: 'breathe' },
       reducedMotion: { type: Boolean, value: false },
-      showPlant: { type: Boolean, value: false },
-      showLamp: { type: Boolean, value: false },
-      showCushion: { type: Boolean, value: false },
-      showPin: { type: Boolean, value: false }
+      interactive: { type: Boolean, value: false },
+      interactionMode: { type: String, value: 'status' },
+      unlockedItems: { type: Array, value: [] }
     },
     data: {
+      assets: PET_LAYER_ASSETS,
+      normalizedSize: 'medium',
+      normalizedExpression: 'neutral',
       normalizedMotion: 'breathe',
-      normalizedExpression: 'neutral'
+      normalizedInteractionMode: 'status',
+      normalizedUnlockedItems: [],
+      showPlant: false,
+      showLamp: false,
+      showCushion: false,
+      showPin: false,
+      assetFailed: false,
+      fallbackFailed: false,
+      rpxPerPx: 2
     },
     observers: {
-      motion(value) {
-        this.setData({ normalizedMotion: normalizeMotion(value) })
+      size(value) {
+        this.setData({ normalizedSize: normalizeSize(value) })
       },
       expression(value) {
         this.setData({ normalizedExpression: normalizeExpression(value) })
+      },
+      motion(value) {
+        this.setData({ normalizedMotion: normalizeMotion(value) })
+      },
+      interactionMode(value) {
+        this.setData({ normalizedInteractionMode: normalizeInteractionMode(value) })
+      },
+      unlockedItems(value) {
+        const normalizedUnlockedItems = normalizeUnlockedItems(value)
+        this.setData({
+          normalizedUnlockedItems,
+          showPlant: normalizedUnlockedItems.includes('leaf-plant'),
+          showLamp: normalizedUnlockedItems.includes('warm-lamp'),
+          showCushion: normalizedUnlockedItems.includes('moon-cushion'),
+          showPin: normalizedUnlockedItems.includes('scarf-pin')
+        })
+      }
+    },
+    lifetimes: {
+      attached() {
+        let windowWidth = 0
+        const wxApi = getWxApi() || {}
+        if (typeof wxApi.getWindowInfo === 'function') {
+          try {
+            windowWidth = finiteNumber(wxApi.getWindowInfo().windowWidth)
+          } catch (error) {
+            windowWidth = 0
+          }
+        }
+        this.setData({ rpxPerPx: windowWidth > 0 ? 750 / windowWidth : 2 })
+      }
+    },
+    methods: {
+      onAssetError() {
+        this.setData({ assetFailed: true })
+      },
+      onFallbackError() {
+        this.setData({ fallbackFailed: true })
+      },
+      onTouchStart(event) {
+        if (!this.properties.interactive) return
+        const point = eventPoint(event, 'touches')
+        if (!point) return
+        this._suppressNextTap = false
+        this._petTouch = {
+          startTime: eventTime(event),
+          startX: point.x,
+          startY: point.y,
+          lastX: point.x,
+          lastY: point.y,
+          cancelled: false
+        }
+      },
+      onTouchMove(event) {
+        const candidate = this._petTouch
+        const point = eventPoint(event, 'touches')
+        if (!candidate || !point) return
+        candidate.lastX = point.x
+        candidate.lastY = point.y
+        const deltaYRpx = (point.y - candidate.startY) * this.data.rpxPerPx
+        if (Math.abs(deltaYRpx) > 24) candidate.cancelled = true
+      },
+      onTouchEnd(event) {
+        const candidate = this._petTouch
+        this._petTouch = null
+        if (!candidate || candidate.cancelled) return
+        const point = eventPoint(event, 'changedTouches') || {
+          x: candidate.lastX,
+          y: candidate.lastY
+        }
+        const classified = classifyPetGesture({
+          durationMs: Math.max(0, eventTime(event) - candidate.startTime),
+          deltaXRpx: (point.x - candidate.startX) * this.data.rpxPerPx,
+          deltaYRpx: (point.y - candidate.startY) * this.data.rpxPerPx
+        })
+        if (!classified || classified.interactionType === 'tap') return
+        if (emitNormalizedInteraction(this, classified)) this._suppressNextTap = true
+      },
+      onTouchCancel() {
+        this._petTouch = null
+        this._suppressNextTap = false
+      },
+      onZoneTap(event) {
+        if (!this.properties.interactive) return
+        if (this._suppressNextTap) {
+          this._suppressNextTap = false
+          return
+        }
+        if (normalizeInteractionMode(this.properties.interactionMode) === 'journey') {
+          emitNormalizedInteraction(this, {
+            interactionType: 'journey-tap', hitZone: null, itemId: null, direction: null
+          })
+          return
+        }
+        const zone = event && event.currentTarget && event.currentTarget.dataset
+          ? event.currentTarget.dataset.zone
+          : null
+        emitNormalizedInteraction(this, {
+          interactionType: 'tap', hitZone: zone, itemId: null, direction: null
+        })
+      },
+      onItemTap(event) {
+        if (!this.properties.interactive) return
+        if (this._suppressNextTap) {
+          this._suppressNextTap = false
+          return
+        }
+        const itemId = event && event.currentTarget && event.currentTarget.dataset
+          ? event.currentTarget.dataset.itemId
+          : null
+        if (!this.data.normalizedUnlockedItems.includes(itemId)) return
+        emitNormalizedInteraction(this, {
+          interactionType: 'item', hitZone: null, itemId, direction: null
+        })
+      },
+      onMotionEnd(event) {
+        if (event && event.currentTarget && event.target && event.currentTarget !== event.target) return
+        const motion = normalizeMotion(this.data.normalizedMotion)
+        if (motion !== 'breathe') this.triggerEvent('motionend', { motion })
+      },
+      onOpenHome() {
+        this.triggerEvent('openhome')
       }
     }
   }
@@ -54,8 +239,14 @@ if (typeof Component === 'function') Component(createPetAvatarDefinition())
 
 module.exports = {
   PET_EXPRESSIONS,
+  PET_INTERACTION_MODES,
+  PET_ITEM_IDS,
   PET_MOTIONS,
+  PET_SIZES,
   createPetAvatarDefinition,
   normalizeExpression,
-  normalizeMotion
+  normalizeInteractionMode,
+  normalizeMotion,
+  normalizeSize,
+  normalizeUnlockedItems
 }

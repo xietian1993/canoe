@@ -1,20 +1,63 @@
-<view class="pet-avatar pet-avatar--{{normalizedMotion}} pet-avatar--expression-{{normalizedExpression}} {{reducedMotion ? 'pet-avatar--reduced' : ''}}" role="img" aria-label="{{nickname}}的水彩电子宠物形象">
-  <view class="pet-avatar__shadow"></view>
-  <image wx:if="{{showCushion}}" class="pet-avatar__decoration pet-avatar__decoration--cushion" src="/assets/pet/moon-cushion.png" mode="aspectFit" />
-  <view class="pet-avatar__body">
-    <view class="pet-avatar__leaf pet-avatar__leaf-left"></view>
-    <view class="pet-avatar__leaf pet-avatar__leaf-right"></view>
-    <view class="pet-avatar__face">
-      <view class="pet-avatar__eye pet-avatar__eye-left"></view>
-      <view class="pet-avatar__eye pet-avatar__eye-right"></view>
-      <view class="pet-avatar__mouth"></view>
-      <view class="pet-avatar__cheek pet-avatar__cheek-left"></view>
-      <view class="pet-avatar__cheek pet-avatar__cheek-right"></view>
-    </view>
-    <view class="pet-avatar__scarf">
-      <image wx:if="{{showPin}}" class="pet-avatar__decoration pet-avatar__decoration--pin" src="/assets/pet/scarf-pin.png" mode="aspectFit" />
-    </view>
+<view class="pet-avatar pet-avatar--size-{{normalizedSize}} pet-avatar--{{normalizedMotion}} pet-avatar--expression-{{normalizedExpression}} {{reducedMotion ? 'pet-avatar--reduced' : ''}}">
+  <view
+    class="pet-avatar__surface"
+    role="img"
+    aria-label="{{nickname}}的水彩电子宠物形象"
+    bindtouchstart="onTouchStart"
+    bindtouchmove="onTouchMove"
+    bindtouchend="onTouchEnd"
+    bindtouchcancel="onTouchCancel"
+  >
+    <block wx:if="{{!assetFailed}}">
+      <image wx:if="{{showCushion}}" class="pet-avatar__item pet-avatar__item--cushion" src="/assets/pet/moon-cushion.png" mode="aspectFit" data-item-id="moon-cushion" catchtap="onItemTap" binderror="onAssetError" />
+
+      <view class="pet-avatar__reaction-layer" bindanimationend="onMotionEnd">
+        <view class="pet-avatar__layer-group pet-avatar__layer-group--body">
+          <image class="pet-avatar__layer pet-avatar__layer--body" src="{{assets.body}}" mode="aspectFit" binderror="onAssetError" />
+        </view>
+        <view class="pet-avatar__layer-group pet-avatar__layer-group--head">
+          <image class="pet-avatar__layer pet-avatar__layer--head" src="{{assets.head}}" mode="aspectFit" binderror="onAssetError" />
+        </view>
+        <view class="pet-avatar__layer-group pet-avatar__layer-group--ear-left">
+          <image class="pet-avatar__layer pet-avatar__layer--ear-left" src="{{assets.earLeft}}" mode="aspectFit" binderror="onAssetError" />
+        </view>
+        <view class="pet-avatar__layer-group pet-avatar__layer-group--ear-right">
+          <image class="pet-avatar__layer pet-avatar__layer--ear-right" src="{{assets.earRight}}" mode="aspectFit" binderror="onAssetError" />
+        </view>
+        <view class="pet-avatar__layer-group pet-avatar__layer-group--arm-left">
+          <image class="pet-avatar__layer pet-avatar__layer--arm-left" src="{{assets.armLeft}}" mode="aspectFit" binderror="onAssetError" />
+        </view>
+        <view class="pet-avatar__layer-group pet-avatar__layer-group--arm-right">
+          <image class="pet-avatar__layer pet-avatar__layer--arm-right" src="{{assets.armRight}}" mode="aspectFit" binderror="onAssetError" />
+        </view>
+        <view class="pet-avatar__layer-group pet-avatar__layer-group--eyes">
+          <image class="pet-avatar__layer pet-avatar__layer--eyes-open" src="{{assets.eyesOpen}}" mode="aspectFit" binderror="onAssetError" />
+          <image class="pet-avatar__layer pet-avatar__layer--eyes-closed" src="{{assets.eyesClosed}}" mode="aspectFit" binderror="onAssetError" />
+        </view>
+        <view class="pet-avatar__layer-group pet-avatar__layer-group--mouth">
+          <image class="pet-avatar__layer pet-avatar__layer--mouth-neutral" src="{{assets.mouthNeutral}}" mode="aspectFit" binderror="onAssetError" />
+          <image class="pet-avatar__layer pet-avatar__layer--mouth-smile" src="{{assets.mouthSmile}}" mode="aspectFit" binderror="onAssetError" />
+          <image class="pet-avatar__layer pet-avatar__layer--mouth-concerned" src="{{assets.mouthConcerned}}" mode="aspectFit" binderror="onAssetError" />
+        </view>
+        <view class="pet-avatar__layer-group pet-avatar__layer-group--cheeks">
+          <image class="pet-avatar__layer pet-avatar__layer--cheeks" src="{{assets.cheeks}}" mode="aspectFit" binderror="onAssetError" />
+        </view>
+        <view class="pet-avatar__layer-group pet-avatar__layer-group--scarf">
+          <image class="pet-avatar__layer pet-avatar__layer--scarf" src="{{assets.scarf}}" mode="aspectFit" binderror="onAssetError" />
+        </view>
+      </view>
+
+      <image wx:if="{{showPlant}}" class="pet-avatar__item pet-avatar__item--plant" src="/assets/pet/leaf-plant.png" mode="aspectFit" data-item-id="leaf-plant" catchtap="onItemTap" binderror="onAssetError" />
+      <image wx:if="{{showLamp}}" class="pet-avatar__item pet-avatar__item--lamp" src="/assets/pet/warm-lamp.png" mode="aspectFit" data-item-id="warm-lamp" catchtap="onItemTap" binderror="onAssetError" />
+      <image wx:if="{{showPin}}" class="pet-avatar__item pet-avatar__item--pin" src="/assets/pet/scarf-pin.png" mode="aspectFit" data-item-id="scarf-pin" catchtap="onItemTap" binderror="onAssetError" />
+
+      <block wx:if="{{interactive}}">
+        <view class="pet-avatar__hit-zone pet-avatar__hit-zone--body" data-zone="body" bindtap="onZoneTap" />
+        <view class="pet-avatar__hit-zone pet-avatar__hit-zone--head" data-zone="head" bindtap="onZoneTap" />
+        <view class="pet-avatar__hit-zone pet-avatar__hit-zone--scarf" data-zone="scarf" bindtap="onZoneTap" />
+      </block>
+    </block>
+    <image wx:elif="{{!fallbackFailed}}" class="pet-avatar__fallback" src="{{assets.fallback}}" mode="aspectFit" binderror="onFallbackError" />
+    <text wx:else class="pet-avatar__fallback-text" role="img" aria-label="{{nickname}}的水彩电子宠物图像暂时无法显示">{{nickname}}的水彩电子宠物</text>
   </view>
-  <image wx:if="{{showPlant}}" class="pet-avatar__decoration pet-avatar__decoration--plant" src="/assets/pet/leaf-plant.png" mode="aspectFit" />
-  <image wx:if="{{showLamp}}" class="pet-avatar__decoration pet-avatar__decoration--lamp" src="/assets/pet/warm-lamp.png" mode="aspectFit" />
 </view>

@@ -9,7 +9,16 @@ const { parsePng, verifyComponents, verifyVisualAssets } = require('../../script
 const { NAV_ITEMS, createBottomNavDefinition } = require('../../miniprogram/components/bottom-nav/bottom-nav')
 const { buildStageTopology } = require('../../miniprogram/components/stage-path/stage-path')
 const { STAGES } = require('../../miniprogram/domain/stages')
-const { PET_MOTIONS } = require('../../miniprogram/components/pet-avatar/pet-avatar')
+const {
+  PET_EXPRESSIONS,
+  PET_MOTIONS,
+  createPetAvatarDefinition,
+  normalizeExpression,
+  normalizeInteractionMode,
+  normalizeMotion,
+  normalizeSize
+} = require('../../miniprogram/components/pet-avatar/pet-avatar')
+const { PET_LAYER_ASSETS } = require('../../miniprogram/components/pet-avatar/pet-avatar-assets')
 
 const REQUIRED_PET_LAYERS = [
   'body', 'head', 'earLeft', 'earRight', 'armLeft', 'armRight',
@@ -128,8 +137,6 @@ test('companion card maps every supported feeling to its own expression asset', 
 })
 
 test('pet avatar manifest freezes every registered watercolor layer path', () => {
-  const { PET_LAYER_ASSETS } = require('../../miniprogram/components/pet-avatar/pet-avatar-assets')
-
   assert.deepEqual(Object.keys(PET_LAYER_ASSETS), REQUIRED_PET_LAYERS)
   assert.equal(Object.isFrozen(PET_LAYER_ASSETS), true)
   for (const [key, file] of Object.entries(PET_LAYER_ASSETS)) {
@@ -157,7 +164,122 @@ test('visual assets ship with alpha, bounded dimensions and a small package budg
   }
 })
 
-test('layered pet avatar exposes twelve low-stimulation motions without JavaScript timers', () => {
+test('pet avatar renders only registered watercolor layers and a same-character failure fallback', () => {
+  const root = path.resolve(__dirname, '../../miniprogram/components/pet-avatar/pet-avatar')
+  const markup = fs.readFileSync(`${root}.wxml`, 'utf8')
+  const style = fs.readFileSync(`${root}.wxss`, 'utf8')
+
+  for (const layer of REQUIRED_PET_LAYERS.filter((name) => name !== 'fallback')) {
+    assert.match(markup, new RegExp(`src="\\{\\{assets\\.${layer}\\}\\}"[^>]*binderror="onAssetError"`), layer)
+  }
+  assert.match(markup, /wx:if="\{\{!assetFailed\}\}"/)
+  assert.match(markup, /wx:elif="\{\{!fallbackFailed\}\}"[^>]*src="\{\{assets\.fallback\}\}"[^>]*binderror="onFallbackError"/)
+  assert.match(markup, /wx:else[^>]*pet-avatar__fallback-text/)
+  assert.doesNotMatch(markup, /class="[^"]*pet-avatar__(?:body|leaf|face|eye|mouth)(?:\s|"|--)/)
+  assert.doesNotMatch(style, /\.pet-avatar__body\b|\.pet-avatar__(?:eye|mouth)\b|radial-gradient|linear-gradient/)
+})
+
+test('pet avatar exposes and normalizes the complete public component API', () => {
+  const definition = createPetAvatarDefinition()
+
+  assert.deepEqual(Object.keys(definition.properties), [
+    'nickname', 'size', 'expression', 'motion', 'reducedMotion',
+    'interactive', 'interactionMode', 'unlockedItems'
+  ])
+  assert.deepEqual(PET_EXPRESSIONS, ['neutral', 'soft', 'quiet', 'happy', 'concerned'])
+  assert.equal(normalizeSize('small'), 'small')
+  assert.equal(normalizeSize('giant'), 'medium')
+  assert.equal(normalizeInteractionMode('journey'), 'journey')
+  assert.equal(normalizeInteractionMode('unknown'), 'status')
+  assert.equal(normalizeExpression('happy'), 'happy')
+  assert.equal(normalizeExpression('angry'), 'neutral')
+  assert.equal(normalizeMotion('welcome'), 'welcome')
+  assert.equal(normalizeMotion('spin'), 'breathe')
+  assert.deepEqual(definition.data.assets, PET_LAYER_ASSETS)
+
+  const component = {
+    data: { ...definition.data },
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+  definition.observers.unlockedItems.call(component, ['warm-lamp', 'scarf-pin', 'private-item'])
+  assert.deepEqual(component.data.normalizedUnlockedItems, ['warm-lamp', 'scarf-pin'])
+  assert.deepEqual({
+    showPlant: component.data.showPlant,
+    showLamp: component.data.showLamp,
+    showCushion: component.data.showCushion,
+    showPin: component.data.showPin
+  }, { showPlant: false, showLamp: true, showCushion: false, showPin: true })
+})
+
+test('pet avatar adapts ordinary touch events to one normalized semantic interaction', () => {
+  const events = []
+  const definition = createPetAvatarDefinition({
+    getWxApi: () => ({ getWindowInfo: () => ({ windowWidth: 375 }) })
+  })
+  const component = {
+    data: { ...definition.data, normalizedUnlockedItems: ['warm-lamp'] },
+    properties: { interactive: true, interactionMode: 'home' },
+    setData(patch) { Object.assign(this.data, patch) },
+    triggerEvent(name, detail) { events.push([name, detail]) }
+  }
+  const touch = (clientX, clientY) => ({ clientX, clientY })
+
+  definition.lifetimes.attached.call(component)
+  assert.equal(component.data.rpxPerPx, 2)
+
+  definition.methods.onTouchStart.call(component, { timeStamp: 100, touches: [touch(100, 100)] })
+  definition.methods.onTouchEnd.call(component, { timeStamp: 750, changedTouches: [touch(105, 105)] })
+  definition.methods.onZoneTap.call(component, { currentTarget: { dataset: { zone: 'body' } } })
+
+  assert.deepEqual(events, [[
+    'interact',
+    { interactionType: 'long-press', hitZone: 'body', itemId: null, direction: null }
+  ]])
+
+  definition.methods.onTouchStart.call(component, { timeStamp: 800, touches: [touch(100, 100)] })
+  definition.methods.onTouchMove.call(component, { timeStamp: 850, touches: [touch(101, 113)] })
+  definition.methods.onTouchEnd.call(component, { timeStamp: 980, changedTouches: [touch(130, 113)] })
+  assert.equal(events.length, 1, 'vertical page movement must cancel the pet gesture')
+
+  definition.methods.onTouchStart.call(component, { timeStamp: 1000, touches: [touch(100, 100)] })
+  definition.methods.onZoneTap.call(component, { currentTarget: { dataset: { zone: 'head' } } })
+  definition.methods.onItemTap.call(component, { currentTarget: { dataset: { itemId: 'warm-lamp', privateData: 'hidden' } } })
+  definition.methods.onItemTap.call(component, { currentTarget: { dataset: { itemId: 'leaf-plant' } } })
+  component.properties.interactionMode = 'journey'
+  definition.methods.onZoneTap.call(component, { currentTarget: { dataset: { zone: 'head' } } })
+  assert.deepEqual(events.slice(1), [
+    ['interact', { interactionType: 'tap', hitZone: 'head', itemId: null, direction: null }],
+    ['interact', { interactionType: 'item', hitZone: null, itemId: 'warm-lamp', direction: null }],
+    ['interact', { interactionType: 'journey-tap', hitZone: null, itemId: null, direction: null }]
+  ])
+})
+
+test('pet avatar asset and finite-motion handlers expose only safe state and events', () => {
+  const events = []
+  const definition = createPetAvatarDefinition({ getWxApi: () => ({}) })
+  const component = {
+    data: { ...definition.data, normalizedMotion: 'gentle-nod' },
+    properties: {},
+    setData(patch) { Object.assign(this.data, patch) },
+    triggerEvent(name, detail) { events.push([name, detail]) }
+  }
+
+  definition.lifetimes.attached.call(component)
+  assert.equal(component.data.rpxPerPx, 2)
+  definition.methods.onAssetError.call(component)
+  assert.equal(component.data.assetFailed, true)
+  definition.methods.onFallbackError.call(component)
+  assert.equal(component.data.fallbackFailed, true)
+  const reactionLayer = {}
+  definition.methods.onMotionEnd.call(component, { currentTarget: reactionLayer, target: reactionLayer })
+  definition.methods.onOpenHome.call(component)
+  assert.deepEqual(events, [
+    ['motionend', { motion: 'gentle-nod' }],
+    ['openhome', undefined]
+  ])
+})
+
+test('layered pet avatar exposes twelve low-stimulation motions without forbidden runtimes', () => {
   const root = path.resolve(__dirname, '../../miniprogram/components/pet-avatar/pet-avatar')
   const markup = fs.readFileSync(`${root}.wxml`, 'utf8')
   const style = fs.readFileSync(`${root}.wxss`, 'utf8')
@@ -167,16 +289,23 @@ test('layered pet avatar exposes twelve low-stimulation motions without JavaScri
     'breathe', 'blink', 'smile', 'lower-head', 'look-up', 'listen',
     'gentle-nod', 'look-task', 'scarf-sway', 'leaf-stretch', 'curl', 'welcome'
   ])
-  for (const layer of ['body', 'eye-left', 'eye-right', 'mouth', 'leaf-left', 'leaf-right', 'scarf', 'decoration']) {
-    assert.match(markup, new RegExp(`pet-avatar__${layer}`))
-  }
   for (const motion of PET_MOTIONS) {
     assert.match(style, new RegExp(`pet-avatar--${motion}`))
   }
   assert.match(style, /pet-avatar--reduced/)
-  assert.doesNotMatch(logic, /setInterval|setTimeout|requestAnimationFrame/)
+  assert.match(markup, /bindtouchstart="onTouchStart"/)
+  assert.match(markup, /bindtouchmove="onTouchMove"/)
+  assert.match(markup, /bindtouchend="onTouchEnd"/)
+  assert.doesNotMatch(markup, /catchtouchmove|canvas/i)
+  assert.doesNotMatch(markup, /\.includes\s*\(/, 'WXML expressions must not call Array.prototype methods')
+  assert.doesNotMatch(style, /:not\s*\(/, 'WXSS motion selectors must remain class-only')
+  assert.match(style, /\.pet-avatar__item\s*\{[^}]*z-index:\s*40/s, 'items must stay tappable above generic hit zones')
+  assert.match(style, /\.pet-avatar__hit-zone\s*\{[^}]*z-index:\s*30/s)
+  assert.doesNotMatch(`${logic}\n${markup}\n${style}`, /setInterval|setTimeout|requestAnimationFrame|\.gif\b|createInnerAudioContext|audioContext|<audio/i)
   assert.doesNotMatch(style, /translateY\(-(?:9|[1-9]\d+)rpx\)/)
   assert.doesNotMatch(style, /rotate\(-?(?:7|8|9|[1-9]\d+)deg\)/)
+  assert.match(style, /\.pet-avatar--reduced[^}]*animation:\s*none/s)
+  assert.match(style, /\.pet-avatar--reduced[^}]*transform:\s*none\s*!important/s)
 })
 
 test('stage topology preserves the main treatment spine and attaches optional treatment as a branch', () => {
