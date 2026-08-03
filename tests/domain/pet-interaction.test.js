@@ -9,7 +9,8 @@ const {
   queuePetInteraction,
   markPetReplyShown,
   completePetMotion,
-  dismissPetInteraction
+  dismissPetInteraction,
+  selectPetInteractionReply
 } = require('../../miniprogram/domain/pet-interaction')
 
 const headTap = {
@@ -17,6 +18,23 @@ const headTap = {
 }
 const scarfTap = {
   interactionType: 'tap', hitZone: 'scarf', itemId: null, direction: null
+}
+const NOW = Date.UTC(2026, 7, 3, 9, 0, 0)
+
+function headTapContext(overrides = {}) {
+  return {
+    nickname: '  阿福  ',
+    interactionType: 'tap',
+    hitZone: 'head',
+    itemId: null,
+    direction: null,
+    stageId: 'check-waiting',
+    taskState: 'today',
+    feelingId: 'calm',
+    timeBand: 'morning',
+    recordCount: 3,
+    ...overrides
+  }
 }
 
 test('gesture classification honors long-press, stroke, and rejection boundaries', () => {
@@ -133,4 +151,78 @@ test('a new interaction replaces the visible reply instead of queueing behind it
   assert.equal(replacement.phase, 'reacting')
   assert.equal(replacement.active.hitZone, 'scarf')
   assert.equal(replacement.queued, null)
+})
+
+test('interaction reply starts with the normalized local nickname and uses at most two compatible fragments', () => {
+  const result = selectPetInteractionReply(headTapContext(), { entries: [], now: NOW })
+
+  assert.equal(result.ok, true)
+  assert.match(result.data.text, /^阿福，/)
+  assert.ok(result.data.fragmentIds.length >= 1)
+  assert.ok(result.data.fragmentIds.length <= 2)
+  assert.match(result.data.replyId, /^pi-[A-Za-z0-9-]+$/)
+  assert.ok(result.data.replyId.length < 240)
+})
+
+test('interaction reply skips a complete reply seen within seven days', () => {
+  const first = selectPetInteractionReply(headTapContext(), { entries: [], now: NOW })
+  const second = selectPetInteractionReply(headTapContext(), {
+    entries: [{ replyId: first.data.replyId, shownAt: NOW - 60 * 1000 }],
+    now: NOW
+  })
+
+  assert.equal(first.ok, true)
+  assert.equal(second.ok, true)
+  assert.notEqual(second.data.replyId, first.data.replyId)
+})
+
+test('interaction reply is eligible again exactly seven days after it was shown', () => {
+  const first = selectPetInteractionReply(headTapContext(), { entries: [], now: NOW })
+  const afterSevenDays = selectPetInteractionReply(headTapContext(), {
+    entries: [{ replyId: first.data.replyId, shownAt: NOW - 7 * 24 * 60 * 60 * 1000 }],
+    now: NOW
+  })
+
+  assert.equal(first.ok, true)
+  assert.equal(afterSevenDays.ok, true)
+  assert.equal(afterSevenDays.data.replyId, first.data.replyId)
+})
+
+test('interaction reply fails closed after all compatible complete replies are exhausted', () => {
+  const entries = []
+  let result = selectPetInteractionReply(headTapContext(), { entries, now: NOW })
+  for (let index = 0; index < 20 && result.ok; index += 1) {
+    entries.push({ replyId: result.data.replyId, shownAt: NOW })
+    result = selectPetInteractionReply(headTapContext(), { entries, now: NOW })
+  }
+
+  assert.deepEqual(result, {
+    ok: false,
+    error: { code: 'NO_COMPATIBLE_PET_INTERACTION_REPLY', message: '阿福会先安静陪在这里。' }
+  })
+})
+
+test('interaction replies ignore private page fields and never echo them', () => {
+  const safe = headTapContext({ nickname: '小舟' })
+  const privateFields = headTapContext({
+    nickname: '小舟',
+    note: '私密备注',
+    labelSnapshot: '私密标签',
+    dose: '私密剂量',
+    result: '私密结果',
+    treatmentPlan: '私密计划',
+    wechatNickname: '微信名称',
+    phone: '13800138000'
+  })
+  const safeContext = normalizePetInteractionContext(safe)
+  const privateContext = normalizePetInteractionContext(privateFields)
+  const safeReply = selectPetInteractionReply(safe, { entries: [], now: NOW })
+  const privateReply = selectPetInteractionReply(privateFields, { entries: [], now: NOW })
+
+  assert.deepEqual(privateContext, safeContext)
+  assert.deepEqual(privateReply, safeReply)
+  for (const privateValue of ['私密备注', '私密标签', '私密剂量', '私密结果', '私密计划', '微信名称', '13800138000']) {
+    assert.equal(privateReply.data.text.includes(privateValue), false)
+    assert.equal(privateReply.data.replyId.includes(privateValue), false)
+  }
 })
