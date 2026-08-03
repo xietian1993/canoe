@@ -1,0 +1,203 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+
+const {
+  PET_STORAGE_KEYS,
+  createLocalPetRepository
+} = require('../../miniprogram/repositories/local-pet-repository')
+const {
+  getPetRepository,
+  registerPetRecord,
+  syncPetProgress
+} = require('../../miniprogram/repositories/pet-repository')
+const { selectPetReply } = require('../../miniprogram/domain/pet-companion')
+
+const NOW = new Date(2026, 7, 3, 10, 0).getTime()
+
+function createMemoryStorage(initial = {}, behavior = {}) {
+  const values = new Map(Object.entries(initial))
+  return {
+    get(key) {
+      if (behavior.failGet === key) throw new Error('read failed')
+      return values.get(key)
+    },
+    set(key, value) {
+      if (behavior.failSet === key) throw new Error('write failed')
+      values.set(key, value)
+    },
+    remove(key) {
+      if (behavior.failRemove === key) throw new Error('remove failed')
+      values.delete(key)
+    }
+  }
+}
+
+function createRepository(storage = createMemoryStorage(), now = NOW) {
+  return createLocalPetRepository({ storage, now: () => now })
+}
+
+test('new pet data uses local-only defaults and saves a valid renamed profile', async () => {
+  const storage = createMemoryStorage()
+  const repo = createRepository(storage)
+
+  assert.deepEqual((await repo.getProfile()).data, {
+    schemaVersion: 1,
+    nickname: '小舟',
+    reducedMotion: false,
+    createdAt: NOW,
+    updatedAt: NOW
+  })
+  assert.deepEqual((await repo.getProgress()).data.processedEventIds, [])
+  assert.deepEqual((await repo.getDialogueHistory()).data.entries, [])
+
+  const saved = await repo.saveProfile({ nickname: '  阿福  ', reducedMotion: true })
+  assert.equal(saved.ok, true)
+  assert.equal(saved.data.nickname, '阿福')
+  assert.equal(saved.data.reducedMotion, true)
+  assert.deepEqual(storage.get(PET_STORAGE_KEYS.profile), saved.data)
+  assert.equal(Object.hasOwn(saved.data, 'openid'), false)
+})
+
+test('profile rejects invalid nicknames and malformed cache fails closed', async () => {
+  const repo = createRepository()
+  assert.equal((await repo.saveProfile({ nickname: '', reducedMotion: false })).error.code, 'INVALID_PET_PROFILE')
+  assert.equal((await repo.saveProfile({ nickname: '小舟', reducedMotion: 'yes' })).error.code, 'INVALID_PET_PROFILE')
+
+  const malformed = createRepository(createMemoryStorage({
+    [PET_STORAGE_KEYS.profile]: { schemaVersion: 1, nickname: '', reducedMotion: false, createdAt: NOW, updatedAt: NOW }
+  }))
+  assert.equal((await malformed.getProfile()).error.code, 'STORAGE_READ_FAILED')
+})
+
+test('record registration is idempotent and editing or retrying does not grow twice', async () => {
+  const repo = createRepository()
+  const eventId = 'evt_20260803_petgrowth123'
+
+  const first = await repo.registerPetRecord(eventId)
+  const retried = await repo.registerPetRecord(eventId)
+
+  assert.equal(first.ok, true)
+  assert.equal(first.data.recordCount, 1)
+  assert.equal(first.data.added, true)
+  assert.equal(retried.data.recordCount, 1)
+  assert.equal(retried.data.added, false)
+  assert.deepEqual(retried.data.rewards.filter((item) => item.unlocked).map((item) => item.id), ['gentle-nod'])
+  assert.equal((await repo.registerPetRecord('bad-id')).error.code, 'INVALID_EVENT_ID')
+})
+
+test('sync adds missing active or deleted health events but never removes prior growth', async () => {
+  const repo = createRepository()
+  await repo.registerPetRecord('evt_20260801_existing123')
+
+  const synced = await repo.syncPetProgress([
+    { eventId: 'evt_20260801_existing123', eventType: 'medication', deletedAt: null },
+    { eventId: 'evt_20260802_deleted1234', eventType: 'emotion', deletedAt: NOW },
+    { eventId: 'evt_20260803_newrecord123', eventType: 'surgery', deletedAt: null },
+    { eventId: 'bad-id', eventType: 'treatment', deletedAt: null },
+    { eventId: 'evt_20260803_unknown1234', eventType: 'unknown', deletedAt: null }
+  ])
+
+  assert.equal(synced.ok, true)
+  assert.equal(synced.data.recordCount, 3)
+  assert.equal(synced.data.addedCount, 2)
+  assert.deepEqual(synced.data.processedEventIds, [
+    'evt_20260801_existing123',
+    'evt_20260802_deleted1234',
+    'evt_20260803_newrecord123'
+  ])
+
+  const afterDeletion = await repo.syncPetProgress([])
+  assert.equal(afterDeletion.data.recordCount, 3)
+  assert.equal(afterDeletion.data.addedCount, 0)
+})
+
+test('dialogue history compactly retains recent replies in at most twenty entries and snoozes a reminder', async () => {
+  const repo = createRepository()
+  for (let index = 0; index < 22; index += 1) {
+    assert.equal((await repo.recordReply(`reply-${index}`)).ok, true)
+  }
+  const snoozed = await repo.snoozeReminder('rmd_20260803_snooze123', '2026-08-04')
+
+  assert.equal(snoozed.ok, true)
+  assert.equal(snoozed.data.entries.length <= 20, true)
+  assert.match(snoozed.data.entries[0].replyId, /^seen_/)
+  assert.equal(snoozed.data.entries.some((entry) => entry.replyId.includes('reply-0')), true)
+  assert.deepEqual(snoozed.data.snoozedReminders, [{
+    reminderId: 'rmd_20260803_snooze123',
+    untilDate: '2026-08-04'
+  }])
+  assert.equal((await repo.snoozeReminder('bad', '04/08/2026')).error.code, 'INVALID_SNOOZE')
+})
+
+test('twenty-two replies in one seven-day window remain unique after storage compaction', async () => {
+  const repo = createRepository()
+  const shown = new Set()
+  const context = {
+    nickname: '小舟',
+    intent: 'record-event',
+    stageId: 'radio-chemo-adjuvant',
+    eventType: 'treatment',
+    taskState: null,
+    feelingId: null,
+    timeBand: 'morning',
+    recordCount: 5
+  }
+
+  for (let index = 0; index < 22; index += 1) {
+    const history = await repo.getDialogueHistory()
+    const reply = selectPetReply(context, { entries: history.data.entries, now: NOW })
+    assert.equal(reply.ok, true)
+    assert.equal(shown.has(reply.data.replyId), false)
+    shown.add(reply.data.replyId)
+    assert.equal((await repo.recordReply(reply.data.replyId)).ok, true)
+  }
+
+  assert.equal((await repo.getDialogueHistory()).data.entries.length <= 20, true)
+})
+
+test('pet writes fail independently and retain prior valid data', async () => {
+  const storage = createMemoryStorage({}, { failSet: PET_STORAGE_KEYS.progress })
+  const repo = createRepository(storage)
+
+  assert.equal((await repo.registerPetRecord('evt_20260803_writefail123')).error.code, 'STORAGE_WRITE_FAILED')
+  assert.equal(storage.get(PET_STORAGE_KEYS.progress), undefined)
+  assert.equal((await repo.getProfile()).ok, true)
+})
+
+test('clear attempts and verifies all three pet keys', async () => {
+  const seeded = {
+    [PET_STORAGE_KEYS.profile]: { schemaVersion: 1, nickname: '小舟', reducedMotion: false, createdAt: NOW, updatedAt: NOW },
+    [PET_STORAGE_KEYS.progress]: { schemaVersion: 1, processedEventIds: ['evt_20260803_clear12345'], createdAt: NOW, updatedAt: NOW },
+    [PET_STORAGE_KEYS.dialogueHistory]: { schemaVersion: 1, entries: [], snoozedReminders: [], updatedAt: NOW }
+  }
+  const storage = createMemoryStorage(seeded)
+  const repo = createRepository(storage)
+
+  assert.equal((await repo.clearLocalPetData()).ok, true)
+  for (const key of Object.values(PET_STORAGE_KEYS)) assert.equal(storage.get(key), undefined)
+
+  const partialStorage = createMemoryStorage(seeded, { failRemove: PET_STORAGE_KEYS.progress })
+  assert.equal((await createRepository(partialStorage).clearLocalPetData()).error.code, 'STORAGE_WRITE_FAILED')
+  assert.deepEqual(partialStorage.get(PET_STORAGE_KEYS.progress), seeded[PET_STORAGE_KEYS.progress])
+})
+
+test('clear accepts the empty-string value returned by WeChat for an absent key', async () => {
+  const values = new Map(Object.entries({
+    [PET_STORAGE_KEYS.profile]: { schemaVersion: 1, nickname: '小舟', reducedMotion: false, createdAt: NOW, updatedAt: NOW },
+    [PET_STORAGE_KEYS.progress]: { schemaVersion: 1, processedEventIds: [], createdAt: NOW, updatedAt: NOW },
+    [PET_STORAGE_KEYS.dialogueHistory]: { schemaVersion: 1, entries: [], snoozedReminders: [], updatedAt: NOW }
+  }))
+  const storage = {
+    get: (key) => values.has(key) ? values.get(key) : '',
+    set: (key, value) => values.set(key, value),
+    remove: (key) => values.delete(key)
+  }
+
+  assert.equal((await createRepository(storage).clearLocalPetData()).ok, true)
+})
+
+test('runtime pet repository is import-safe and public growth helpers fail calmly outside WeChat', async () => {
+  assert.equal((await getPetRepository().getProfile()).error.code, 'RUNTIME_UNAVAILABLE')
+  assert.equal((await registerPetRecord('evt_20260803_runtime1234')).error.code, 'RUNTIME_UNAVAILABLE')
+  assert.equal((await syncPetProgress([])).error.code, 'RUNTIME_UNAVAILABLE')
+})

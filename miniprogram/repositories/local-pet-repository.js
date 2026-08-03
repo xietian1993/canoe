@@ -1,0 +1,378 @@
+const {
+  DEFAULT_PET_NICKNAME,
+  derivePetRewards,
+  normalizePetNickname
+} = require('../domain/pet-companion')
+
+const PET_STORAGE_KEYS = Object.freeze({
+  profile: 'canoe:v1:pet-profile',
+  progress: 'canoe:v1:pet-progress',
+  dialogueHistory: 'canoe:v1:pet-dialogue-history'
+})
+
+const EVENT_ID_PATTERN = /^evt_[A-Za-z0-9_-]{16,80}$/
+const REMINDER_ID_PATTERN = /^rmd_[A-Za-z0-9_-]{16,80}$/
+const REPLY_ID_PATTERN = /^[A-Za-z0-9_-]{1,240}$/
+const LOCAL_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+const EVENT_TYPES = new Set(['medication', 'examination', 'treatment', 'surgery', 'emotion'])
+const HISTORY_LIMIT = 20
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
+
+function success(data) {
+  return { ok: true, data }
+}
+
+function failure(code, message) {
+  return { ok: false, error: { code, message } }
+}
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function hasExactKeys(value, expectedKeys) {
+  if (!isPlainObject(value)) return false
+  const actual = Object.keys(value).sort()
+  const expected = expectedKeys.slice().sort()
+  return actual.length === expected.length && actual.every((key, index) => key === expected[index])
+}
+
+function isTimestamp(value) {
+  return Number.isSafeInteger(value) && value >= 0
+}
+
+function clone(value) {
+  return JSON.parse(JSON.stringify(value))
+}
+
+function unpackReplyIds(entry) {
+  return entry.replyId.startsWith('seen_')
+    ? entry.replyId.slice(5).split('_').filter(Boolean)
+    : [entry.replyId]
+}
+
+function compactDialogueEntries(entries, replyId, timestamp) {
+  const recent = entries.filter((entry) => (
+    timestamp >= entry.shownAt && timestamp - entry.shownAt < SEVEN_DAYS_MS
+  ))
+  const atomicById = new Map()
+  const opaque = []
+  for (const entry of recent.concat({ replyId, shownAt: timestamp })) {
+    for (const id of unpackReplyIds(entry)) {
+      if (/^[A-Za-z0-9-]+$/.test(id)) {
+        atomicById.set(id, Math.max(atomicById.get(id) || 0, entry.shownAt))
+      } else {
+        opaque.push({ replyId: id, shownAt: entry.shownAt })
+      }
+    }
+  }
+
+  const groups = new Map()
+  for (const [id, shownAt] of atomicById) {
+    const day = Math.floor(shownAt / (24 * 60 * 60 * 1000))
+    if (!groups.has(day)) groups.set(day, [])
+    groups.get(day).push({ id, shownAt })
+  }
+  const packed = []
+  for (const group of groups.values()) {
+    group.sort((left, right) => left.shownAt - right.shownAt || left.id.localeCompare(right.id))
+    let ids = []
+    let shownAt = 0
+    const flush = () => {
+      if (!ids.length) return
+      packed.push({ replyId: `seen_${ids.join('_')}`, shownAt })
+      ids = []
+      shownAt = 0
+    }
+    for (const item of group) {
+      const candidate = `seen_${ids.concat(item.id).join('_')}`
+      if (candidate.length > 240) flush()
+      ids.push(item.id)
+      shownAt = Math.max(shownAt, item.shownAt)
+    }
+    flush()
+  }
+  return opaque.concat(packed)
+    .sort((left, right) => left.shownAt - right.shownAt || left.replyId.localeCompare(right.replyId))
+    .slice(-HISTORY_LIMIT)
+}
+
+function isValidProfile(value) {
+  return hasExactKeys(value, ['schemaVersion', 'nickname', 'reducedMotion', 'createdAt', 'updatedAt'])
+    && value.schemaVersion === 1
+    && normalizePetNickname(value.nickname).ok
+    && typeof value.reducedMotion === 'boolean'
+    && isTimestamp(value.createdAt)
+    && isTimestamp(value.updatedAt)
+    && value.updatedAt >= value.createdAt
+}
+
+function isValidProgress(value) {
+  if (!hasExactKeys(value, ['schemaVersion', 'processedEventIds', 'createdAt', 'updatedAt'])) return false
+  if (value.schemaVersion !== 1 || !Array.isArray(value.processedEventIds)) return false
+  if (!value.processedEventIds.every((eventId) => EVENT_ID_PATTERN.test(eventId))) return false
+  if (new Set(value.processedEventIds).size !== value.processedEventIds.length) return false
+  return isTimestamp(value.createdAt) && isTimestamp(value.updatedAt) && value.updatedAt >= value.createdAt
+}
+
+function isValidDialogueHistory(value) {
+  if (!hasExactKeys(value, ['schemaVersion', 'entries', 'snoozedReminders', 'updatedAt'])) return false
+  if (value.schemaVersion !== 1 || !isTimestamp(value.updatedAt)) return false
+  if (!Array.isArray(value.entries) || value.entries.length > HISTORY_LIMIT) return false
+  if (!value.entries.every((entry) => (
+    hasExactKeys(entry, ['replyId', 'shownAt'])
+    && REPLY_ID_PATTERN.test(entry.replyId)
+    && isTimestamp(entry.shownAt)
+  ))) return false
+  if (!Array.isArray(value.snoozedReminders)) return false
+  if (!value.snoozedReminders.every((entry) => (
+    hasExactKeys(entry, ['reminderId', 'untilDate'])
+    && REMINDER_ID_PATTERN.test(entry.reminderId)
+    && LOCAL_DATE_PATTERN.test(entry.untilDate)
+  ))) return false
+  return new Set(value.snoozedReminders.map((entry) => entry.reminderId)).size === value.snoozedReminders.length
+}
+
+function createLocalPetRepository(options = {}) {
+  const storage = options.storage
+  const now = typeof options.now === 'function' ? options.now : Date.now
+
+  function currentTimestamp() {
+    const timestamp = now()
+    if (!isTimestamp(timestamp)) throw new Error('Clock returned an invalid timestamp')
+    return timestamp
+  }
+
+  function defaultProfile(timestamp) {
+    return {
+      schemaVersion: 1,
+      nickname: DEFAULT_PET_NICKNAME,
+      reducedMotion: false,
+      createdAt: timestamp,
+      updatedAt: timestamp
+    }
+  }
+
+  function defaultProgress(timestamp) {
+    return {
+      schemaVersion: 1,
+      processedEventIds: [],
+      createdAt: timestamp,
+      updatedAt: timestamp
+    }
+  }
+
+  function defaultDialogueHistory(timestamp) {
+    return {
+      schemaVersion: 1,
+      entries: [],
+      snoozedReminders: [],
+      updatedAt: timestamp
+    }
+  }
+
+  function read(key, createFallback, validate) {
+    try {
+      if (!storage || typeof storage.get !== 'function') throw new Error('Storage adapter unavailable')
+      const value = storage.get(key)
+      if (value === undefined || value === null || value === '') return success(createFallback(currentTimestamp()))
+      if (!validate(value)) throw new Error('Malformed stored value')
+      return success(clone(value))
+    } catch (error) {
+      return failure('STORAGE_READ_FAILED', '暂时没能读取宠物资料，请重新加载。')
+    }
+  }
+
+  function write(key, value) {
+    try {
+      if (!storage || typeof storage.set !== 'function') throw new Error('Storage adapter unavailable')
+      const safeValue = clone(value)
+      storage.set(key, safeValue)
+      return success(clone(safeValue))
+    } catch (error) {
+      return failure('STORAGE_WRITE_FAILED', '宠物资料没有保存成功，请稍后再试。')
+    }
+  }
+
+  function readProfile() {
+    return read(PET_STORAGE_KEYS.profile, defaultProfile, isValidProfile)
+  }
+
+  function readProgress() {
+    return read(PET_STORAGE_KEYS.progress, defaultProgress, isValidProgress)
+  }
+
+  function readDialogueHistory() {
+    return read(PET_STORAGE_KEYS.dialogueHistory, defaultDialogueHistory, isValidDialogueHistory)
+  }
+
+  function progressView(progress, addedCount) {
+    return {
+      processedEventIds: progress.processedEventIds.slice(),
+      recordCount: progress.processedEventIds.length,
+      added: addedCount > 0,
+      addedCount,
+      rewards: derivePetRewards(progress.processedEventIds.length)
+    }
+  }
+
+  return {
+    getProfile() {
+      return Promise.resolve(readProfile())
+    },
+
+    saveProfile(input) {
+      const nickname = normalizePetNickname(input && input.nickname)
+      if (!nickname.ok || !input || typeof input.reducedMotion !== 'boolean') {
+        return Promise.resolve(failure('INVALID_PET_PROFILE', '请输入 1–8 个字符的宠物名字。'))
+      }
+      const existing = readProfile()
+      if (!existing.ok) return Promise.resolve(existing)
+      try {
+        const timestamp = currentTimestamp()
+        return Promise.resolve(write(PET_STORAGE_KEYS.profile, {
+          schemaVersion: 1,
+          nickname: nickname.data,
+          reducedMotion: input.reducedMotion,
+          createdAt: existing.data.createdAt,
+          updatedAt: timestamp
+        }))
+      } catch (error) {
+        return Promise.resolve(failure('STORAGE_WRITE_FAILED', '宠物资料没有保存成功，请稍后再试。'))
+      }
+    },
+
+    getProgress() {
+      return Promise.resolve(readProgress())
+    },
+
+    registerPetRecord(eventId) {
+      if (typeof eventId !== 'string' || !EVENT_ID_PATTERN.test(eventId)) {
+        return Promise.resolve(failure('INVALID_EVENT_ID', '这条健康记录暂时无法计入成长。'))
+      }
+      const current = readProgress()
+      if (!current.ok) return Promise.resolve(current)
+      if (current.data.processedEventIds.includes(eventId)) {
+        return Promise.resolve(success(progressView(current.data, 0)))
+      }
+      try {
+        const next = {
+          ...current.data,
+          processedEventIds: current.data.processedEventIds.concat(eventId),
+          updatedAt: currentTimestamp()
+        }
+        const saved = write(PET_STORAGE_KEYS.progress, next)
+        return Promise.resolve(saved.ok ? success(progressView(saved.data, 1)) : saved)
+      } catch (error) {
+        return Promise.resolve(failure('STORAGE_WRITE_FAILED', '宠物成长暂时没有保存，下次会自动补齐。'))
+      }
+    },
+
+    syncPetProgress(healthEvents) {
+      const current = readProgress()
+      if (!current.ok) return Promise.resolve(current)
+      const incoming = Array.isArray(healthEvents)
+        ? healthEvents
+          .filter((event) => isPlainObject(event) && EVENT_ID_PATTERN.test(event.eventId) && EVENT_TYPES.has(event.eventType))
+          .map((event) => event.eventId)
+        : []
+      const nextIds = current.data.processedEventIds.slice()
+      for (const eventId of incoming) {
+        if (!nextIds.includes(eventId)) nextIds.push(eventId)
+      }
+      if (nextIds.length === current.data.processedEventIds.length) {
+        return Promise.resolve(success(progressView(current.data, 0)))
+      }
+      try {
+        const next = {
+          ...current.data,
+          processedEventIds: nextIds,
+          updatedAt: currentTimestamp()
+        }
+        const saved = write(PET_STORAGE_KEYS.progress, next)
+        return Promise.resolve(saved.ok ? success(progressView(saved.data, nextIds.length - current.data.processedEventIds.length)) : saved)
+      } catch (error) {
+        return Promise.resolve(failure('STORAGE_WRITE_FAILED', '宠物成长暂时没有保存，下次会自动补齐。'))
+      }
+    },
+
+    getDialogueHistory() {
+      return Promise.resolve(readDialogueHistory())
+    },
+
+    recordReply(replyId) {
+      if (typeof replyId !== 'string' || !REPLY_ID_PATTERN.test(replyId)) {
+        return Promise.resolve(failure('INVALID_REPLY_ID', '这次陪伴回应暂时无法记录。'))
+      }
+      const current = readDialogueHistory()
+      if (!current.ok) return Promise.resolve(current)
+      try {
+        const timestamp = currentTimestamp()
+        const next = {
+          ...current.data,
+          entries: compactDialogueEntries(current.data.entries, replyId, timestamp),
+          updatedAt: timestamp
+        }
+        return Promise.resolve(write(PET_STORAGE_KEYS.dialogueHistory, next))
+      } catch (error) {
+        return Promise.resolve(failure('STORAGE_WRITE_FAILED', '这次陪伴回应暂时无法记录。'))
+      }
+    },
+
+    snoozeReminder(reminderId, untilDate) {
+      if (typeof reminderId !== 'string' || !REMINDER_ID_PATTERN.test(reminderId)
+        || typeof untilDate !== 'string' || !LOCAL_DATE_PATTERN.test(untilDate)) {
+        return Promise.resolve(failure('INVALID_SNOOZE', '暂时无法隐藏这项安排。'))
+      }
+      const current = readDialogueHistory()
+      if (!current.ok) return Promise.resolve(current)
+      try {
+        const timestamp = currentTimestamp()
+        const others = current.data.snoozedReminders.filter((item) => item.reminderId !== reminderId)
+        const next = {
+          ...current.data,
+          snoozedReminders: others.concat({ reminderId, untilDate }),
+          updatedAt: timestamp
+        }
+        return Promise.resolve(write(PET_STORAGE_KEYS.dialogueHistory, next))
+      } catch (error) {
+        return Promise.resolve(failure('STORAGE_WRITE_FAILED', '暂时无法隐藏这项安排。'))
+      }
+    },
+
+    async clearLocalPetData() {
+      let failed = false
+      for (const key of Object.values(PET_STORAGE_KEYS)) {
+        try {
+          if (!storage || typeof storage.remove !== 'function') throw new Error('Storage adapter unavailable')
+          storage.remove(key)
+        } catch (error) {
+          failed = true
+        }
+      }
+      for (const key of Object.values(PET_STORAGE_KEYS)) {
+        try {
+          if (!storage || typeof storage.get !== 'function') {
+            failed = true
+            continue
+          }
+          const remaining = storage.get(key)
+          if (remaining !== undefined && remaining !== null && remaining !== '') failed = true
+        } catch (error) {
+          failed = true
+        }
+      }
+      return failed
+        ? failure('STORAGE_WRITE_FAILED', '未能确认全部宠物资料已清除，可以再试一次。')
+        : success(null)
+    }
+  }
+}
+
+module.exports = {
+  PET_STORAGE_KEYS,
+  createLocalPetRepository,
+  isValidDialogueHistory,
+  isValidProfile,
+  isValidProgress
+}
