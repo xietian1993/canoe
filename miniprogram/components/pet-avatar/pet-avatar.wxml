@@ -1,0 +1,20 @@
+<view class="pet-avatar pet-avatar--{{normalizedMotion}} pet-avatar--expression-{{normalizedExpression}} {{reducedMotion ? 'pet-avatar--reduced' : ''}}" role="img" aria-label="{{nickname}}的水彩电子宠物形象">
+  <view class="pet-avatar__shadow"></view>
+  <image wx:if="{{showCushion}}" class="pet-avatar__decoration pet-avatar__decoration--cushion" src="/assets/pet/moon-cushion.png" mode="aspectFit" />
+  <view class="pet-avatar__body">
+    <view class="pet-avatar__leaf pet-avatar__leaf-left"></view>
+    <view class="pet-avatar__leaf pet-avatar__leaf-right"></view>
+    <view class="pet-avatar__face">
+      <view class="pet-avatar__eye pet-avatar__eye-left"></view>
+      <view class="pet-avatar__eye pet-avatar__eye-right"></view>
+      <view class="pet-avatar__mouth"></view>
+      <view class="pet-avatar__cheek pet-avatar__cheek-left"></view>
+      <view class="pet-avatar__cheek pet-avatar__cheek-right"></view>
+    </view>
+    <view class="pet-avatar__scarf">
+      <image wx:if="{{showPin}}" class="pet-avatar__decoration pet-avatar__decoration--pin" src="/assets/pet/scarf-pin.png" mode="aspectFit" />
+    </view>
+  </view>
+  <image wx:if="{{showPlant}}" class="pet-avatar__decoration pet-avatar__decoration--plant" src="/assets/pet/leaf-plant.png" mode="aspectFit" />
+  <image wx:if="{{showLamp}}" class="pet-avatar__decoration pet-avatar__decoration--lamp" src="/assets/pet/warm-lamp.png" mode="aspectFit" />
+</view>

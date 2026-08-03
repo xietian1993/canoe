@@ -1,0 +1,58 @@
+.pet-avatar { position: relative; width: 360rpx; height: 330rpx; margin: 0 auto; transform-origin: 50% 86%; }
+.pet-avatar__shadow { position: absolute; left: 92rpx; bottom: 18rpx; width: 178rpx; height: 34rpx; border-radius: 50%; background: rgba(98, 76, 61, .12); filter: blur(4rpx); }
+.pet-avatar__body { position: absolute; left: 74rpx; bottom: 34rpx; width: 214rpx; height: 232rpx; border: 3rpx solid rgba(104, 81, 64, .18); border-radius: 48% 48% 44% 44%; background: radial-gradient(circle at 42% 28%, rgba(255,255,255,.82) 0 14%, transparent 36%), linear-gradient(150deg, #f4d9b7 0%, #e9bc91 70%, #dca77e 100%); box-shadow: inset -12rpx -14rpx 22rpx rgba(142, 99, 71, .11), 0 14rpx 28rpx rgba(91, 70, 55, .09); transform-origin: 50% 88%; }
+.pet-avatar__leaf { position: absolute; top: -49rpx; width: 68rpx; height: 100rpx; border: 3rpx solid rgba(74, 101, 70, .18); background: linear-gradient(145deg, #b4c49d, #7f9b77); }
+.pet-avatar__leaf-left { left: 24rpx; border-radius: 78% 28% 68% 34%; transform: rotate(-6deg); transform-origin: 70% 90%; }
+.pet-avatar__leaf-right { right: 24rpx; border-radius: 28% 78% 34% 68%; transform: rotate(6deg); transform-origin: 30% 90%; }
+.pet-avatar__face { position: absolute; left: 34rpx; top: 55rpx; width: 146rpx; height: 100rpx; }
+.pet-avatar__eye { position: absolute; top: 18rpx; width: 17rpx; height: 22rpx; border-radius: 50%; background: #51423a; transform-origin: 50% 50%; }
+.pet-avatar__eye-left { left: 30rpx; }
+.pet-avatar__eye-right { right: 30rpx; }
+.pet-avatar__mouth { position: absolute; left: 62rpx; top: 57rpx; width: 23rpx; height: 12rpx; border-bottom: 4rpx solid #71534b; border-radius: 0 0 50% 50%; }
+.pet-avatar__cheek { position: absolute; top: 52rpx; width: 27rpx; height: 13rpx; border-radius: 50%; background: rgba(214, 132, 112, .22); }
+.pet-avatar__cheek-left { left: 9rpx; }
+.pet-avatar__cheek-right { right: 9rpx; }
+.pet-avatar__scarf { position: absolute; left: 17rpx; bottom: 41rpx; width: 180rpx; height: 45rpx; border-radius: 45% 55% 52% 48%; background: linear-gradient(100deg, #a991be, #8b75a2); transform-origin: 38% 50%; box-shadow: inset 0 -6rpx 9rpx rgba(82, 62, 99, .12); }
+.pet-avatar__decoration { position: absolute; }
+.pet-avatar__decoration--plant { left: -8rpx; bottom: 16rpx; width: 105rpx; height: 105rpx; }
+.pet-avatar__decoration--lamp { right: -10rpx; bottom: 18rpx; width: 96rpx; height: 96rpx; }
+.pet-avatar__decoration--cushion { left: 92rpx; bottom: 5rpx; width: 178rpx; height: 100rpx; }
+.pet-avatar__decoration--pin { right: 28rpx; top: -20rpx; width: 58rpx; height: 58rpx; }
+.pet-avatar--expression-quiet .pet-avatar__eye { height: 4rpx; top: 30rpx; border-radius: 8rpx; }
+.pet-avatar--expression-happy .pet-avatar__mouth,
+.pet-avatar--smile .pet-avatar__mouth { width: 31rpx; height: 18rpx; left: 58rpx; border-width: 5rpx; }
+.pet-avatar--expression-concerned .pet-avatar__mouth { border-bottom: 0; border-top: 4rpx solid #71534b; border-radius: 50% 50% 0 0; }
+
+.pet-avatar--breathe .pet-avatar__body { animation: pet-breathe 5.8s ease-in-out infinite; }
+.pet-avatar--blink .pet-avatar__eye { animation: pet-blink 5.2s ease-in-out infinite; }
+.pet-avatar--smile .pet-avatar__mouth { animation: pet-smile 4.8s ease-in-out infinite; }
+.pet-avatar--lower-head .pet-avatar__body { animation: pet-lower-head 6.2s ease-in-out infinite; }
+.pet-avatar--look-up .pet-avatar__body { animation: pet-look-up 5.8s ease-in-out infinite; }
+.pet-avatar--listen .pet-avatar__body { animation: pet-listen 6.4s ease-in-out infinite; }
+.pet-avatar--gentle-nod .pet-avatar__body { animation: pet-gentle-nod 5.6s ease-in-out infinite; }
+.pet-avatar--look-task .pet-avatar__eye { animation: pet-look-task 5.8s ease-in-out infinite; }
+.pet-avatar--scarf-sway .pet-avatar__scarf { animation: pet-scarf-sway 6.2s ease-in-out infinite; }
+.pet-avatar--leaf-stretch .pet-avatar__leaf-left { animation: pet-leaf-left 6.4s ease-in-out infinite; }
+.pet-avatar--leaf-stretch .pet-avatar__leaf-right { animation: pet-leaf-right 6.4s ease-in-out infinite; }
+.pet-avatar--curl .pet-avatar__body { animation: pet-curl 7s ease-in-out infinite; }
+.pet-avatar--welcome .pet-avatar__body { animation: pet-welcome 5.4s ease-in-out infinite; }
+.pet-avatar--reduced .pet-avatar__body { animation: pet-breathe-reduced 14s ease-in-out infinite; }
+.pet-avatar--reduced .pet-avatar__eye,
+.pet-avatar--reduced .pet-avatar__mouth,
+.pet-avatar--reduced .pet-avatar__scarf,
+.pet-avatar--reduced .pet-avatar__leaf { animation: none; }
+
+@keyframes pet-breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.025); } }
+@keyframes pet-breathe-reduced { 0%,100% { transform: scale(1); } 50% { transform: scale(1.008); } }
+@keyframes pet-blink { 0%,44%,50%,100% { transform: scaleY(1); } 47% { transform: scaleY(.12); } }
+@keyframes pet-smile { 0%,100% { transform: scaleX(1); } 50% { transform: scaleX(1.08); } }
+@keyframes pet-lower-head { 0%,100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(7rpx) rotate(2deg); } }
+@keyframes pet-look-up { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-7rpx); } }
+@keyframes pet-listen { 0%,100% { transform: rotate(0); } 50% { transform: rotate(4deg); } }
+@keyframes pet-gentle-nod { 0%,100% { transform: translateY(0); } 46% { transform: translateY(5rpx); } 58% { transform: translateY(1rpx); } }
+@keyframes pet-look-task { 0%,100% { transform: translateX(0); } 50% { transform: translateX(5rpx); } }
+@keyframes pet-scarf-sway { 0%,100% { transform: rotate(0); } 50% { transform: rotate(4deg); } }
+@keyframes pet-leaf-left { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(-2deg); } }
+@keyframes pet-leaf-right { 0%,100% { transform: rotate(6deg); } 50% { transform: rotate(2deg); } }
+@keyframes pet-curl { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(6rpx) scale(.975); } }
+@keyframes pet-welcome { 0%,100% { transform: translateY(0) rotate(0); } 38% { transform: translateY(-8rpx) rotate(-2deg); } 60% { transform: translateY(-3rpx) rotate(2deg); } }
