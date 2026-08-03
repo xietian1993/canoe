@@ -1,0 +1,8 @@
+<view class="progress-compatibility">
+  <view class="progress-compatibility__mark">
+    <view class="progress-compatibility__ring"></view>
+  </view>
+  <text class="progress-compatibility__title">正在打开新的记录页…</text>
+  <text class="progress-compatibility__copy">原来的心情和文字记录会保留，并在治疗记录日历中继续显示。</text>
+  <text wx:if="{{navigationNotice}}" class="progress-compatibility__notice" role="status">{{navigationNotice}}</text>
+</view>

@@ -1,0 +1,11 @@
+<view class="science-page">
+  <image class="science-page__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
+  <view wx:if="{{viewState === 'ready'}}" class="science-page__content">
+    <science-article-view article="{{article}}" stage="{{stage}}" illustration="{{illustration}}" disclaimer="{{disclaimer}}" extended-reading="{{extendedReading}}" />
+  </view>
+  <view wx:else class="science-page__not-found">
+    <text class="science-page__title">这篇内容暂时无法打开</text>
+    <text class="science-page__description">可能是链接不完整，返回上一页后可以重新选择。</text>
+    <button class="science-page__back" bindtap="onBack">返回上一页</button>
+  </view>
+</view>

@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "阶段科普",
+  "navigationBarBackgroundColor": "#f8f3e9",
+  "navigationBarTextStyle": "black",
+  "usingComponents": {
+    "science-article-view": "/components/science-article-view/science-article-view"
+  }
+}

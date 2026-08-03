@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "安排治疗提醒",
+  "usingComponents": {
+    "state-panel": "/components/state-panel/state-panel"
+  }
+}

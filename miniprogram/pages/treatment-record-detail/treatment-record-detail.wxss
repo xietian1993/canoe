@@ -1,0 +1,38 @@
+.detail-page { position: relative; min-height: 100vh; box-sizing: border-box; overflow: hidden; padding: 58rpx 34rpx calc(70rpx + env(safe-area-inset-bottom)); background: linear-gradient(180deg, #f8f3e9 0%, #fffaf4 58%, #f0ede6 100%); }
+.detail-page__botanical { position: absolute; top: -68rpx; right: -86rpx; width: 278rpx; height: 278rpx; opacity: .28; pointer-events: none; }
+.detail-page__loading { display: flex; min-height: 76vh; align-items: center; justify-content: center; color: var(--muted-ink); font-size: 27rpx; }
+.detail-page__header, .detail-page__card, .detail-page__local-card, .detail-page__error, .detail-page__edit, .detail-page__delete { position: relative; z-index: 1; }
+.detail-page__type, .detail-page__title, .detail-page__time, .detail-page__label, .detail-page__value, .detail-page__note, .detail-page__local-title, .detail-page__local-text, .detail-page__error { display: block; }
+.detail-page__header { padding: 12rpx 12rpx 30rpx; }
+.detail-page__type-mark { width: 26rpx; height: 26rpx; margin-bottom: 14rpx; border-radius: 50%; background: #8e80ae; }
+.detail-page__type-mark--examination { border-radius: 4rpx; background: #789371; }
+.detail-page__type-mark--treatment { border-radius: 4rpx; background: #d39a66; transform: rotate(45deg); }
+.detail-page__type-mark--surgery { border-radius: 50% 50% 3rpx 3rpx; background: #d77967; }
+.detail-page__type-mark--emotion { background: #b68299; box-shadow: inset 0 0 0 5rpx #fffaf4; }
+.detail-page__type { color: #8b7e73; font-size: 22rpx; letter-spacing: 4rpx; }
+.detail-page__title { margin-top: 12rpx; color: var(--ink); font-family: Georgia, "Songti SC", serif; font-size: 51rpx; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.detail-page__time { margin-top: 13rpx; color: #756a61; font-size: 25rpx; }
+.detail-page__card { padding: 10rpx 28rpx; border: 1rpx solid #dfd5c8; border-radius: var(--radius-card); background: rgba(255,253,248,.94); box-shadow: 0 14rpx 32rpx rgba(90,72,54,.065); }
+.detail-page__items-block { padding: 24rpx 0; border-bottom: 1rpx solid #eee5da; }
+.detail-page__item { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; margin-top: 14rpx; padding: 15rpx 18rpx; border-radius: 18rpx; background: #f4f6f0; }
+.detail-page__item-label, .detail-page__item-source { display: block; }
+.detail-page__item-label { flex: 1; min-width: 0; color: var(--ink); font-size: 25rpx; line-height: 1.5; overflow-wrap: anywhere; }
+.detail-page__item-source { flex: 0 0 auto; color: #85907f; font-size: 19rpx; }
+.detail-page__row { display: grid; grid-template-columns: 190rpx 1fr; gap: 20rpx; padding: 24rpx 0; border-bottom: 1rpx solid #eee5da; }
+.detail-page__row:last-child { border-bottom: 0; }
+.detail-page__label { color: #8b7f75; font-size: 23rpx; line-height: 1.6; }
+.detail-page__value { color: var(--ink); font-size: 25rpx; line-height: 1.6; overflow-wrap: anywhere; }
+.detail-page__note-block { padding: 24rpx 0; }
+.detail-page__note { margin-top: 12rpx; color: var(--ink); font-size: 26rpx; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+.detail-page__local-card { display: flex; gap: 20rpx; margin-top: 24rpx; padding: 24rpx 26rpx; border: 1rpx solid #bdcbb5; border-radius: 28rpx; background: linear-gradient(135deg, #f2f6ee, #fffaf3); }
+.detail-page__lock { position: relative; width: 48rpx; height: 54rpx; flex: 0 0 48rpx; }
+.detail-page__lock::before { content: ''; position: absolute; left: 11rpx; top: 0; width: 24rpx; height: 27rpx; box-sizing: border-box; border: 4rpx solid #789273; border-bottom: 0; border-radius: 16rpx 16rpx 0 0; }
+.detail-page__lock-body { position: absolute; left: 4rpx; bottom: 0; width: 40rpx; height: 32rpx; border-radius: 9rpx; background: #89a084; }
+.detail-page__local-copy { flex: 1; }
+.detail-page__local-title { color: #5e7559; font-size: 25rpx; font-weight: 600; }
+.detail-page__local-text { margin-top: 7rpx; color: #74776d; font-size: 21rpx; line-height: 1.55; }
+.detail-page__error { margin: 20rpx 6rpx 0; color: #a65349; font-size: 24rpx; line-height: 1.55; }
+.detail-page__edit, .detail-page__delete { width: 100%; min-height: 88rpx; border-radius: 26rpx; font-size: 28rpx; line-height: 88rpx; }
+.detail-page__edit { margin-top: 30rpx; background: #887bad; color: #fff; box-shadow: 0 11rpx 22rpx rgba(100,81,137,.18); }
+.detail-page__delete { margin-top: 15rpx; border: 1rpx solid #d5a39a; background: rgba(255,253,248,.56); color: #a55f54; }
+.detail-page__delete[disabled] { opacity: .58; }

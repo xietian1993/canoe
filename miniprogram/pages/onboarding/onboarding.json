@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "乳腺健康记录",
+  "usingComponents": {
+    "privacy-card": "/components/privacy-card/privacy-card",
+    "stage-path": "/components/stage-path/stage-path"
+  }
+}

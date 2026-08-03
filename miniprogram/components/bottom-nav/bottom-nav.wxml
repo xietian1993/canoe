@@ -1,0 +1,27 @@
+<view class="bottom-nav" style="{{safeBottomStyle}}" role="navigation">
+  <button wx:for="{{items}}" wx:key="id" class="bottom-nav__item {{active === item.id ? 'bottom-nav__item--active' : ''}}" data-item="{{item}}" bindtap="onTap" aria-label="{{item.label}}">
+    <view class="bottom-nav__icon" aria-hidden="true">
+      <view wx:if="{{item.iconType === 'journey'}}" class="bottom-nav__journey">
+        <view class="bottom-nav__journey-line"></view>
+        <view class="bottom-nav__journey-stop bottom-nav__journey-stop--start"></view>
+        <view class="bottom-nav__journey-stop bottom-nav__journey-stop--end"></view>
+      </view>
+      <view wx:elif="{{item.iconType === 'calendar'}}" class="bottom-nav__calendar">
+        <view class="bottom-nav__calendar-outline"></view>
+        <view class="bottom-nav__calendar-ring bottom-nav__calendar-ring--left"></view>
+        <view class="bottom-nav__calendar-ring bottom-nav__calendar-ring--right"></view>
+        <view class="bottom-nav__calendar-grid">
+          <view class="bottom-nav__calendar-cell"></view>
+          <view class="bottom-nav__calendar-cell"></view>
+          <view class="bottom-nav__calendar-cell"></view>
+          <view class="bottom-nav__calendar-cell"></view>
+        </view>
+      </view>
+      <view wx:elif="{{item.iconType === 'profile'}}" class="bottom-nav__profile">
+        <view class="bottom-nav__profile-head"></view>
+        <view class="bottom-nav__profile-body"></view>
+      </view>
+    </view>
+    <text class="bottom-nav__label">{{item.label}}</text>
+  </button>
+</view>

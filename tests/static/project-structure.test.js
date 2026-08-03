@@ -1,0 +1,69 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const { verifyProject } = require('../../scripts/verify-miniprogram')
+
+test('native shell declares onboarding and valid miniprogramRoot', () => {
+  const result = verifyProject(path.resolve(__dirname, '../..'))
+  assert.equal(result.ok, true, result.errors.join('\n'))
+  assert.equal(result.pages.includes('pages/onboarding/onboarding'), true)
+  assert.equal(result.pages.length, 13)
+  assert.equal(result.pages.includes('pages/treatment-reminder/treatment-reminder'), true)
+  assert.equal(result.pages.includes('pages/treatment-reminder-detail/treatment-reminder-detail'), true)
+  assert.equal(result.pages.at(-1), 'pages/science-article/science-article')
+})
+
+test('science articles use eight ordinary stage subpackages', () => {
+  const app = JSON.parse(fs.readFileSync(path.join(__dirname, '../../miniprogram/app.json'), 'utf8'))
+  assert.equal(app.subPackages.length, 8)
+  assert.deepEqual(app.subPackages.map((pack) => pack.root), [
+    'subpackages/science-check-waiting',
+    'subpackages/science-diagnosis-understanding',
+    'subpackages/science-treatment-planning',
+    'subpackages/science-preoperative-treatment',
+    'subpackages/science-surgery-recovery',
+    'subpackages/science-radio-chemo-adjuvant',
+    'subpackages/science-long-term-recovery',
+    'subpackages/science-follow-up-life'
+  ])
+  for (const pack of app.subPackages) {
+    assert.deepEqual(pack.pages, ['pages/article/article'])
+    assert.equal(Object.hasOwn(pack, 'independent'), false)
+  }
+})
+
+test('science listening uses the reviewed official WechatSI plugin only', () => {
+  const app = JSON.parse(fs.readFileSync(path.join(__dirname, '../../miniprogram/app.json'), 'utf8'))
+  assert.deepEqual(app.plugins.WechatSI, { version: '0.3.5', provider: 'wx069ba97219f66d99' })
+  assert.equal(Object.keys(app.plugins).length, 1)
+})
+
+test('science library remains static, local and permission free', () => {
+  const source = fs.readdirSync(path.join(__dirname, '../../miniprogram/content/science'))
+    .filter((name) => name.endsWith('.js'))
+    .map((name) => fs.readFileSync(path.join(__dirname, '../../miniprogram/content/science', name), 'utf8'))
+    .join('\n')
+  assert.doesNotMatch(source, /wx\.request|wx\.cloud|web-view|requiredPrivateInfos|setStorage|setStorageSync/)
+})
+
+test('page modules only require paths that resolve to JavaScript files in the WeChat runtime', () => {
+  const pagesRoot = path.join(__dirname, '../../miniprogram/pages')
+  const pageScripts = fs.readdirSync(pagesRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => path.join(pagesRoot, entry.name, `${entry.name}.js`))
+    .filter((filename) => fs.existsSync(filename))
+
+  const unresolvedImports = []
+  for (const filename of pageScripts) {
+    const source = fs.readFileSync(filename, 'utf8')
+    for (const match of source.matchAll(/require\((['"])(\.{1,2}\/[^'"]+)\1\)/g)) {
+      const importPath = path.resolve(path.dirname(filename), match[2])
+      const resolvesToFile = [importPath, `${importPath}.js`]
+        .some((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile())
+      if (!resolvesToFile) unresolvedImports.push(`${path.relative(pagesRoot, filename)}: ${match[2]}`)
+    }
+  }
+
+  assert.deepEqual(unresolvedImports, [])
+})

@@ -1,0 +1,7 @@
+{
+  "usingComponents": {
+    "state-panel": "/components/state-panel/state-panel",
+    "bottom-nav": "/components/bottom-nav/bottom-nav"
+  },
+  "navigationStyle": "custom"
+}

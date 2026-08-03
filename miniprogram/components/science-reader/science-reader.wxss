@@ -1,0 +1,18 @@
+.reader-card { margin-top: 28rpx; padding: 30rpx; border: 1rpx solid #d7cce3; border-radius: 32rpx; background: linear-gradient(145deg, #f2edf8, #fffaf4); box-shadow: 0 14rpx 34rpx rgba(95,78,62,.06); }
+.reader-card__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20rpx; }
+.reader-card__eyebrow, .reader-card__title, .reader-card__boundary, .reader-card__progress text, .reader-card__message text { display: block; }
+.reader-card__eyebrow { color: #7f6c91; font-size: 21rpx; letter-spacing: 2rpx; }
+.reader-card__title { margin-top: 8rpx; color: #413a35; font-size: 29rpx; font-weight: 600; line-height: 1.5; }
+.reader-card__boundary { max-width: 190rpx; color: #82776d; font-size: 20rpx; line-height: 1.5; text-align: right; }
+.reader-card__primary { min-height: 92rpx; margin-top: 24rpx; border-radius: 24rpx; background: #8f7db8; color: #fff; font-size: 27rpx; font-weight: 600; line-height: 92rpx; }
+.reader-card__primary::after, .reader-card__secondary::after, .reader-card__rate::after, .reader-card__retry::after { border: 0; }
+.reader-card__progress { display: flex; justify-content: space-between; gap: 16rpx; margin-top: 20rpx; color: #706778; font-size: 22rpx; line-height: 1.5; }
+.reader-card__transport, .reader-card__rates { display: flex; gap: 12rpx; margin-top: 18rpx; }
+.reader-card__secondary, .reader-card__rate { min-height: 80rpx; margin: 0; border: 1rpx solid #d6c9df; border-radius: 20rpx; background: rgba(255,255,255,.78); color: #62566c; font-size: 23rpx; line-height: 80rpx; }
+.reader-card__secondary { flex: 1; }
+.reader-card__rates { align-items: center; }
+.reader-card__rate-label { flex: 0 0 auto; color: #796e80; font-size: 22rpx; }
+.reader-card__rate { flex: 1; padding: 0 10rpx; }
+.reader-card__rate.is-active { border-color: #8f7db8; background: #ebe5f4; color: #564367; }
+.reader-card__message { margin-top: 18rpx; padding: 20rpx; border-radius: 20rpx; background: #fff8ef; color: #775f55; font-size: 22rpx; line-height: 1.65; }
+.reader-card__retry { min-height: 76rpx; margin-top: 12rpx; border: 1rpx solid #c9b8d4; border-radius: 18rpx; background: #fff; color: #665273; font-size: 22rpx; line-height: 76rpx; }

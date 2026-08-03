@@ -1,0 +1,39 @@
+<view class="companion">
+  <image class="companion__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
+  <view class="companion__header">
+    <text class="companion__eyebrow">不需要表现得很好</text>
+    <text class="companion__title">我在这里陪你</text>
+    <text class="companion__lead">先陪自己慢慢呼吸。你可以只选一种感受，不用解释。</text>
+  </view>
+
+  <view class="companion__feeling-section" role="radiogroup" aria-label="选择现在的感受">
+    <text class="companion__feeling-heading">想被轻轻接住时</text>
+    <view class="companion__feelings">
+      <button wx:for="{{tenderFeelings}}" wx:key="id" class="companion__feeling {{selectedFeelingId === item.id ? 'companion__feeling--active' : ''}}" data-feeling-id="{{item.id}}" bindtap="onFeelingSelect" aria-checked="{{selectedFeelingId === item.id}}">{{item.label}}</button>
+    </view>
+    <text class="companion__feeling-heading companion__feeling-heading--steady">此刻有一点安稳时</text>
+    <view class="companion__feelings">
+      <button wx:for="{{steadyFeelings}}" wx:key="id" class="companion__feeling companion__feeling--steady {{selectedFeelingId === item.id ? 'companion__feeling--steady-active' : ''}}" data-feeling-id="{{item.id}}" bindtap="onFeelingSelect" aria-checked="{{selectedFeelingId === item.id}}">{{item.label}}</button>
+    </view>
+  </view>
+
+  <view class="companion__care-card">
+    <companion-card pose="{{care.pose}}" title="{{care.label}}" description="{{care.copy}}" />
+  </view>
+  <text wx:if="{{saveNotice}}" class="companion__save-notice" role="status">{{saveNotice}}</text>
+
+  <view class="companion__quiet-card">
+    <text class="companion__quiet-title">{{care.guidanceTitle}}</text>
+    <text class="companion__quiet-copy">{{care.guidanceCopy}}</text>
+  </view>
+
+  <view class="companion__urgent-card companion__urgent-card--{{care.supportTone}}">
+    <text class="companion__urgent-title">{{care.supportTitle}}</text>
+    <text class="companion__urgent-copy">{{care.supportCopy}}</text>
+  </view>
+
+  <view class="companion__support-note">
+    <text>任何时候想多一双耳朵，都可以联系 12356 全国统一心理援助热线；若需要有人来到身边，也可以联系信任的人、当地急救服务或就近医疗机构。</text>
+  </view>
+  <bottom-nav active="journey" bind:select="onNavSelect" />
+</view>

@@ -1,0 +1,491 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const crypto = require('node:crypto')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { spawnSync } = require('node:child_process')
+
+const projectRoot = path.resolve(__dirname, '../..')
+const verifierPath = path.join(projectRoot, 'scripts/verify-miniprogram.js')
+const {
+  extractJsStringLiterals,
+  REQUIRED_BOUNDARY_COPY,
+  scanMiniProgram
+} = require('../../scripts/verify-miniprogram')
+
+test('science packs avoid prohibited medical claims and oversized paragraphs', () => {
+  const scienceRoot = path.join(projectRoot, 'miniprogram/content/science')
+  const packFiles = fs.readdirSync(scienceRoot)
+    .filter((name) => name.endsWith('.js') && !['science-sources.js', 'create-article.js', 'index.js'].includes(name))
+  const source = packFiles.map((name) => fs.readFileSync(path.join(scienceRoot, name), 'utf8')).join('\n')
+
+  assert.doesNotMatch(source, /专家审核|保证治愈|最佳方案|包治|百分之百治愈/)
+  const { STAGE_SCIENCE_PACKS } = require('../../miniprogram/content/science')
+  for (const article of STAGE_SCIENCE_PACKS.flatMap((pack) => pack.articles)) {
+    for (const section of article.sections) {
+      for (const paragraph of section.paragraphs) assert.ok(paragraph.length <= 450)
+    }
+  }
+})
+
+function makeFixture() {
+  const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'canoe-safety-'))
+  fs.cpSync(path.join(projectRoot, 'project.config.json'), path.join(fixtureRoot, 'project.config.json'))
+  fs.cpSync(path.join(projectRoot, 'miniprogram'), path.join(fixtureRoot, 'miniprogram'), { recursive: true })
+  return fixtureRoot
+}
+
+function removeFixture(fixtureRoot) {
+  fs.rmSync(fixtureRoot, { recursive: true, force: true })
+}
+
+test('registered mini-program UI exposes required boundaries without out-of-scope controls', () => {
+  const result = scanMiniProgram(projectRoot)
+  const appConfig = JSON.parse(fs.readFileSync(path.join(projectRoot, 'miniprogram/app.json'), 'utf8'))
+  const appSource = fs.readFileSync(path.join(projectRoot, 'miniprogram/app.js'), 'utf8')
+
+  assert.deepEqual(result.missingRequiredCopy, [])
+  assert.deepEqual(result.missingLocalClearPages, [])
+  assert.deepEqual(result.forbiddenCopy, [])
+  assert.deepEqual(result.legacyLanguageCopy, [])
+  for (const copy of [
+    '乳腺健康记录',
+    '无论你正在筛查、等待结果、接受治疗或进入随访',
+    '我现在所处的阶段',
+    '先选择你现在所处的阶段',
+    '我们不会自动替你同意'
+  ]) {
+    assert.equal(REQUIRED_BOUNDARY_COPY.includes(copy), true, `missing inclusive boundary: ${copy}`)
+  }
+  assert.equal(result.missingOnboardingGuideAction, false)
+  assert.deepEqual(result.registeredPages, [
+    'pages/onboarding/onboarding',
+    'pages/journey/journey',
+    'pages/stage-detail/stage-detail',
+    'pages/progress/progress',
+    'pages/companion/companion',
+    'pages/profile/profile',
+    'pages/privacy/privacy',
+    'pages/treatment-calendar/treatment-calendar',
+    'pages/treatment-record/treatment-record',
+    'pages/treatment-record-detail/treatment-record-detail',
+    'pages/treatment-reminder/treatment-reminder',
+    'pages/treatment-reminder-detail/treatment-reminder-detail',
+    'pages/science-article/science-article'
+  ])
+  assert.equal(result.registeredComponents.length, 7)
+  assert.equal(result.assets.length, 11)
+  assert.equal(Object.hasOwn(appConfig, 'permission'), false)
+  assert.equal(Object.hasOwn(appConfig, 'requiredPrivateInfos'), false)
+  assert.doesNotMatch(appSource, /wx\.cloud|cloud\.init|supportGroupCloudEnabled/)
+})
+
+test('scanner rejects outdated journey language even when it is not interactive', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const fixturePage = path.join(fixtureRoot, 'miniprogram/pages/journey/journey.wxml')
+    fs.appendFileSync(fixturePage, '\n<text>返回旅程</text>\n')
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.legacyLanguageCopy, ['旅程'])
+    assert.match(result.errors.join('\n'), /Outdated user-facing language: 旅程/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner reports an available forbidden control in a registered page fixture', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const fixturePage = path.join(fixtureRoot, 'miniprogram/pages/journey/journey.wxml')
+    fs.appendFileSync(fixturePage, '\n<button bindtap="openChat">私聊</button>\n')
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.forbiddenCopy, ['私聊'])
+    assert.match(result.errors.join('\n'), /Forbidden available UI control: 私聊/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner treats event-bound generic WXML elements as interactive controls', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const fixturePage = path.join(fixtureRoot, 'miniprogram/pages/journey/journey.wxml')
+    fs.appendFileSync(fixturePage, '\n<view bindtap="openChat">私聊</view>\n<view>不提供医院排名</view>\n')
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.forbiddenCopy, ['私聊'])
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner evaluates nested and sibling interactive controls with descendant text and attributes', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const fixturePage = path.join(fixtureRoot, 'miniprogram/pages/journey/journey.wxml')
+    fs.appendFileSync(fixturePage, [
+      '',
+      '<view class="wrapper">',
+      '  <text>普通说明</text>',
+      '  <button><view><text>私聊</text></view></button>',
+      '  <button aria-label="用药推荐"><text>了解更多</text></button>',
+      '  <view bindtap="openDoctor"><text>医生推荐</text></view>',
+      '  <button><text>添加微信</text></button>',
+      '</view>',
+      ''
+    ].join('\n'))
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.forbiddenCopy, ['医生推荐', '添加微信', '用药推荐', '私聊'].sort())
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner handles unclosed WXML deterministically and still inspects completed nested controls', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const fixturePage = path.join(fixtureRoot, 'miniprogram/pages/journey/journey.wxml')
+    fs.appendFileSync(fixturePage, '\n<view><button><text>私聊</text></button><view bindtap="rank">医院排名')
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.forbiddenCopy, ['医院排名', '私聊'].sort())
+    assert.doesNotMatch(result.errors.join('\n'), /Unable to inspect source|Invalid or missing JSON/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner finds forbidden literals in registered component JavaScript but ignores comments', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const fixtureScript = path.join(fixtureRoot, 'miniprogram/components/bottom-nav/bottom-nav.js')
+    fs.appendFileSync(fixtureScript, "\n// 医院排名 is not a control here\nthis.setData({ label: '医生推荐' })\nwx.showActionSheet({ itemList: ['用药推荐'] })\n")
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.forbiddenCopy, ['医生推荐', '用药推荐'])
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner decodes escaped JavaScript strings and traverses template expressions', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const fixtureScript = path.join(fixtureRoot, 'miniprogram/components/bottom-nav/bottom-nav.js')
+    fs.appendFileSync(fixtureScript, [
+      '',
+      "this.setData({ label: '\\u533b\\u751f\\u63a8\\u8350' })",
+      "wx.showActionSheet({ itemList: ['\\u{533b}\\u{751f}\\u{63a8}\\u{8350}'] })",
+      "const quoted = '前缀\\'\\u533b\\u751f\\u63a8\\u8350'",
+      "const templated = `前缀${'\\u533b\\u751f\\u63a8\\u8350'}后缀`",
+      "const adjacent = '\\u533b\\u751f' + `推荐`",
+      '// 医院排名 should remain a comment',
+      ''
+    ].join('\n'))
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.forbiddenCopy, ['医生推荐'])
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('literal decoder handles ECMAScript escapes and malformed escape sequences without evaluation', () => {
+  const source = [
+    "const basic = '\\x41\\u0042\\u{43}\\n\\t\\\\\\'\\\"'",
+    "const continued = '医\\",
+    "生推荐'",
+    "const malformed = '\\u{not}'"
+  ].join('\n')
+
+  const values = extractJsStringLiterals(source)
+
+  assert.equal(values[0], "ABC\n\t\\'\"")
+  assert.equal(values.includes('医生推荐'), true)
+  assert.equal(values.includes('u{not}'), true)
+})
+
+test('required boundary copy inside a WXML comment does not satisfy the scanner', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const onboardingWxml = path.join(fixtureRoot, 'miniprogram/pages/onboarding/onboarding.wxml')
+    const source = fs.readFileSync(onboardingWxml, 'utf8')
+    fs.writeFileSync(onboardingWxml, source.replace('这里不是诊疗工具', '<!-- 这里不是诊疗工具 -->'))
+    const privacyWxml = path.join(fixtureRoot, 'miniprogram/pages/privacy/privacy.wxml')
+    const privacySource = fs.readFileSync(privacyWxml, 'utf8')
+    fs.writeFileSync(privacyWxml, privacySource.replace('这里不是诊疗工具', '<!-- 这里不是诊疗工具 -->'))
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.missingRequiredCopy, ['这里不是诊疗工具'])
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner requires the registered companion component to disclose its platform identity', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const companionCard = path.join(fixtureRoot, 'miniprogram/components/companion-card/companion-card.wxml')
+    const source = fs.readFileSync(companionCard, 'utf8')
+    fs.writeFileSync(companionCard, source.replace('平台虚拟陪伴员', ''))
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.missingRequiredCopy, ['平台虚拟陪伴员'])
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner requires the user-facing local data clear entry on onboarding and profile', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const onboardingPage = path.join(fixtureRoot, 'miniprogram/pages/onboarding/onboarding.wxml')
+    const source = fs.readFileSync(onboardingPage, 'utf8')
+    fs.writeFileSync(onboardingPage, source.replaceAll('清除本机数据', ''))
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.missingRequiredCopy, [])
+    assert.deepEqual(result.missingLocalClearPages, ['pages/onboarding/onboarding'])
+    assert.match(result.errors.join('\n'), /Missing local clear action: pages\/onboarding\/onboarding/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner rejects an onboarding clear label whose tap binding was removed', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const onboardingPage = path.join(fixtureRoot, 'miniprogram/pages/onboarding/onboarding.wxml')
+    const source = fs.readFileSync(onboardingPage, 'utf8')
+    const mutated = source.replace('bindtap="onClearLocalData"', '')
+    assert.match(mutated, /清除本机数据/)
+    fs.writeFileSync(onboardingPage, mutated)
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.missingLocalClearPages, ['pages/onboarding/onboarding'])
+    assert.match(result.errors.join('\n'), /Missing local clear action: pages\/onboarding\/onboarding/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner rejects onboarding guidance whose visible skip control lost its action', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const onboardingPage = path.join(fixtureRoot, 'miniprogram/pages/onboarding/onboarding.wxml')
+    const source = fs.readFileSync(onboardingPage, 'utf8')
+    const mutated = source.replace('bindtap="onSkipGuide"', '')
+    assert.match(mutated, /跳过引导/)
+    fs.writeFileSync(onboardingPage, mutated)
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.equal(result.missingOnboardingGuideAction, true)
+    assert.match(result.errors.join('\n'), /Missing actionable onboarding guide skip/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner rejects a profile clear label bound to the wrong tap handler', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const progressPage = path.join(fixtureRoot, 'miniprogram/pages/profile/profile.wxml')
+    const source = fs.readFileSync(progressPage, 'utf8')
+    const mutated = source.replace('bindtap="onClearLocalData"', 'bind:tap="onSomethingElse"')
+    assert.match(mutated, /清除本机数据/)
+    fs.writeFileSync(progressPage, mutated)
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.missingLocalClearPages, ['pages/profile/profile'])
+    assert.match(result.errors.join('\n'), /Missing local clear action: pages\/profile\/profile/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner accepts the colon-form tap binding for an actionable clear control', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const progressPage = path.join(fixtureRoot, 'miniprogram/pages/profile/profile.wxml')
+    const source = fs.readFileSync(progressPage, 'utf8')
+    fs.writeFileSync(progressPage, source.replace('bindtap="onClearLocalData"', 'bind:tap="onClearLocalData"'))
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.deepEqual(result.missingLocalClearPages, [])
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner follows nested usingComponents before scanning component controls', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const onboardingConfigPath = path.join(fixtureRoot, 'miniprogram/pages/onboarding/onboarding.json')
+    const onboardingConfig = JSON.parse(fs.readFileSync(onboardingConfigPath, 'utf8'))
+    delete onboardingConfig.usingComponents['privacy-card']
+    fs.writeFileSync(onboardingConfigPath, JSON.stringify(onboardingConfig))
+    const stagePathConfig = path.join(fixtureRoot, 'miniprogram/components/stage-path/stage-path.json')
+    fs.writeFileSync(stagePathConfig, JSON.stringify({
+      component: true,
+      usingComponents: { 'privacy-card': '../privacy-card/privacy-card' }
+    }))
+    fs.appendFileSync(path.join(fixtureRoot, 'miniprogram/components/privacy-card/privacy-card.wxml'), '\n<view catch:tap="openChat">私聊</view>\n')
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.equal(result.registeredComponents.length, 7)
+    assert.deepEqual(result.forbiddenCopy, ['私聊'])
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner rejects symlinks in mini-program packages and prototype trees', (t) => {
+  const packageFixture = makeFixture()
+  const prototypeFixture = fs.mkdtempSync(path.join(os.tmpdir(), 'canoe-prototype-link-'))
+  const target = path.join(os.tmpdir(), `canoe-link-target-${process.pid}`)
+  try {
+    fs.writeFileSync(target, 'outside')
+    try {
+      fs.symlinkSync(target, path.join(packageFixture, 'miniprogram', 'outside-link'))
+      fs.mkdirSync(path.join(prototypeFixture, 'prototypes/mvp/mobile'), { recursive: true })
+      fs.symlinkSync(target, path.join(prototypeFixture, 'prototypes/mvp/mobile/outside.png'))
+    } catch (error) {
+      t.skip(`symlink fixture unsupported on this platform: ${error.code || error.message}`)
+      return
+    }
+
+    const packageResult = scanMiniProgram(packageFixture, { prototypeManifest: {} })
+    const prototypeResult = scanMiniProgram(prototypeFixture, { inspectMiniProgram: false, prototypeManifest: {} })
+    const expectedLinkResult = scanMiniProgram(prototypeFixture, {
+      inspectMiniProgram: false,
+      prototypeManifest: { 'prototypes/mvp/mobile/outside.png': 'a'.repeat(64) }
+    })
+
+    assert.match(packageResult.errors.join('\n'), /Symlink not allowed in mini-program package/)
+    assert.match(prototypeResult.errors.join('\n'), /Symlink not allowed in prototype assets/)
+    assert.match(expectedLinkResult.errors.join('\n'), /Symlink not allowed in prototype assets/)
+    assert.doesNotMatch(expectedLinkResult.errors.join('\n'), /Prototype SHA-256 mismatch/)
+  } finally {
+    removeFixture(packageFixture)
+    removeFixture(prototypeFixture)
+    fs.rmSync(target, { force: true })
+  }
+})
+
+test('scanner rejects unsafe and duplicate injected prototype manifest paths', () => {
+  const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'canoe-prototype-manifest-'))
+  try {
+    const result = scanMiniProgram(fixtureRoot, {
+      inspectMiniProgram: false,
+      prototypeManifest: [
+        ['prototypes/mvp/mobile/reference.png', 'a'.repeat(64)],
+        ['prototypes/mvp/mobile/reference.png', 'a'.repeat(64)],
+        ['prototypes/mvp/../escape.png', 'b'.repeat(64)],
+        ['/tmp/absolute.png', 'c'.repeat(64)]
+      ]
+    })
+
+    assert.match(result.errors.join('\n'), /Duplicate prototype manifest path/)
+    assert.match(result.errors.join('\n'), /Invalid prototype manifest path/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner does not read a symlinked registered component configuration', (t) => {
+  const fixtureRoot = makeFixture()
+  const target = path.join(os.tmpdir(), `canoe-component-json-${process.pid}`)
+  try {
+    fs.writeFileSync(target, '{ malformed external JSON')
+    const componentJson = path.join(fixtureRoot, 'miniprogram/components/stage-path/stage-path.json')
+    fs.rmSync(componentJson)
+    try {
+      fs.symlinkSync(target, componentJson)
+    } catch (error) {
+      t.skip(`symlink fixture unsupported on this platform: ${error.code || error.message}`)
+      return
+    }
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.match(result.errors.join('\n'), /Symlink not allowed/)
+    assert.doesNotMatch(result.errors.join('\n'), /Invalid or missing JSON/)
+  } finally {
+    removeFixture(fixtureRoot)
+    fs.rmSync(target, { force: true })
+  }
+})
+
+test('scanner rejects a component inventory that is not registered by the five pages', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const pageConfig = path.join(fixtureRoot, 'miniprogram/pages/onboarding/onboarding.json')
+    const config = JSON.parse(fs.readFileSync(pageConfig, 'utf8'))
+    delete config.usingComponents['privacy-card']
+    fs.writeFileSync(pageConfig, JSON.stringify(config))
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.match(result.errors.join('\n'), /Registered components must be exactly the seven MVP components/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner detects prototype PNG tampering against an injected immutable manifest', () => {
+  const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'canoe-prototype-'))
+  try {
+    const relativeFile = 'prototypes/mvp/mobile/reference.png'
+    const target = path.join(fixtureRoot, relativeFile)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.writeFileSync(target, 'changed-by-fixture')
+    const expectedHash = crypto.createHash('sha256').update('accepted-at-779aad8').digest('hex')
+
+    const result = scanMiniProgram(fixtureRoot, {
+      inspectMiniProgram: false,
+      prototypeManifest: { [relativeFile]: expectedHash }
+    })
+
+    assert.match(result.errors.join('\n'), /Prototype SHA-256 mismatch: prototypes\/mvp\/mobile\/reference\.png/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('verifier CLI prints deterministic handoff counts and pass result', () => {
+  const run = spawnSync(process.execPath, [verifierPath], {
+    cwd: projectRoot,
+    encoding: 'utf8'
+  })
+
+  assert.equal(run.status, 0, run.stderr)
+  assert.match(run.stdout, /^pages=13$/m)
+  assert.match(run.stdout, /^components=7$/m)
+  assert.match(run.stdout, /^assets=11$/m)
+  assert.match(run.stdout, /^package_bytes=\d+$/m)
+  assert.match(run.stdout, /^science_assets=61$/m)
+  assert.match(run.stdout, /^science_stages=8$/m)
+  assert.match(run.stdout, /^science_articles=61$/m)
+  assert.match(run.stdout, /^science_sources=30$/m)
+  assert.match(run.stdout, /^prototype_assets=17$/m)
+  assert.match(run.stdout, /^RESULT=PASS$/m)
+})

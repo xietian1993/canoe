@@ -1,0 +1,8 @@
+{
+  "name": "canoe-miniprogram",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "verify": "node scripts/verify-miniprogram.js"
+  }
+}

@@ -1,0 +1,62 @@
+<view class="detail-page reminder-detail">
+  <image class="detail-page__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
+
+  <view wx:if="{{viewState === 'loading'}}" class="detail-page__loading" role="status">正在打开这项安排…</view>
+  <state-panel wx:elif="{{viewState === 'error'}}" mode="error" title="未来安排暂时无法显示" description="{{errorMessage}}" bind:retry="onRetry" />
+
+  <block wx:else>
+    <view class="detail-page__header">
+      <view class="detail-page__type-mark detail-page__type-mark--{{reminder.eventType}}"></view>
+      <text class="detail-page__type">{{display.statusLabel}} · {{display.typeLabel}}</text>
+      <text class="detail-page__title">{{display.title}}</text>
+      <text class="detail-page__time">{{display.dateTimeLabel}}</text>
+    </view>
+
+    <view class="detail-page__card reminder-detail__card">
+      <view class="detail-page__row">
+        <text class="detail-page__label">所处治疗阶段</text>
+        <text class="detail-page__value">{{display.stageLabel}}</text>
+      </view>
+      <view wx:for="{{display.fields}}" wx:key="label" class="detail-page__row">
+        <text class="detail-page__label">{{item.label}}</text>
+        <text class="detail-page__value">{{item.value}}</text>
+      </view>
+      <view class="detail-page__row">
+        <text class="detail-page__label">提醒时间</text>
+        <text class="detail-page__value">{{display.alarmLabel}}</text>
+      </view>
+      <view wx:if="{{display.note}}" class="detail-page__note-block">
+        <text class="detail-page__label">补充说明</text>
+        <text class="detail-page__note">{{display.note}}</text>
+      </view>
+    </view>
+
+    <view class="detail-page__local-card">
+      <view class="detail-page__lock"><view class="detail-page__lock-body"></view></view>
+      <view class="detail-page__local-copy">
+        <text class="detail-page__local-title">未来安排只保存在当前设备</text>
+        <text class="detail-page__local-text">加入手机日历是一次单独操作；之后修改或取消本机安排，不会自动修改手机日历中的事项。</text>
+      </view>
+    </view>
+
+    <view wx:if="{{calendarRecovery}}" class="reminder-detail__calendar-state reminder-detail__calendar-state--{{calendarRecovery.kind}}">
+      <view class="reminder-detail__bell"><view></view></view>
+      <view class="reminder-detail__recovery-copy">
+        <text class="reminder-detail__recovery-title">{{calendarRecovery.title}}</text>
+        <text class="reminder-detail__recovery-message">{{calendarRecovery.message}}</text>
+        <button wx:if="{{calendarRecovery.primaryAction === 'settings'}}" class="reminder-detail__recovery-action" bindtap="onOpenMiniProgramSettings">打开小程序设置</button>
+        <button wx:elif="{{calendarRecovery.primaryAction === 'retry'}}" class="reminder-detail__recovery-action" bindtap="onRetryPhoneCalendar">重新加入手机日历</button>
+        <button wx:if="{{calendarRecovery.kind === 'added' && !notificationHelpVisible}}" class="reminder-detail__help-action" bindtap="onShowNotificationHelp">没有收到日历提醒？</button>
+        <text wx:if="{{calendarRecovery.secondaryHint && (calendarRecovery.kind !== 'added' || notificationHelpVisible)}}" class="reminder-detail__recovery-hint">{{calendarRecovery.secondaryHint}}</text>
+      </view>
+    </view>
+
+    <text wx:if="{{actionMessage}}" class="reminder-detail__message" role="status">{{actionMessage}}</text>
+    <text wx:if="{{actionError}}" class="detail-page__error" role="alert">{{actionError}}</text>
+
+    <button class="detail-page__edit reminder-detail__calendar" loading="{{isAddingCalendar}}" disabled="{{isAddingCalendar || reminder.status !== 'active'}}" bindtap="onAddToPhoneCalendar">添加到手机日历并提醒</button>
+    <button class="reminder-detail__convert" bindtap="onConvertToRecord">按实际情况记为已发生</button>
+    <button class="reminder-detail__edit" disabled="{{reminder.status !== 'active'}}" bindtap="onEdit">修改本机安排</button>
+    <button class="detail-page__delete" loading="{{isCancelling}}" disabled="{{isCancelling || reminder.status !== 'active'}}" bindtap="onCancel">取消本机安排</button>
+  </block>
+</view>

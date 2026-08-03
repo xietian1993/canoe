@@ -1,0 +1,8 @@
+.privacy-card { display: flex; align-items: center; gap: 22rpx; padding: 28rpx; border: 1rpx solid #e5ded1; border-radius: 28rpx; background: #fffdf8; }
+.privacy-card--compact { padding: 22rpx; }
+.privacy-card__copy { flex: 1; }
+.privacy-card__title, .privacy-card__description { display: block; }
+.privacy-card__title { color: #4c4138; font-size: 27rpx; font-weight: 600; }
+.privacy-card__description { margin-top: 8rpx; color: #75695f; font-size: 23rpx; line-height: 1.55; }
+.privacy-card__check { flex: none; width: 88rpx; min-width: 88rpx; height: 88rpx; min-height: 88rpx; padding: 0; border: 2rpx solid #b6adcf; border-radius: 50%; background: #fff; color: #fff; font-size: 34rpx; line-height: 80rpx; }
+.privacy-card__check--on { border-color: #8d82b5; background: #8d82b5; }
