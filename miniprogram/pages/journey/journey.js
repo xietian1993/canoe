@@ -6,6 +6,9 @@ const { getJourneyRepository } = require('../../repositories/journey-repository'
 const { getHealthEventRepository } = require('../../repositories/health-event-repository')
 const { isAcceptedConsent } = require('../../domain/consent')
 const { selectFeeling } = require('../../domain/companion-state')
+const { buildPetTaskView, selectPetReply } = require('../../domain/pet-companion')
+const { getPetRepository } = require('../../repositories/pet-repository')
+const { getTreatmentReminderRepository } = require('../../repositories/treatment-reminder-repository')
 const { resolveHeaderTopPx } = require('../../utils/safe-area')
 
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
@@ -106,12 +109,54 @@ function buildJourneyCompanion(storedFeeling) {
   }
 }
 
-function createJourneyController(options) {
-  const repository = options && options.repository
-  const healthRepository = options && options.healthRepository
+async function loadJourneyPetFollow(options) {
+  if (!options.includePetPrompt || !options.petRepository || !options.reminderRepository) return null
+  try {
+    const [profile, progress, history, reminders] = await Promise.all([
+      options.petRepository.getProfile(),
+      options.petRepository.getProgress(),
+      options.petRepository.getDialogueHistory(),
+      options.reminderRepository.listReminders()
+    ])
+    if (![profile, progress, history, reminders].every((result) => result && result.ok === true)) return null
+    const tasks = buildPetTaskView(reminders.data, options.now, history.data.snoozedReminders)
+    const task = tasks.find((item) => item.scheduledAt >= options.now && item.scheduledAt <= options.now + 24 * 60 * 60 * 1000)
+    if (!task) return { nickname: profile.data.nickname, petPrompt: false }
+    const reply = selectPetReply({
+      nickname: profile.data.nickname,
+      intent: 'today-plan',
+      stageId: options.stageId,
+      eventType: task.eventType,
+      taskState: task.taskState,
+      feelingId: null,
+      timeBand: new Date(options.now).getHours() < 18 ? 'morning' : 'evening',
+      recordCount: progress.data.processedEventIds.length
+    }, { entries: history.data.entries, now: options.now })
+    if (!reply.ok) return { nickname: profile.data.nickname, petPrompt: false }
+    try {
+      await options.petRepository.recordReply(reply.data.replyId)
+    } catch (error) {
+      // The prompt remains useful even if its local cooldown history cannot be written.
+    }
+    return {
+      nickname: profile.data.nickname,
+      copy: reply.data.text,
+      petPrompt: true
+    }
+  } catch (error) {
+    return null
+  }
+}
+
+function createJourneyController(options = {}) {
+  const repository = options.repository
+  const healthRepository = options.healthRepository
+  const petRepository = options.petRepository
+  const reminderRepository = options.reminderRepository
+  const now = typeof options.now === 'function' ? options.now : Date.now
 
   return {
-    async load() {
+    async load(loadOptions = {}) {
       const profileResult = await safelyCall(repository, 'getProfile', '暂时没能读取你的阶段记录，请重新加载。')
       if (!profileResult.ok) return profileResult
       if (!profileCanEnterJourney(profileResult.data)) {
@@ -125,6 +170,13 @@ function createJourneyController(options) {
       const companionFeeling = await loadOptionalCompanionFeeling(repository)
 
       const currentStage = getCanonicalStage(profileResult.data.stageId)
+      const petFollow = await loadJourneyPetFollow({
+        includePetPrompt: loadOptions.includePetPrompt === true,
+        petRepository,
+        reminderRepository,
+        now: now(),
+        stageId: currentStage.id
+      })
       return {
         ok: true,
         data: {
@@ -132,7 +184,7 @@ function createJourneyController(options) {
           currentStage,
           stages: buildJourneyViewModel(STAGES, currentStage.id),
           latestRecord: emotionPreview(latestEmotionEvent(recordsResult.data)),
-          companion: buildJourneyCompanion(companionFeeling)
+          companion: Object.assign(buildJourneyCompanion(companionFeeling), petFollow || {})
         }
       }
     }
@@ -154,6 +206,11 @@ function createJourneyPageDefinition(options) {
   const getHealthRepository = options && typeof options.getHealthEventRepository === 'function'
     ? options.getHealthEventRepository
     : getHealthEventRepository
+  const getPet = options && typeof options.getPetRepository === 'function' ? options.getPetRepository : getPetRepository
+  const getReminders = options && typeof options.getTreatmentReminderRepository === 'function'
+    ? options.getTreatmentReminderRepository
+    : getTreatmentReminderRepository
+  const now = options && typeof options.now === 'function' ? options.now : Date.now
   const navigateTo = options && typeof options.navigateTo === 'function'
     ? options.navigateTo
     : (navigationOptions) => callWx('navigateTo', navigationOptions)
@@ -200,8 +257,11 @@ function createJourneyPageDefinition(options) {
       this.setData({ viewState: 'loading', errorMessage: '' })
       const result = await createJourneyController({
         repository: getRepository(),
-        healthRepository: getHealthRepository()
-      }).load()
+        healthRepository: getHealthRepository(),
+        petRepository: getPet(),
+        reminderRepository: getReminders(),
+        now
+      }).load({ includePetPrompt: !this._petPrompted })
       if (token !== this._loadToken) return
 
       if (!result.ok) {
@@ -212,6 +272,7 @@ function createJourneyPageDefinition(options) {
         callWx('reLaunch', { url: ONBOARDING_ROUTE })
         return
       }
+      if (result.data.companion.petPrompt) this._petPrompted = true
       this.setData({
         viewState: result.data.latestRecord ? 'success' : 'empty',
         stages: result.data.stages,

@@ -1,0 +1,25 @@
+.pet-profile { min-height: 100vh; box-sizing: border-box; padding: 34rpx 30rpx 70rpx; background: linear-gradient(180deg, #f7f0e6, #f3edf6 58%, #f8f3ea); }
+.pet-profile__hero { text-align: center; }
+.pet-profile__title, .pet-profile__subtitle, .pet-profile__label, .pet-profile__hint, .pet-profile__notice, .pet-profile__heading, .pet-profile__summary, .pet-profile__reward-name, .pet-profile__reward-count { display: block; }
+.pet-profile__title { margin-top: -20rpx; color: #4f433b; font-family: Georgia, "Songti SC", serif; font-size: var(--font-42); font-weight: 600; }
+.pet-profile__subtitle { margin-top: 8rpx; color: #86758d; font-size: var(--font-22); letter-spacing: 2rpx; }
+.pet-profile__card, .pet-profile__identity, .pet-profile__state { margin-top: 26rpx; padding: 28rpx; border: 1rpx solid #d8cedc; border-radius: var(--radius-card); background: rgba(255,253,248,.9); }
+.pet-profile__label, .pet-profile__heading { color: #564a42; font-size: var(--font-29); font-weight: 600; }
+.pet-profile__input { min-height: var(--touch-target); margin-top: 14rpx; padding: 0 22rpx; border: 2rpx solid #cfc2d5; border-radius: 22rpx; background: #fff; color: #4e433d; font-size: var(--font-28); }
+.pet-profile__hint, .pet-profile__summary { margin-top: 9rpx; color: #7b6f67; font-size: var(--font-22); line-height: 1.55; }
+.pet-profile__switch-row { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; margin-top: 30rpx; padding-top: 24rpx; border-top: 1rpx solid #e3dce5; }
+.pet-profile__switch-row > view { flex: 1; }
+.pet-profile__save, .pet-profile__back { min-height: var(--touch-target); margin-top: 28rpx; border-radius: 99rpx; background: #8f7aa3; color: #fff; font-size: var(--font-26); font-weight: 600; line-height: var(--touch-target); }
+.pet-profile__notice { margin-top: 14rpx; color: #796780; font-size: var(--font-22); text-align: center; }
+.pet-profile__rewards { margin-top: 20rpx; }
+.pet-profile__reward { display: flex; align-items: center; justify-content: space-between; gap: 18rpx; margin-top: 12rpx; padding: 20rpx; border-radius: 20rpx; background: #f0ece8; opacity: .66; }
+.pet-profile__reward--unlocked { background: #edf2e8; opacity: 1; }
+.pet-profile__reward-name { color: #554a43; font-size: var(--font-25); font-weight: 600; }
+.pet-profile__reward-count { margin-top: 5rpx; color: #84786f; font-size: var(--font-20); }
+.pet-profile__reward-state { color: #7f6d87; font-size: var(--font-22); white-space: nowrap; }
+.pet-profile__reward--unlocked .pet-profile__reward-state { color: #63775e; }
+.pet-profile__identity { color: #6f655e; font-size: var(--font-23); line-height: 1.68; }
+.pet-profile__identity .pet-profile__heading { margin-bottom: 12rpx; }
+.pet-profile__back { width: 100%; background: #fffdf9; color: #705f7a; border: 1rpx solid #cfc2d5; }
+.pet-profile__state { color: #655a53; font-size: var(--font-25); line-height: 1.6; text-align: center; }
+.pet-profile__state button { min-height: var(--touch-target); margin-top: 20rpx; border-radius: 99rpx; background: #8f7aa3; color: #fff; font-size: var(--font-25); line-height: var(--touch-target); }

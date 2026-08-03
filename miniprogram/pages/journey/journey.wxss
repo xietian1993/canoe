@@ -269,6 +269,16 @@ button::after { border: 0; }
 }
 /* companion-motion:end */
 
+.journey__mascot-name {
+  display: block;
+  margin-top: -10rpx;
+  color: #5d5067;
+  font-size: var(--font-19);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}
+
 .journey__mascot-copy {
   display: block;
   margin-top: -8rpx;
@@ -281,6 +291,8 @@ button::after { border: 0; }
   line-height: 1.15;
   box-shadow: 0 5rpx 12rpx rgba(91, 77, 61, .08);
 }
+
+.journey__mascot-name + .journey__mascot-copy { margin-top: 2rpx; }
 
 .journey__mascot--1 { left: 184rpx; top: 902rpx; }
 .journey__mascot--2 { left: 435rpx; top: 810rpx; }

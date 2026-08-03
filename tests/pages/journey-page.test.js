@@ -210,3 +210,48 @@ test('journey treats v2 migration or read failure as a visible load error', asyn
   assert.equal(result.ok, false)
   assert.equal(result.error.message, '迁移暂未完成')
 })
+
+test('journey reuses its existing mascot for one session-scoped pet prompt within 24 hours', async () => {
+  const shown = []
+  const repository = {
+    getProfile: async () => ({ ok: true, data: {
+      stageId: 'surgery-recovery',
+      consent: { accepted: true, version: 'v1', updatedAt: 1 }
+    } }),
+    getCompanionFeeling: async () => ({ ok: true, data: null })
+  }
+  const healthRepository = {
+    migrateLegacyJourneyRecords: async () => ({ ok: true, data: { migrated: 0 } }),
+    listHealthEvents: async () => ({ ok: true, data: [] })
+  }
+  const now = new Date(2026, 7, 3, 10).getTime()
+  const petRepository = {
+    getProfile: async () => ({ ok: true, data: { nickname: '阿福', reducedMotion: false } }),
+    getProgress: async () => ({ ok: true, data: { processedEventIds: [] } }),
+    getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+    recordReply: async (replyId) => { shown.push(replyId); return { ok: true, data: {} } }
+  }
+  const reminderRepository = {
+    listReminders: async () => ({ ok: true, data: [{
+      reminderId: 'rmd_20260803_journey123',
+      eventType: 'examination',
+      scheduledAt: new Date(2026, 7, 4, 8).getTime(),
+      localDate: '2026-08-04',
+      localTime: '08:00',
+      status: 'active',
+      labelSnapshot: '不应出现的项目名'
+    }] })
+  }
+
+  const prompted = await createJourneyController({
+    repository, healthRepository, reminderRepository, petRepository, now: () => now
+  }).load({ includePetPrompt: true })
+  const quiet = await createJourneyController({
+    repository, healthRepository, reminderRepository, petRepository, now: () => now
+  }).load({ includePetPrompt: false })
+
+  assert.equal(prompted.data.companion.nickname, '阿福')
+  assert.equal(prompted.data.companion.copy.includes('不应出现的项目名'), false)
+  assert.equal(shown.length, 1)
+  assert.equal(quiet.data.companion.copy, '我想被陪一会儿')
+})

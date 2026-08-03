@@ -8,7 +8,7 @@ test('native shell declares onboarding and valid miniprogramRoot', () => {
   const result = verifyProject(path.resolve(__dirname, '../..'))
   assert.equal(result.ok, true, result.errors.join('\n'))
   assert.equal(result.pages.includes('pages/onboarding/onboarding'), true)
-  assert.equal(result.pages.length, 13)
+  assert.equal(result.pages.length, 14)
   assert.equal(result.pages.includes('pages/treatment-reminder/treatment-reminder'), true)
   assert.equal(result.pages.includes('pages/treatment-reminder-detail/treatment-reminder-detail'), true)
   assert.equal(result.pages.at(-1), 'pages/science-article/science-article')

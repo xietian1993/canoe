@@ -364,7 +364,10 @@ test('clear attempts every key and fails calmly when one removal is partial', as
     'canoe:v2:onboarding-guidance',
     'canoe:v1:treatment-reminders',
     'canoe:v1:treatment-reminder-sync-meta',
-    'canoe:device:treatment-reminder-calendar-meta'
+    'canoe:device:treatment-reminder-calendar-meta',
+    'canoe:v1:pet-profile',
+    'canoe:v1:pet-progress',
+    'canoe:v1:pet-dialogue-history'
   ])
   assert.equal(result.ok, false)
   assert.equal(result.error.code, 'STORAGE_WRITE_FAILED')
@@ -415,7 +418,10 @@ test('clear verifies every key absent and reports residual values or read errors
     'canoe:v2:onboarding-guidance',
     'canoe:v1:treatment-reminders',
     'canoe:v1:treatment-reminder-sync-meta',
-    'canoe:device:treatment-reminder-calendar-meta'
+    'canoe:device:treatment-reminder-calendar-meta',
+    'canoe:v1:pet-profile',
+    'canoe:v1:pet-progress',
+    'canoe:v1:pet-dialogue-history'
   ])
 })
 
@@ -464,6 +470,19 @@ test('clear removes reminder business sync and device metadata', async () => {
 
   assert.deepEqual(await repo.clearLocalDemoData(), { ok: true, data: null })
   assert.deepEqual(reminderKeys.map((key) => storage.get(key)), [undefined, undefined, undefined])
+})
+
+test('clear removes pet profile, irreversible growth and dialogue history together', async () => {
+  const petKeys = [
+    'canoe:v1:pet-profile',
+    'canoe:v1:pet-progress',
+    'canoe:v1:pet-dialogue-history'
+  ]
+  const storage = createMemoryStorage(Object.fromEntries(petKeys.map((key) => [key, { present: true }])))
+  const repo = createLocalJourneyRepository({ storage })
+
+  assert.deepEqual(await repo.clearLocalDemoData(), { ok: true, data: null })
+  assert.deepEqual(petKeys.map((key) => storage.get(key)), [undefined, undefined, undefined])
 })
 
 test('a partially failed clear remains retryable and succeeds only after verification', async () => {

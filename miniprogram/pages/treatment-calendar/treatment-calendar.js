@@ -1,8 +1,8 @@
 const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { isAcceptedConsent } = require('../../domain/consent')
 const { STAGES } = require('../../domain/stages')
+const { buildPetTaskView, selectPetReply } = require('../../domain/pet-companion')
 const {
-  TYPE_LABELS,
   buildDayTimeline,
   buildMonthGrid,
   buildReminderTimeline,
@@ -12,6 +12,7 @@ const {
 const { getHealthEventRepository } = require('../../repositories/health-event-repository')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
 const { getTreatmentReminderRepository } = require('../../repositories/treatment-reminder-repository')
+const { getPetRepository } = require('../../repositories/pet-repository')
 const { resolveHeaderTopPx } = require('../../utils/safe-area')
 
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
@@ -95,10 +96,11 @@ function createTreatmentCalendarController(options = {}) {
   const journeyRepository = options.journeyRepository
   const healthRepository = options.healthRepository
   const reminderRepository = options.reminderRepository
+  const petRepository = options.petRepository
   const now = typeof options.now === 'function' ? options.now : Date.now
 
   return {
-    async load(requestedDate) {
+    async load(requestedDate, petContext = {}) {
       const profileResult = await invoke(journeyRepository, 'getProfile', [], '暂时没能读取你的阶段记录，请重新加载。')
       if (!profileResult.ok) return profileResult
       const stage = STAGES.find((item) => item.id === profileResult.data?.stageId)
@@ -120,6 +122,45 @@ function createTreatmentCalendarController(options = {}) {
       const selectedDate = isValidLocalDate(requestedDate) ? requestedDate : today
       const selectedParts = parts(selectedDate)
       const dayMode = calendarDayMode(selectedDate, today)
+      let petFollow = null
+      if (petRepository) {
+        const petProfile = await invoke(petRepository, 'getProfile', [], '暂时没能读取宠物资料。')
+        const petHistory = await invoke(petRepository, 'getDialogueHistory', [], '暂时没能读取陪伴记录。')
+        if (petProfile.ok && petHistory.ok) {
+          const task = buildPetTaskView(remindersResult.data, currentTime, petHistory.data.snoozedReminders)
+            .find((item) => item.scheduledAt >= currentTime && item.scheduledAt <= currentTime + 24 * 60 * 60 * 1000)
+          const petProgress = typeof petRepository.getProgress === 'function'
+            ? await invoke(petRepository, 'getProgress', [], '暂时没能读取宠物成长。')
+            : { ok: true, data: { processedEventIds: [] } }
+          const recordReply = petContext.recordSaved
+            ? selectPetReply({
+              nickname: petProfile.data.nickname,
+              intent: 'record-event',
+              stageId: stage.id,
+              eventType: petContext.eventType,
+              taskState: null,
+              feelingId: null,
+              timeBand: new Date(currentTime).getHours() < 12 ? 'morning' : 'evening',
+              recordCount: petProgress.ok && Array.isArray(petProgress.data.processedEventIds)
+                ? petProgress.data.processedEventIds.length
+                : 0
+            }, { entries: petHistory.data.entries, now: currentTime })
+            : null
+          const copy = petContext.recordSaved && recordReply && recordReply.ok
+            ? recordReply.data.text
+            : task
+              ? `${task.stateLabel}有一项${task.title}，可以先确认时间和地点。`
+              : '这会儿没有要提醒的安排，我会安静待在这里。'
+          petFollow = {
+            nickname: petProfile.data.nickname,
+            reducedMotion: petProfile.data.reducedMotion,
+            copy,
+            taskState: task ? task.taskState : 'quiet',
+            recordSaved: Boolean(petContext.recordSaved),
+            replyId: recordReply && recordReply.ok ? recordReply.data.replyId : ''
+          }
+        }
+      }
       return {
         ok: true,
         data: {
@@ -142,6 +183,7 @@ function createTreatmentCalendarController(options = {}) {
           ),
           timeline: buildDayTimeline(eventsResult.data, selectedDate),
           reminderTimeline: buildReminderTimeline(remindersResult.data, selectedDate, currentTime),
+          petFollow,
           dayMode,
           ...ledgerCopy(dayMode),
           migratedCount: migrationResult.data?.migrated || 0
@@ -169,6 +211,7 @@ function createTreatmentCalendarPageDefinition(options = {}) {
   const getReminders = typeof options.getTreatmentReminderRepository === 'function'
     ? options.getTreatmentReminderRepository
     : getTreatmentReminderRepository
+  const getPet = typeof options.getPetRepository === 'function' ? options.getPetRepository : getPetRepository
   const navigateTo = typeof options.navigateTo === 'function' ? options.navigateTo : (value) => callWx('navigateTo', value)
   const reLaunch = typeof options.reLaunch === 'function' ? options.reLaunch : (value) => callWx('reLaunch', value)
   const now = typeof options.now === 'function' ? options.now : Date.now
@@ -228,11 +271,16 @@ function createTreatmentCalendarPageDefinition(options = {}) {
       currentStage: null,
       legendItems: LEGEND_ITEMS,
       canNext: true,
-      weekdayLabels: ['一', '二', '三', '四', '五', '六', '日']
+      weekdayLabels: ['一', '二', '三', '四', '五', '六', '日'],
+      petFollow: null
     },
 
     onLoad(query = {}) {
       this._requestedDate = isValidLocalDate(query.date) ? query.date : initialToday
+      this._petContext = {
+        recordSaved: query.petReply === 'record-saved',
+        eventType: typeof query.eventType === 'string' ? query.eventType : ''
+      }
       const headerTopPx = resolveHeaderTopPx(getWxApi())
       if (headerTopPx !== null) this.setData({ headerStyle: `padding-top: ${headerTopPx}px;` })
     },
@@ -258,9 +306,10 @@ function createTreatmentCalendarPageDefinition(options = {}) {
         journeyRepository: getJourney(),
         healthRepository: getHealth(),
         reminderRepository: getReminders(),
+        petRepository: getPet(),
         now
       })
-      const result = await controller.load(requestedDate)
+      const result = await controller.load(requestedDate, this._petContext || {})
       if (token !== this._loadToken) return
       if (!result.ok) {
         this.setData({ viewState: 'error', errorMessage: result.error.message })
@@ -277,10 +326,19 @@ function createTreatmentCalendarPageDefinition(options = {}) {
         canNext: true,
         addChoiceVisible: false
       })
+      const petContext = this._petContext
+      this._petContext = null
+      if (petContext && petContext.recordSaved && result.data.petFollow?.replyId) {
+        await invoke(getPet(), 'recordReply', [result.data.petFollow.replyId], '这次回应暂时没有记录。')
+      }
     },
 
     onRetry() {
       this.loadCalendar(this.data.selectedDate)
+    },
+
+    onDismissPetFollow() {
+      this.setData({ petFollow: null })
     },
 
     onPreviousMonth() {

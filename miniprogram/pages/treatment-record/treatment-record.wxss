@@ -16,6 +16,11 @@
 .record-page__source-title, .record-page__source-copy { display: block; }
 .record-page__source-title { color: #5f765a; font-size: var(--font-24); font-weight: 600; }
 .record-page__source-copy { margin-top: 7rpx; color: #6f756a; font-size: var(--font-21); line-height: 1.6; }
+.record-page__editable--locked { opacity: .62; pointer-events: none; }
+.record-page__completion-pending { position: relative; z-index: 2; margin-top: 22rpx; padding: 24rpx; border: 1rpx solid #b9c8b1; border-radius: 24rpx; background: #f2f7ee; }
+.record-page__completion-title, .record-page__completion-copy { display: block; }
+.record-page__completion-title { color: #5f765a; font-size: var(--font-25); font-weight: 600; }
+.record-page__completion-copy { margin-top: 8rpx; color: #6f756a; font-size: var(--font-22); line-height: 1.6; }
 .record-page__type { display: flex; width: 100%; min-height: 112rpx; box-sizing: border-box; align-items: center; margin: 0; padding: 20rpx 24rpx; border: 1rpx solid #ded4c7; border-radius: 28rpx; background: rgba(255,253,248,.94); text-align: left; box-shadow: 0 12rpx 26rpx rgba(90,72,54,.055); }
 .record-page__type-mark { display: flex; width: 62rpx; height: 62rpx; flex: 0 0 62rpx; align-items: center; justify-content: center; border-radius: 22rpx; background: #efeaf5; }
 .record-page__type-mark-inner { width: 22rpx; height: 22rpx; border: 4rpx solid #8e80ae; border-radius: 50%; }

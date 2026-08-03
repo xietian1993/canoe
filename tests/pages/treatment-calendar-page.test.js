@@ -160,3 +160,157 @@ test('stale page loads cannot replace the latest response', async () => {
 
   assert.equal(page.data.selectedDate, '2026-08-02')
 })
+
+test('an interrupted load does not consume the one-time record-saved pet response', async () => {
+  let resolveFirstEvents
+  let listCalls = 0
+  const definition = createTreatmentCalendarPageDefinition({
+    getJourneyRepository: completeJourneyRepository,
+    getHealthEventRepository: () => ({
+      migrateLegacyJourneyRecords: async () => ({ ok: true, data: { migrated: 0 } }),
+      listHealthEvents: async () => {
+        listCalls += 1
+        if (listCalls === 1) return new Promise((resolve) => { resolveFirstEvents = resolve })
+        return { ok: true, data: [] }
+      }
+    }),
+    getTreatmentReminderRepository: emptyReminderRepository,
+    getPetRepository: () => ({
+      getProfile: async () => ({ ok: true, data: { nickname: '小舟', reducedMotion: false } }),
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } })
+    }),
+    now: () => new Date(2026, 7, 3, 10).getTime()
+  })
+  const page = pageFor(definition)
+  definition.onLoad.call(page, { petReply: 'record-saved', eventType: 'examination' })
+
+  const interrupted = definition.loadCalendar.call(page, '2026-08-03')
+  while (!resolveFirstEvents) await new Promise((resolve) => setImmediate(resolve))
+  definition.onHide.call(page)
+  resolveFirstEvents({ ok: true, data: [] })
+  await interrupted
+
+  assert.equal(page._petContext.recordSaved, true)
+  await definition.loadCalendar.call(page, '2026-08-03')
+  assert.equal(page.data.petFollow.recordSaved, true)
+  assert.equal(page._petContext, null)
+})
+
+test('calendar shows the pet nickname with a next task or a quiet local state', async () => {
+  const now = new Date(2026, 7, 3, 10).getTime()
+  const petRepository = {
+    getProfile: async () => ({ ok: true, data: { nickname: '阿福', reducedMotion: true } }),
+    getProgress: async () => ({ ok: true, data: { processedEventIds: [] } }),
+    getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } })
+  }
+  const withTask = await createTreatmentCalendarController({
+    journeyRepository: completeJourneyRepository(),
+    healthRepository: {
+      migrateLegacyJourneyRecords: async () => ({ ok: true, data: { migrated: 0 } }),
+      listHealthEvents: async () => ({ ok: true, data: [] })
+    },
+    reminderRepository: {
+      listReminders: async () => ({ ok: true, data: [{
+        reminderId: 'rmd_20260803_calendar123',
+        eventType: 'treatment',
+        scheduledAt: new Date(2026, 7, 3, 18).getTime(),
+        localDate: '2026-08-03',
+        localTime: '18:00',
+        status: 'active'
+      }] })
+    },
+    petRepository,
+    now: () => now
+  }).load('2026-08-03')
+
+  assert.equal(withTask.data.petFollow.nickname, '阿福')
+  assert.equal(withTask.data.petFollow.reducedMotion, true)
+  assert.match(withTask.data.petFollow.copy, /今天.*治疗安排/)
+
+  const quiet = await createTreatmentCalendarController({
+    journeyRepository: completeJourneyRepository(),
+    healthRepository: {
+      migrateLegacyJourneyRecords: async () => ({ ok: true, data: { migrated: 0 } }),
+      listHealthEvents: async () => ({ ok: true, data: [] })
+    },
+    reminderRepository: emptyReminderRepository(),
+    petRepository,
+    now: () => now
+  }).load('2026-08-03')
+  assert.match(quiet.data.petFollow.copy, /没有要提醒的安排/)
+})
+
+test('calendar pet follow respects reminders snoozed from the pet home', async () => {
+  const now = new Date(2026, 7, 3, 10).getTime()
+  const result = await createTreatmentCalendarController({
+    journeyRepository: completeJourneyRepository(),
+    healthRepository: {
+      migrateLegacyJourneyRecords: async () => ({ ok: true, data: { migrated: 0 } }),
+      listHealthEvents: async () => ({ ok: true, data: [] })
+    },
+    reminderRepository: {
+      listReminders: async () => ({ ok: true, data: [{
+        reminderId: 'rmd_20260803_snoozed123',
+        eventType: 'examination',
+        scheduledAt: new Date(2026, 7, 3, 18).getTime(),
+        localDate: '2026-08-03',
+        localTime: '18:00',
+        status: 'active'
+      }] })
+    },
+    petRepository: {
+      getProfile: async () => ({ ok: true, data: { nickname: '小舟', reducedMotion: false } }),
+      getDialogueHistory: async () => ({ ok: true, data: {
+        entries: [],
+        snoozedReminders: [{ reminderId: 'rmd_20260803_snoozed123', untilDate: '2026-08-04' }]
+      } })
+    },
+    now: () => now
+  }).load('2026-08-03')
+
+  assert.match(result.data.petFollow.copy, /没有要提醒的安排/)
+})
+
+test('record-saved pet responses use preset selection and are recorded for seven-day deduplication', async () => {
+  const now = new Date(2026, 7, 3, 10).getTime()
+  const entries = []
+  const petRepository = {
+    getProfile: async () => ({ ok: true, data: { nickname: '阿福', reducedMotion: false } }),
+    getProgress: async () => ({ ok: true, data: { processedEventIds: ['evt_20260802_saved123'] } }),
+    getDialogueHistory: async () => ({ ok: true, data: { entries: entries.slice(), snoozedReminders: [] } }),
+    recordReply: async (replyId) => {
+      entries.push({ replyId, shownAt: now })
+      return { ok: true, data: null }
+    }
+  }
+  const definition = createTreatmentCalendarPageDefinition({
+    getJourneyRepository: completeJourneyRepository,
+    getHealthEventRepository: () => ({
+      migrateLegacyJourneyRecords: async () => ({ ok: true, data: { migrated: 0 } }),
+      listHealthEvents: async () => ({ ok: true, data: [] })
+    }),
+    getTreatmentReminderRepository: emptyReminderRepository,
+    getPetRepository: () => petRepository,
+    now: () => now
+  })
+
+  const firstPage = pageFor(definition)
+  definition.onLoad.call(firstPage, { petReply: 'record-saved', eventType: 'examination' })
+  await definition.loadCalendar.call(firstPage, '2026-08-03')
+  const firstCopy = firstPage.data.petFollow.copy
+
+  const secondPage = pageFor(definition)
+  definition.onLoad.call(secondPage, { petReply: 'record-saved', eventType: 'examination' })
+  await definition.loadCalendar.call(secondPage, '2026-08-03')
+
+  assert.equal(entries.length, 2)
+  assert.notEqual(secondPage.data.petFollow.copy, firstCopy)
+  assert.match(firstCopy, /^阿福，/)
+})
+
+test('record-saved calendar response renders the nickname only inside the selected reply', () => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/treatment-calendar/treatment-calendar.wxml'), 'utf8')
+  assert.match(source, /<text wx:if="\{\{!petFollow\.recordSaved\}\}" class="calendar-page__pet-name">/)
+})

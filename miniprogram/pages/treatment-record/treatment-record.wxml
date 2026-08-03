@@ -11,6 +11,7 @@
       <text class="record-page__lead">同一时刻完成的多项检查或治疗，可以放在一条记录里慢慢回看。</text>
     </view>
 
+    <view class="record-page__editable {{completionPending ? 'record-page__editable--locked' : ''}}">
     <view class="record-page__time-card">
       <view class="record-page__time-field">
         <text class="record-page__field-label">日期</text>
@@ -121,10 +122,17 @@
           <text class="record-page__privacy-text">当前版本不上传云端，也不向其他用户展示；后续如提供云端保存，会再次单独征得你的同意。</text>
         </view>
       </view>
+    </block>
+    </view>
 
+    <block wx:if="{{step !== 'type'}}">
+      <view wx:if="{{completionPending}}" class="record-page__completion-pending" role="status">
+        <text class="record-page__completion-title">记录已经保存在本机</text>
+        <text class="record-page__completion-copy">当前内容已锁定，下面只会重试更新这项未来安排的状态，不会再新建或改写记录。</text>
+      </view>
       <text wx:if="{{inlineError}}" class="record-page__error" role="alert">{{inlineError}}</text>
       <view class="record-page__save-bar">
-        <button class="record-page__save" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSave">{{mode === 'edit' ? '保存修改' : '保存这条记录'}}</button>
+        <button class="record-page__save" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSave">{{completionPending ? '重试更新安排状态' : (mode === 'edit' ? '保存修改' : '保存这条记录')}}</button>
       </view>
     </block>
   </block>

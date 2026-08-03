@@ -9,6 +9,7 @@ const { parsePng, verifyComponents, verifyVisualAssets } = require('../../script
 const { NAV_ITEMS, createBottomNavDefinition } = require('../../miniprogram/components/bottom-nav/bottom-nav')
 const { buildStageTopology } = require('../../miniprogram/components/stage-path/stage-path')
 const { STAGES } = require('../../miniprogram/domain/stages')
+const { PET_MOTIONS } = require('../../miniprogram/components/pet-avatar/pet-avatar')
 
 function pngChunk(type, data) {
   const chunk = Buffer.alloc(12 + data.length)
@@ -40,6 +41,7 @@ test('shared components expose complete four-file sets', () => {
     'privacy-card',
     'bottom-nav',
     'companion-card',
+    'pet-avatar',
     'stage-path'
   ])
 
@@ -107,7 +109,35 @@ test('visual assets ship with alpha, bounded dimensions and a small package budg
   const result = verifyVisualAssets(path.resolve(__dirname, '../..'))
 
   assert.equal(result.ok, true, result.errors.join('\n'))
-  assert.equal(result.assets.length, 11)
+  assert.equal(result.assets.length, 15)
+  assert.deepEqual(result.assets.filter((asset) => asset.file.includes('/pet/')).map((asset) => asset.file), [
+    'miniprogram/assets/pet/leaf-plant.png',
+    'miniprogram/assets/pet/warm-lamp.png',
+    'miniprogram/assets/pet/moon-cushion.png',
+    'miniprogram/assets/pet/scarf-pin.png'
+  ])
+})
+
+test('layered pet avatar exposes twelve low-stimulation motions without JavaScript timers', () => {
+  const root = path.resolve(__dirname, '../../miniprogram/components/pet-avatar/pet-avatar')
+  const markup = fs.readFileSync(`${root}.wxml`, 'utf8')
+  const style = fs.readFileSync(`${root}.wxss`, 'utf8')
+  const logic = fs.readFileSync(`${root}.js`, 'utf8')
+
+  assert.deepEqual(PET_MOTIONS, [
+    'breathe', 'blink', 'smile', 'lower-head', 'look-up', 'listen',
+    'gentle-nod', 'look-task', 'scarf-sway', 'leaf-stretch', 'curl', 'welcome'
+  ])
+  for (const layer of ['body', 'eye-left', 'eye-right', 'mouth', 'leaf-left', 'leaf-right', 'scarf', 'decoration']) {
+    assert.match(markup, new RegExp(`pet-avatar__${layer}`))
+  }
+  for (const motion of PET_MOTIONS) {
+    assert.match(style, new RegExp(`pet-avatar--${motion}`))
+  }
+  assert.match(style, /pet-avatar--reduced/)
+  assert.doesNotMatch(logic, /setInterval|setTimeout|requestAnimationFrame/)
+  assert.doesNotMatch(style, /translateY\(-(?:9|[1-9]\d+)rpx\)/)
+  assert.doesNotMatch(style, /rotate\(-?(?:7|8|9|[1-9]\d+)deg\)/)
 })
 
 test('stage topology preserves the main treatment spine and attaches optional treatment as a branch', () => {

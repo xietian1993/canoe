@@ -31,6 +31,10 @@ const LEGACY_STORAGE_KEYS = Object.freeze({
 })
 
 const MAX_RECENT_ITEMS = 8
+const EVENT_PAYLOAD_FIELDS = Object.freeze([
+  'eventType', 'occurredAt', 'localDate', 'localTime', 'timezoneOffset', 'stageId',
+  'items', 'details', 'note', 'inputMethod', 'attachments', 'visibility'
+])
 const V2_EVENT_FIELDS = Object.freeze([
   'schemaVersion', 'eventId', 'eventType', 'occurredAt', 'localDate', 'localTime',
   'timezoneOffset', 'stageId', 'catalogItemId', 'labelSnapshot', 'details', 'note',
@@ -61,6 +65,10 @@ function exactKeys(value, keys) {
   const actual = Object.keys(value).sort()
   const expected = [...keys].sort()
   return actual.length === expected.length && actual.every((key, index) => key === expected[index])
+}
+
+function sameEventPayload(left, right) {
+  return EVENT_PAYLOAD_FIELDS.every((field) => JSON.stringify(left[field]) === JSON.stringify(right[field]))
 }
 
 function isValidEventArray(value) {
@@ -295,7 +303,7 @@ function createLocalHealthEventRepository(options = {}) {
   }
 
   return {
-    createHealthEvent(input) {
+    createHealthEvent(input, options = {}) {
       const consent = requireConsent()
       if (!consent.ok) return Promise.resolve(consent)
       const eventsResult = readEvents()
@@ -305,12 +313,24 @@ function createLocalHealthEventRepository(options = {}) {
       const current = timestamp()
       if (current === null) return Promise.resolve(failure('INVALID_TIMESTAMP', '当前时间不可用，请稍后再试。'))
 
-      let eventId = createEventId(current, randomText())
-      if (eventsResult.data.some((event) => event.eventId === eventId)) {
+      const requestedEventId = typeof options.eventId === 'string' ? options.eventId : ''
+      let eventId = requestedEventId || createEventId(current, randomText())
+      if (!requestedEventId && eventsResult.data.some((event) => event.eventId === eventId)) {
         eventId = createEventId(current, `${randomText()}_${eventsResult.data.length + 1}`)
       }
       const created = createHealthEvent(input, { now: current, eventId })
       if (!created.ok) return Promise.resolve(created)
+      const existing = requestedEventId
+        ? eventsResult.data.find((event) => event.eventId === requestedEventId)
+        : null
+      if (existing) {
+        if (existing.deletedAt !== null) {
+          return Promise.resolve(failure('EVENT_ID_CONFLICT', '对应安排的记录已被删除，无法重复转换。'))
+        }
+        return Promise.resolve(sameEventPayload(existing, created.data)
+          ? success(cloneValue(existing))
+          : failure('OPERATION_CONFLICT', '这项安排已有一条内容不同的记录，请返回日历查看。'))
+      }
       const nextEvents = eventsResult.data.concat(created.data)
       const nextMeta = { ...metaResult.data, [created.data.eventId]: localOnlyMeta(created.data.eventId) }
       const persisted = persistEventsAndMeta(nextEvents, nextMeta)

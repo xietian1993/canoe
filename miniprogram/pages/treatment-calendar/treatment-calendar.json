@@ -2,6 +2,7 @@
   "navigationStyle": "custom",
   "usingComponents": {
     "bottom-nav": "/components/bottom-nav/bottom-nav",
+    "pet-avatar": "/components/pet-avatar/pet-avatar",
     "state-panel": "/components/state-panel/state-panel"
   }
 }

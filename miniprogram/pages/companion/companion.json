@@ -1,7 +1,8 @@
 {
   "usingComponents": {
     "companion-card": "/components/companion-card/companion-card",
+    "pet-avatar": "/components/pet-avatar/pet-avatar",
     "bottom-nav": "/components/bottom-nav/bottom-nav"
   },
-  "navigationBarTitleText": "陪一会儿"
+  "navigationBarTitleText": "宠物小屋"
 }

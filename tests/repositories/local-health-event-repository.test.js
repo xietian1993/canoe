@@ -91,6 +91,23 @@ test('business event and device sync metadata stay separate', async () => {
   })
 })
 
+test('an explicit operation event id deduplicates the same payload and rejects changed content', async () => {
+  const repo = readyRepository()
+  const eventId = 'evt_reminder_0123456789abcdef'
+
+  const first = await repo.createHealthEvent(validMedicationInput(), { eventId })
+  const second = await repo.createHealthEvent(validMedicationInput(), { eventId })
+  const conflict = await repo.createHealthEvent({ ...validMedicationInput(), note: '不会覆盖首次记录' }, { eventId })
+
+  assert.equal(first.ok, true)
+  assert.equal(second.ok, true)
+  assert.equal(second.data.eventId, eventId)
+  assert.equal(conflict.ok, false)
+  assert.equal(conflict.error.code, 'OPERATION_CONFLICT')
+  assert.equal((await repo.listHealthEvents()).data.length, 1)
+  assert.equal((await repo.getHealthEvent(eventId)).data.note, '')
+})
+
 test('mutations require accepted consent and reads return defensive copies', async () => {
   const repo = createLocalHealthEventRepository({
     storage: createMemoryStorage(), now: () => NOW, randomText: () => 'abc123xyz789'

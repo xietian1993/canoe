@@ -16,6 +16,7 @@ const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
 const EDIT_STAGE_ROUTE = `${ONBOARDING_ROUTE}?mode=edit-stage`
 const PRIVACY_ROUTE = '/pages/privacy/privacy'
 const CALENDAR_ROUTE = '/pages/treatment-calendar/treatment-calendar'
+const RELEASE_VERSION = '1.1.0'
 
 function failure(message) {
   return { ok: false, error: { message } }
@@ -40,17 +41,17 @@ async function safelyCall(repository, method, fallbackMessage) {
 
 function resolveVersion(wxApi) {
   try {
-    if (!wxApi || typeof wxApi.getAccountInfoSync !== 'function') return '开发体验版'
+    if (!wxApi || typeof wxApi.getAccountInfoSync !== 'function') return `${RELEASE_VERSION} 开发体验版`
     const account = wxApi.getAccountInfoSync()
     const miniProgram = account && account.miniProgram
     const version = miniProgram && typeof miniProgram.version === 'string' ? miniProgram.version.trim() : ''
     const envVersion = miniProgram && miniProgram.envVersion
     if (version) return version
-    if (envVersion === 'trial') return '体验版'
-    if (envVersion === 'release') return '正式版'
-    return '开发版'
+    if (envVersion === 'trial') return `${RELEASE_VERSION} 体验版`
+    if (envVersion === 'release') return `${RELEASE_VERSION} 正式版`
+    return `${RELEASE_VERSION} 开发版`
   } catch (error) {
-    return '开发体验版'
+    return `${RELEASE_VERSION} 开发体验版`
   }
 }
 

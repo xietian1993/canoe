@@ -10,7 +10,7 @@
     <view class="profile__header">
       <text class="profile__eyebrow">我的阶段与数据</text>
       <text class="profile__title">把选择权留在你手里</text>
-      <text class="profile__lead">首发体验版的当前阶段、心情和文字记录只保存在当前设备，不展示给其他用户。</text>
+      <text class="profile__lead">当前版本的阶段、健康记录和电子宠物资料只保存在当前设备，不展示给其他用户。</text>
     </view>
 
     <view wx:if="{{networkNotice}}" class="profile__notice profile__notice--network" role="status">{{networkNotice}}</view>
@@ -35,10 +35,10 @@
     </view>
 
     <view class="profile__card">
-      <text class="profile__card-title">陪伴与关照</text>
-      <text class="profile__card-copy">选择此刻的感受，查看对应的安静引导；它不是诊断或治疗服务。</text>
+      <text class="profile__card-title">电子宠物陪伴</text>
+      <text class="profile__card-copy">查看最近安排、选择此刻的感受；它不是诊断或治疗服务。</text>
       <button class="profile__row" bindtap="onOpenCompanion">
-        <text>打开情感陪伴</text><text>›</text>
+        <text>打开宠物小屋</text><text>›</text>
       </button>
     </view>
 

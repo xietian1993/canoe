@@ -1,0 +1,49 @@
+<view class="pet-profile {{fontSizeClass}}">
+  <view wx:if="{{viewState === 'loading'}}" class="pet-profile__state">正在读取宠物资料……</view>
+  <view wx:elif="{{viewState === 'error'}}" class="pet-profile__state">
+    <text>{{errorMessage}}</text>
+    <button bindtap="onRetry">重新加载</button>
+  </view>
+  <block wx:else>
+    <view class="pet-profile__hero">
+      <pet-avatar nickname="{{nickname}}" expression="happy" motion="{{welcomeUnlocked ? 'welcome' : 'breathe'}}" reduced-motion="{{reducedMotion}}" />
+      <text class="pet-profile__title">{{nickname}}的资料</text>
+      <text class="pet-profile__subtitle">虚拟电子宠物 · 本机陪伴</text>
+    </view>
+
+    <view class="pet-profile__card">
+      <text class="pet-profile__label">宠物名字</text>
+      <input class="pet-profile__input" value="{{nickname}}" maxlength="8" bindinput="onNicknameInput" aria-label="输入 1 到 8 个字符的宠物名字" />
+      <text class="pet-profile__hint">1–8 个字符，表情符号也可以。</text>
+      <view class="pet-profile__switch-row">
+        <view>
+          <text class="pet-profile__label">减少动态</text>
+          <text class="pet-profile__hint">保留静态表情和极慢的呼吸。</text>
+        </view>
+        <switch checked="{{reducedMotion}}" color="#8f7aa3" bindchange="onReducedMotionChange" />
+      </view>
+      <button class="pet-profile__save" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSave">保存资料</button>
+      <text wx:if="{{saveNotice}}" class="pet-profile__notice" role="status">{{saveNotice}}</text>
+    </view>
+
+    <view class="pet-profile__card">
+      <text class="pet-profile__heading">成长与解锁</text>
+      <text class="pet-profile__summary">已收好 {{recordCount}} 条健康记录。删除单条记录不会收回已解锁内容。</text>
+      <view class="pet-profile__rewards">
+        <view wx:for="{{rewards}}" wx:key="id" class="pet-profile__reward {{item.unlocked ? 'pet-profile__reward--unlocked' : ''}}">
+          <view>
+            <text class="pet-profile__reward-name">{{item.label}}</text>
+            <text class="pet-profile__reward-count">{{item.requiredCount}} 条记录</text>
+          </view>
+          <text class="pet-profile__reward-state">{{item.unlocked ? '已解锁' : '还未解锁'}}</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="pet-profile__identity">
+      <text class="pet-profile__heading">关于{{nickname}}</text>
+      <text>{{nickname}}是预设互动的虚拟电子宠物，不是真人或医生，不会判断诊疗方案。宠物名字、成长和陪伴记录只保存在当前设备，不读取备注正文。</text>
+    </view>
+    <button class="pet-profile__back" bindtap="onBack">返回小屋</button>
+  </block>
+</view>

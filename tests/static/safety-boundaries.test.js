@@ -66,6 +66,7 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
     'pages/stage-detail/stage-detail',
     'pages/progress/progress',
     'pages/companion/companion',
+    'pages/pet-profile/pet-profile',
     'pages/profile/profile',
     'pages/privacy/privacy',
     'pages/treatment-calendar/treatment-calendar',
@@ -75,8 +76,8 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
     'pages/treatment-reminder-detail/treatment-reminder-detail',
     'pages/science-article/science-article'
   ])
-  assert.equal(result.registeredComponents.length, 8)
-  assert.equal(result.assets.length, 11)
+  assert.equal(result.registeredComponents.length, 9)
+  assert.equal(result.assets.length, 15)
   assert.equal(Object.hasOwn(appConfig, 'permission'), false)
   assert.equal(Object.hasOwn(appConfig, 'requiredPrivateInfos'), false)
   assert.doesNotMatch(appSource, /wx\.cloud|cloud\.init|supportGroupCloudEnabled/)
@@ -235,12 +236,15 @@ test('required boundary copy inside a WXML comment does not satisfy the scanner'
   }
 })
 
-test('scanner requires the registered companion component to disclose its platform identity', () => {
+test('scanner requires the registered companion surfaces to disclose the platform identity', () => {
   const fixtureRoot = makeFixture()
   try {
     const companionCard = path.join(fixtureRoot, 'miniprogram/components/companion-card/companion-card.wxml')
     const source = fs.readFileSync(companionCard, 'utf8')
     fs.writeFileSync(companionCard, source.replace('平台虚拟陪伴员', ''))
+    const companionPage = path.join(fixtureRoot, 'miniprogram/pages/companion/companion.wxml')
+    const pageSource = fs.readFileSync(companionPage, 'utf8')
+    fs.writeFileSync(companionPage, pageSource.replace('平台虚拟陪伴员', ''))
 
     const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
 
@@ -352,7 +356,7 @@ test('scanner follows nested usingComponents before scanning component controls'
 
     const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
 
-    assert.equal(result.registeredComponents.length, 8)
+    assert.equal(result.registeredComponents.length, 9)
     assert.deepEqual(result.forbiddenCopy, ['私聊'])
   } finally {
     removeFixture(fixtureRoot)
@@ -446,7 +450,7 @@ test('scanner rejects a component inventory that is not registered by the releas
 
     const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
 
-    assert.match(result.errors.join('\n'), /Registered components must be exactly the eight release components/)
+    assert.match(result.errors.join('\n'), /Registered components must be exactly the nine release components/)
   } finally {
     removeFixture(fixtureRoot)
   }
@@ -479,9 +483,9 @@ test('verifier CLI prints deterministic handoff counts and pass result', () => {
   })
 
   assert.equal(run.status, 0, run.stderr)
-  assert.match(run.stdout, /^pages=13$/m)
-  assert.match(run.stdout, /^components=8$/m)
-  assert.match(run.stdout, /^assets=11$/m)
+  assert.match(run.stdout, /^pages=14$/m)
+  assert.match(run.stdout, /^components=9$/m)
+  assert.match(run.stdout, /^assets=15$/m)
   assert.match(run.stdout, /^package_bytes=\d+$/m)
   assert.match(run.stdout, /^science_stages=8$/m)
   assert.match(run.stdout, /^science_articles=61$/m)

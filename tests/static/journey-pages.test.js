@@ -12,7 +12,7 @@ const journeyStyle = path.join(rootDir, 'miniprogram/pages/journey/journey.wxss'
 const journeyConfig = path.join(rootDir, 'miniprogram/pages/journey/journey.json')
 const detailPage = path.join(rootDir, 'miniprogram/pages/stage-detail/stage-detail.wxml')
 
-test('journey verifier confirms all thirteen offline MVP pages have complete native bundles', () => {
+test('journey verifier confirms all fourteen offline MVP pages have complete native bundles', () => {
   const result = verifyJourneyPages(rootDir)
 
   assert.equal(result.ok, true, result.errors.join('\n'))
@@ -22,6 +22,7 @@ test('journey verifier confirms all thirteen offline MVP pages have complete nat
     'pages/stage-detail/stage-detail',
     'pages/progress/progress',
     'pages/companion/companion',
+    'pages/pet-profile/pet-profile',
     'pages/profile/profile',
     'pages/privacy/privacy',
     'pages/treatment-calendar/treatment-calendar',

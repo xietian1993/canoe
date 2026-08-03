@@ -5,6 +5,7 @@
     "pages/stage-detail/stage-detail",
     "pages/progress/progress",
     "pages/companion/companion",
+    "pages/pet-profile/pet-profile",
     "pages/profile/profile",
     "pages/privacy/privacy",
     "pages/treatment-calendar/treatment-calendar",

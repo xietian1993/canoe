@@ -18,6 +18,7 @@ const EXPECTED_PAGES = [
   'pages/stage-detail/stage-detail',
   'pages/progress/progress',
   'pages/companion/companion',
+  'pages/pet-profile/pet-profile',
   'pages/profile/profile',
   'pages/privacy/privacy',
   'pages/treatment-calendar/treatment-calendar',
@@ -32,6 +33,7 @@ const EXPECTED_COMPONENTS = [
   'privacy-card',
   'bottom-nav',
   'companion-card',
+  'pet-avatar',
   'stage-path',
   'science-article-view',
   'science-reader',
@@ -50,7 +52,7 @@ const REQUIRED_BOUNDARY_COPY = [
   '这些内容只保存在当前设备',
   '重新加载',
   '平台虚拟陪伴员',
-  '首发体验版不开放跨用户交流',
+  '当前版本不开放跨用户交流',
   '隐私与数据说明',
   '清除本机数据',
   '退出名单',
@@ -730,7 +732,7 @@ function scanMiniProgram(rootDir, options = {}) {
   errors.push(...projectResult.errors)
   const registeredPages = projectResult.pages
   if (JSON.stringify(registeredPages) !== JSON.stringify(EXPECTED_PAGES)) {
-    errors.push('miniprogram/app.json must register exactly the thirteen offline MVP pages')
+    errors.push('miniprogram/app.json must register exactly the fourteen offline MVP pages')
   }
   const componentsDir = path.join(rootDir, 'miniprogram', 'components')
   let actualComponentNames = []
@@ -746,10 +748,10 @@ function scanMiniProgram(rootDir, options = {}) {
   const registeredComponents = registeredComponentBundles.map((component) => component.name)
   const expectedComponents = [...EXPECTED_COMPONENTS].sort()
   if (JSON.stringify(actualComponentNames) !== JSON.stringify(expectedComponents)) {
-    errors.push('Component directory inventory must contain exactly the eight release components')
+    errors.push('Component directory inventory must contain exactly the nine release components')
   }
   if (JSON.stringify(registeredComponents) !== JSON.stringify(expectedComponents)) {
-    errors.push('Registered components must be exactly the eight release components')
+    errors.push('Registered components must be exactly the nine release components')
   }
   const componentResult = verifyComponents(rootDir, expectedComponents)
   errors.push(...componentResult.errors)
@@ -790,8 +792,8 @@ function scanMiniProgram(rootDir, options = {}) {
     .map((filePath) => path.relative(rootDir, filePath).split(path.sep).join('/'))
     .sort()
   const expectedAssetFiles = assetResult.assets.map((asset) => asset.file).sort()
-  if (JSON.stringify(assetFiles) !== JSON.stringify(expectedAssetFiles) || assetResult.assets.length !== 11) {
-    errors.push('miniprogram/assets must contain exactly the eleven generated MVP PNG assets')
+  if (JSON.stringify(assetFiles) !== JSON.stringify(expectedAssetFiles) || assetResult.assets.length !== 15) {
+    errors.push('miniprogram/assets must contain exactly the fifteen generated release PNG assets')
   }
   const packageResult = verifyPackageSize(rootDir)
   errors.push(...packageResult.errors)
@@ -847,7 +849,7 @@ function verifyJourneyPages(rootDir) {
   const expectedPages = EXPECTED_PAGES
   const errors = [...projectResult.errors]
   if (JSON.stringify(projectResult.pages) !== JSON.stringify(expectedPages)) {
-    errors.push('miniprogram/app.json must register exactly the thirteen offline MVP pages')
+    errors.push('miniprogram/app.json must register exactly the fourteen offline MVP pages')
   }
 
   const journeyFile = path.join(rootDir, 'miniprogram/pages/journey/journey.wxml')
@@ -1032,6 +1034,10 @@ function verifyVisualAssets(rootDir) {
     { file: 'miniprogram/assets/companion/companion-reassured.png', maxWidth: 320, maxHeight: 320 },
     { file: 'miniprogram/assets/companion/companion-stronger.png', maxWidth: 320, maxHeight: 320 },
     { file: 'miniprogram/assets/companion/companion-okay.png', maxWidth: 320, maxHeight: 320 },
+    { file: 'miniprogram/assets/pet/leaf-plant.png', maxWidth: 160, maxHeight: 160 },
+    { file: 'miniprogram/assets/pet/warm-lamp.png', maxWidth: 160, maxHeight: 160 },
+    { file: 'miniprogram/assets/pet/moon-cushion.png', maxWidth: 160, maxHeight: 160 },
+    { file: 'miniprogram/assets/pet/scarf-pin.png', maxWidth: 160, maxHeight: 160 },
     { file: 'miniprogram/assets/botanicals/corner-sage.png', maxWidth: 640, maxHeight: 360 }
   ]
   const errors = []

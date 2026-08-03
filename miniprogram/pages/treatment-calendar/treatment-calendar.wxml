@@ -15,6 +15,17 @@
       <text class="calendar-page__stage">此刻在「{{currentStage.label}}」</text>
     </view>
 
+    <view wx:if="{{petFollow}}" class="calendar-page__pet-follow calendar-page__pet-follow--{{petFollow.taskState}}">
+      <view class="calendar-page__pet-avatar-wrap">
+        <pet-avatar nickname="{{petFollow.nickname}}" expression="{{petFollow.recordSaved ? 'happy' : 'soft'}}" motion="{{petFollow.recordSaved ? 'gentle-nod' : 'look-task'}}" reduced-motion="{{petFollow.reducedMotion}}" />
+      </view>
+      <view class="calendar-page__pet-copy">
+        <text wx:if="{{!petFollow.recordSaved}}" class="calendar-page__pet-name">{{petFollow.nickname}}</text>
+        <text>{{petFollow.copy}}</text>
+      </view>
+      <button wx:if="{{petFollow.recordSaved}}" class="calendar-page__pet-close" bindtap="onDismissPetFollow" aria-label="收起宠物回应">收起</button>
+    </view>
+
     <view class="calendar-page__calendar-card">
       <view class="calendar-page__month-row">
         <button class="calendar-page__month-button" bindtap="onPreviousMonth" aria-label="上一个月"><view class="calendar-page__arrow calendar-page__arrow--left"></view></button>

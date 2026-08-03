@@ -7,6 +7,7 @@ const { buildCatalogSections } = require('../../domain/treatment-catalog')
 const { getHealthEventRepository } = require('../../repositories/health-event-repository')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
 const { getTreatmentReminderRepository } = require('../../repositories/treatment-reminder-repository')
+const { getPetRepository } = require('../../repositories/pet-repository')
 
 const CALENDAR_ROUTE = '/pages/treatment-calendar/treatment-calendar'
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
@@ -90,6 +91,23 @@ function draftFromReminder(reminder) {
   }
 }
 
+function hashReminderId(value, seed) {
+  let hash = seed >>> 0
+  for (const character of value) {
+    hash ^= character.codePointAt(0)
+    hash = Math.imul(hash, 16777619)
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+function eventIdForReminder(reminderId) {
+  if (typeof reminderId !== 'string' || !/^rmd_[A-Za-z0-9_-]{16,80}$/.test(reminderId)) return ''
+  const digest = [2166136261, 2246822519, 3266489917, 668265263]
+    .map((seed) => hashReminderId(reminderId, seed))
+    .join('')
+  return `evt_reminder_${digest}`
+}
+
 function safeResult(result, fallbackMessage) {
   if (result && result.ok === true) return result
   if (result && result.error && typeof result.error.message === 'string') return result
@@ -109,6 +127,7 @@ function createTreatmentRecordController(options = {}) {
   const journeyRepository = options.journeyRepository
   const healthRepository = options.healthRepository
   const reminderRepository = options.reminderRepository
+  const petRepository = options.petRepository
   const now = typeof options.now === 'function' ? options.now : Date.now
 
   return {
@@ -129,6 +148,31 @@ function createTreatmentRecordController(options = {}) {
         if (reminder.status !== 'active') {
           return { ok: false, error: { code: 'REMINDER_INACTIVE', message: '这项安排已经结束，不能重复记为已发生。' } }
         }
+        const pendingEventId = eventIdForReminder(reminder.reminderId)
+        const pendingEvent = await invoke(healthRepository, 'getHealthEvent', [pendingEventId], '暂时没能确认这项安排是否已有记录，请重新打开。')
+        if (pendingEvent.ok) {
+          const recentResult = await invoke(healthRepository, 'listRecentCatalogItems', [reminder.eventType], '暂时没能读取常用记录项。')
+          if (!recentResult.ok) return recentResult
+          return {
+            ok: true,
+            data: {
+              redirectToOnboarding: false,
+              mode: 'create',
+              eventId: pendingEventId,
+              expectedRevision: null,
+              selectedDate: pendingEvent.data.localDate,
+              selectedTime: pendingEvent.data.localTime,
+              draft: emptyDraft(pendingEvent.data.eventType, pendingEvent.data.stageId),
+              stored: pendingEvent.data,
+              moods: MOODS.concat(moodsResult.data),
+              recentItemIds: recentResult.data,
+              sourceReminderId: reminder.reminderId,
+              sourceReminderRevision: reminder.revision,
+              completionPending: true
+            }
+          }
+        }
+        if (pendingEvent.error.code !== 'NOT_FOUND') return pendingEvent
         const recentResult = await invoke(healthRepository, 'listRecentCatalogItems', [reminder.eventType], '暂时没能读取常用记录项。')
         if (!recentResult.ok) return recentResult
         const current = localDateAndTime(now())
@@ -145,7 +189,8 @@ function createTreatmentRecordController(options = {}) {
             moods: MOODS.concat(moodsResult.data),
             recentItemIds: recentResult.data,
             sourceReminderId: reminder.reminderId,
-            sourceReminderRevision: reminder.revision
+            sourceReminderRevision: reminder.revision,
+            completionPending: false
           }
         }
       }
@@ -200,13 +245,29 @@ function createTreatmentRecordController(options = {}) {
       }
     },
 
-    async save({ mode, eventId, expectedRevision, reminderId, sourceReminderRevision, input }) {
+    async save({ mode, eventId, expectedRevision, savedEventId, reminderId, sourceReminderRevision, input }) {
+      const isCompletionRetry = mode !== 'edit' && typeof savedEventId === 'string' && /^evt_[A-Za-z0-9_-]{16,80}$/.test(savedEventId)
+      const reminderEventId = reminderId ? eventIdForReminder(reminderId) : ''
       const result = mode === 'edit'
         ? await invoke(healthRepository, 'updateHealthEvent', [eventId, input, expectedRevision], '没有保存成功，请再试一次。')
-        : await invoke(healthRepository, 'createHealthEvent', [input], '没有保存成功，请再试一次。')
+        : isCompletionRetry
+          ? { ok: true, data: { eventId: savedEventId } }
+          : await invoke(healthRepository, 'createHealthEvent', [input, reminderEventId ? { eventId: reminderEventId } : {}], '没有保存成功，请再试一次。')
       if (!result.ok) return result
-      for (const item of input.items.filter((candidate) => candidate.catalogItemId)) {
-        await invoke(healthRepository, 'markCatalogItemUsed', [input.eventType, item.catalogItemId], '常用选项暂时没有更新。')
+      let petGrowthPending = false
+      if (mode !== 'edit' && !isCompletionRetry) {
+        const registration = await invoke(
+          petRepository,
+          'registerPetRecord',
+          [result.data.eventId],
+          '宠物成长暂时没有保存，下次会自动补齐。'
+        )
+        petGrowthPending = !registration.ok
+      }
+      if (!isCompletionRetry) {
+        for (const item of input.items.filter((candidate) => candidate.catalogItemId)) {
+          await invoke(healthRepository, 'markCatalogItemUsed', [input.eventType, item.catalogItemId], '常用选项暂时没有更新。')
+        }
       }
       if (reminderId) {
         const completion = await invoke(
@@ -215,9 +276,18 @@ function createTreatmentRecordController(options = {}) {
           [reminderId, result.data.eventId, sourceReminderRevision],
           '治疗记录已保存，但未来安排状态暂时没有更新，请回到日历查看。'
         )
-        if (!completion.ok) return completion
+        if (!completion.ok) {
+          return {
+            ...completion,
+            data: {
+              eventSaved: true,
+              eventId: result.data.eventId,
+              petGrowthPending
+            }
+          }
+        }
       }
-      return result
+      return { ...result, petGrowthPending }
     }
   }
 }
@@ -263,6 +333,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
   const getReminders = typeof options.getTreatmentReminderRepository === 'function'
     ? options.getTreatmentReminderRepository
     : getTreatmentReminderRepository
+  const getPet = typeof options.getPetRepository === 'function' ? options.getPetRepository : getPetRepository
   const now = typeof options.now === 'function' ? options.now : Date.now
   const redirectTo = typeof options.redirectTo === 'function'
     ? options.redirectTo
@@ -295,6 +366,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
       expectedRevision: null,
       sourceReminderId: '',
       sourceReminderRevision: null,
+      completionPending: false,
       typeOptions: TYPE_OPTIONS,
       selectedTypeLabel: '',
       stages: STAGES,
@@ -337,6 +409,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
         journeyRepository: getJourney(),
         healthRepository: getHealth(),
         reminderRepository: getReminders(),
+        petRepository: getPet(),
         now
       })
       const result = await controller.load(this._query || {})
@@ -368,6 +441,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
         }
       }
       this._recentItemIds = result.data.recentItemIds
+      this._savedEventId = result.data.completionPending ? result.data.eventId : ''
       this.setData({
         viewState: 'ready',
         mode: result.data.mode,
@@ -377,6 +451,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
         expectedRevision: result.data.expectedRevision,
         sourceReminderId: result.data.sourceReminderId || '',
         sourceReminderRevision: result.data.sourceReminderRevision ?? null,
+        completionPending: Boolean(result.data.completionPending),
         selectedDate: result.data.selectedDate,
         selectedTime: result.data.selectedTime,
         draft,
@@ -398,6 +473,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
     },
 
     onTypeSelect(event) {
+      if (this.data.completionPending) return
       const eventType = event?.currentTarget?.dataset?.eventType
       if (!EVENT_TYPES.includes(eventType)) return
       const draft = emptyDraft(eventType, this.data.draft.stageId)
@@ -429,16 +505,19 @@ function createTreatmentRecordPageDefinition(options = {}) {
     },
 
     onChangeType() {
+      if (this.data.completionPending) return
       if (this.data.mode === 'edit' || this.data.sourceReminderId) return
       this.setData({ step: 'type', inlineError: '' })
     },
 
     onDateChange(event) {
+      if (this.data.completionPending) return
       const value = event?.detail?.value
       if (isValidDate(value) && value <= this.data.today) this.setData({ selectedDate: value, inlineError: '' })
     },
 
     onTimeChange(event) {
+      if (this.data.completionPending) return
       const value = event?.detail?.value
       if (typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) {
         this.setData({ selectedTime: value, inlineError: '' })
@@ -446,6 +525,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
     },
 
     onStageChange(event) {
+      if (this.data.completionPending) return
       const index = Number(event?.detail?.value)
       const stage = STAGES[index]
       if (!stage) return
@@ -464,6 +544,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
     },
 
     onCatalogQuery(event) {
+      if (this.data.completionPending) return
       const query = event?.detail?.value || ''
       this.setData({
         catalogQuery: query,
@@ -477,6 +558,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
     },
 
     onCatalogToggle(event) {
+      if (this.data.completionPending) return
       const dataset = event?.currentTarget?.dataset || {}
       if (typeof dataset.itemId !== 'string' || typeof dataset.label !== 'string') return
       const items = Array.isArray(this.data.draft.items) ? this.data.draft.items : []
@@ -492,6 +574,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
     },
 
     onManualChoice() {
+      if (this.data.completionPending) return
       this.setData({
         customLabelMode: true,
         manualLabelDraft: '',
@@ -500,6 +583,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
     },
 
     onManualLabelInput(event) {
+      if (this.data.completionPending) return
       this.setData({
         manualLabelDraft: event?.detail?.value || '',
         inlineError: ''
@@ -507,6 +591,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
     },
 
     async onAddManualItem() {
+      if (this.data.completionPending) return false
       const labelSnapshot = String(this.data.manualLabelDraft || '').trim()
       if (!labelSnapshot) {
         this.setData({ inlineError: '请先填写想记录的实际名称。' })
@@ -533,6 +618,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
     },
 
     onRemoveSelectedItem(event) {
+      if (this.data.completionPending) return
       const index = Number(event?.currentTarget?.dataset?.index)
       const items = Array.isArray(this.data.draft.items) ? this.data.draft.items : []
       if (!Number.isInteger(index) || index < 0 || index >= items.length) return
@@ -545,6 +631,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
     },
 
     onDetailInput(event) {
+      if (this.data.completionPending) return
       const field = event?.currentTarget?.dataset?.field
       if (!Object.hasOwn(this.data.draft.details, field)) return
       this.setData({
@@ -557,6 +644,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
     },
 
     onMoodSelect(event) {
+      if (this.data.completionPending) return
       const moodId = event?.currentTarget?.dataset?.moodId
       const mood = this.data.moods.find((candidate) => candidate.id === moodId)
       if (!mood) return
@@ -571,6 +659,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
     },
 
     onIntensitySelect(event) {
+      if (this.data.completionPending) return
       const intensity = event?.currentTarget?.dataset?.intensity
       const allowed = this.data.intensityOptions.some((item) => item.id === intensity)
       if (!allowed) return
@@ -581,6 +670,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
     },
 
     onNoteInput(event) {
+      if (this.data.completionPending) return
       this.setData({ draft: { ...this.data.draft, note: event?.detail?.value || '' }, inlineError: '' })
     },
 
@@ -593,12 +683,14 @@ function createTreatmentRecordPageDefinition(options = {}) {
         journeyRepository: getJourney(),
         healthRepository: getHealth(),
         reminderRepository: getReminders(),
+        petRepository: getPet(),
         now
       })
       const pending = controller.save({
         mode: this.data.mode,
         eventId: this.data.eventId,
         expectedRevision: this.data.expectedRevision,
+        savedEventId: this._savedEventId || (this.data.completionPending ? this.data.eventId : ''),
         reminderId: this.data.sourceReminderId,
         sourceReminderRevision: this.data.sourceReminderRevision,
         input
@@ -607,11 +699,22 @@ function createTreatmentRecordPageDefinition(options = {}) {
       try {
         const result = await pending
         if (!result.ok) {
-          this.setData({ isSaving: false, inlineError: result.error.message, draft: draftBeforeSave })
+          if (result.data && result.data.eventSaved) this._savedEventId = result.data.eventId
+          this.setData({
+            isSaving: false,
+            inlineError: result.error.message,
+            draft: draftBeforeSave,
+            eventId: result.data && result.data.eventSaved ? result.data.eventId : this.data.eventId,
+            completionPending: Boolean(result.data && result.data.eventSaved)
+          })
           return result
         }
-        this.setData({ isSaving: false, inlineError: '' })
-        redirectTo({ url: `${CALENDAR_ROUTE}?date=${encodeURIComponent(input.localDate)}` })
+        this._savedEventId = ''
+        this.setData({ isSaving: false, inlineError: '', completionPending: false })
+        const petResponse = this.data.mode === 'edit'
+          ? ''
+          : `&petReply=record-saved&eventType=${encodeURIComponent(input.eventType)}`
+        redirectTo({ url: `${CALENDAR_ROUTE}?date=${encodeURIComponent(input.localDate)}${petResponse}` })
         return result
       } finally {
         this._savePromise = null
@@ -630,6 +733,7 @@ module.exports = {
   createTreatmentRecordPageDefinition,
   emptyDraft,
   draftFromReminder,
+  eventIdForReminder,
   eventInput,
   isValidDate,
   localDateAndTime

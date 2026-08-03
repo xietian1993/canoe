@@ -66,5 +66,6 @@ test('profile version uses release metadata and primary navigation stays in scop
   definition.onNavSelect({ detail: { id: 'square' } })
 
   assert.equal(resolveVersion(wxApi), '1.0.0')
+  assert.equal(resolveVersion({ getAccountInfoSync: () => ({ miniProgram: { version: '', envVersion: 'develop' } }) }), '1.1.0 开发版')
   assert.deepEqual(calls, ['/pages/journey/journey', '/pages/treatment-calendar/treatment-calendar'])
 })

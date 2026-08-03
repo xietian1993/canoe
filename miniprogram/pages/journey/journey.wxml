@@ -47,6 +47,7 @@
           src="{{companion.assetPath}}"
           mode="aspectFit"
         />
+        <text wx:if="{{companion.nickname}}" class="journey__mascot-name">{{companion.nickname}}</text>
         <text class="journey__mascot-copy">{{companion.copy}}</text>
       </button>
     </view>

@@ -1,39 +1,105 @@
 <view class="companion {{fontSizeClass}}">
   <image class="companion__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
-  <view class="companion__header">
-    <text class="companion__eyebrow">不需要表现得很好</text>
-    <text class="companion__title">我在这里陪你</text>
-    <text class="companion__lead">先陪自己慢慢呼吸。你可以只选一种感受，不用解释。</text>
+
+  <view wx:if="{{viewState === 'loading'}}" class="companion__state">
+    <text class="companion__state-title">正在打开小屋……</text>
+  </view>
+  <view wx:elif="{{viewState === 'error'}}" class="companion__state">
+    <text class="companion__state-title">暂时没能打开小屋</text>
+    <text class="companion__state-copy">{{errorMessage}}</text>
+    <button class="companion__state-action" bindtap="onRetry">重新加载</button>
   </view>
 
-  <view class="companion__feeling-section" role="radiogroup" aria-label="选择现在的感受">
-    <text class="companion__feeling-heading">想被轻轻接住时</text>
-    <view class="companion__feelings">
-      <button wx:for="{{tenderFeelings}}" wx:key="id" class="companion__feeling {{selectedFeelingId === item.id ? 'companion__feeling--active' : ''}}" data-feeling-id="{{item.id}}" bindtap="onFeelingSelect" aria-checked="{{selectedFeelingId === item.id}}">{{item.label}}</button>
+  <block wx:else>
+    <view class="companion__header">
+      <view>
+        <text class="companion__eyebrow">宠物小屋</text>
+        <text class="companion__title">{{nickname}}</text>
+      </view>
+      <button class="companion__profile-link" bindtap="onPetProfile" aria-label="打开{{nickname}}的资料页">资料</button>
     </view>
-    <text class="companion__feeling-heading companion__feeling-heading--steady">此刻有一点安稳时</text>
-    <view class="companion__feelings">
-      <button wx:for="{{steadyFeelings}}" wx:key="id" class="companion__feeling companion__feeling--steady {{selectedFeelingId === item.id ? 'companion__feeling--steady-active' : ''}}" data-feeling-id="{{item.id}}" bindtap="onFeelingSelect" aria-checked="{{selectedFeelingId === item.id}}">{{item.label}}</button>
+
+    <view class="companion__scene">
+      <view class="companion__wash companion__wash--one"></view>
+      <view class="companion__wash companion__wash--two"></view>
+      <pet-avatar
+        nickname="{{nickname}}"
+        expression="{{expression}}"
+        motion="{{motion}}"
+        reduced-motion="{{reducedMotion}}"
+        show-plant="{{showPlant}}"
+        show-lamp="{{showLamp}}"
+        show-cushion="{{showCushion}}"
+        show-pin="{{showPin}}"
+      />
+      <view wx:if="{{replyVisible && reply}}" class="companion__reply" role="status">
+        <text>{{reply.text}}</text>
+        <button class="companion__reply-close" bindtap="onDismissReply" aria-label="收起宠物回应">收起</button>
+      </view>
+      <text wx:if="{{syncNotice}}" class="companion__sync-notice">{{syncNotice}}</text>
     </view>
-  </view>
 
-  <view class="companion__care-card">
-    <companion-card pose="{{care.pose}}" title="{{care.label}}" description="{{care.copy}}" />
-  </view>
-  <text wx:if="{{saveNotice}}" class="companion__save-notice" role="status">{{saveNotice}}</text>
+    <view class="companion__growth">
+      <text class="companion__growth-title">一起收好了 {{recordCount}} 条记录</text>
+      <text class="companion__growth-copy">新记录会解锁小屋动作和物件，删除单条记录不会收回。</text>
+    </view>
 
-  <view class="companion__quiet-card">
-    <text class="companion__quiet-title">{{care.guidanceTitle}}</text>
-    <text class="companion__quiet-copy">{{care.guidanceCopy}}</text>
-  </view>
+    <view class="companion__tasks">
+      <view class="companion__section-heading">
+        <text class="companion__section-title">最近安排</text>
+        <text class="companion__section-copy">最多显示 3 项</text>
+      </view>
+      <view wx:if="{{!tasks.length}}" class="companion__empty-task">
+        <text>这会儿没有要提醒的安排，我们可以安静待一会儿。</text>
+      </view>
+      <view wx:for="{{tasks}}" wx:key="reminderId" class="companion__task companion__task--{{item.taskState}}">
+        <view class="companion__task-main">
+          <text class="companion__task-state">{{item.stateLabel}}</text>
+          <text class="companion__task-title">{{item.title}}</text>
+          <text class="companion__task-time">{{item.localDate}} {{item.localTime}}</text>
+        </view>
+        <text wx:if="{{expandedTaskId === item.reminderId}}" class="companion__prepare-copy">{{item.preparation}}</text>
+        <view class="companion__task-actions">
+          <button data-reminder-id="{{item.reminderId}}" bindtap="onPrepareTask">陪我准备</button>
+          <button data-reminder-id="{{item.reminderId}}" bindtap="onSnoozeTask">稍后再看</button>
+          <button class="companion__task-primary" data-reminder-id="{{item.reminderId}}" bindtap="onRecordTask">去记录</button>
+        </view>
+      </view>
+    </view>
 
-  <view class="companion__urgent-card companion__urgent-card--{{care.supportTone}}">
-    <text class="companion__urgent-title">{{care.supportTitle}}</text>
-    <text class="companion__urgent-copy">{{care.supportCopy}}</text>
-  </view>
+    <view class="companion__intent-section">
+      <text class="companion__section-title">现在想让{{nickname}}陪你做什么？</text>
+      <view class="companion__intents">
+        <button data-intent="today-plan" bindtap="onIntentSelect">看看今天安排</button>
+        <button data-intent="record-event" bindtap="onIntentSelect">记录刚刚发生的事</button>
+        <button data-intent="share-feeling" bindtap="onIntentSelect">说说现在的感受</button>
+        <button data-intent="quiet" bindtap="onIntentSelect">只想安静一下</button>
+      </view>
+    </view>
 
-  <view class="companion__support-note">
-    <text>任何时候想多一双耳朵，都可以联系 12356 全国统一心理援助热线；若需要有人来到身边，也可以联系信任的人、当地急救服务或就近医疗机构。</text>
-  </view>
+    <view wx:if="{{showFeelings}}" class="companion__feeling-section" role="radiogroup" aria-label="选择现在的感受">
+      <text class="companion__feeling-heading">想被轻轻接住时</text>
+      <view class="companion__feelings">
+        <button wx:for="{{tenderFeelings}}" wx:key="id" class="companion__feeling {{selectedFeelingId === item.id ? 'companion__feeling--active' : ''}}" data-feeling-id="{{item.id}}" bindtap="onFeelingSelect" aria-checked="{{selectedFeelingId === item.id}}">{{item.label}}</button>
+      </view>
+      <text class="companion__feeling-heading companion__feeling-heading--steady">此刻有一点安稳时</text>
+      <view class="companion__feelings">
+        <button wx:for="{{steadyFeelings}}" wx:key="id" class="companion__feeling companion__feeling--steady {{selectedFeelingId === item.id ? 'companion__feeling--steady-active' : ''}}" data-feeling-id="{{item.id}}" bindtap="onFeelingSelect" aria-checked="{{selectedFeelingId === item.id}}">{{item.label}}</button>
+      </view>
+      <view class="companion__care-copy">
+        <text class="companion__care-title">{{care.guidanceTitle}}</text>
+        <text>{{care.guidanceCopy}}</text>
+        <text class="companion__care-title">{{care.supportTitle}}</text>
+        <text>{{care.supportCopy}}</text>
+      </view>
+    </view>
+
+    <text wx:if="{{saveNotice}}" class="companion__save-notice" role="status">{{saveNotice}}</text>
+    <view class="companion__support-note">
+      <text>我在这里陪你。先陪自己慢慢呼吸；任何时候想多一双耳朵，都可以联系 12356 全国统一心理援助热线，也可以联系信任的人、当地急救服务或就近医疗机构。</text>
+      <text class="companion__identity">{{nickname}}是平台虚拟陪伴员，也是保存在本机的虚拟电子宠物，不是真人或医生。</text>
+    </view>
+  </block>
+
   <bottom-nav active="journey" bind:select="onNavSelect" />
 </view>
