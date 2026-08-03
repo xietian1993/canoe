@@ -313,6 +313,20 @@ test('journey avatar exposes openhome only through its post-interaction CTA', ()
   assert.deepEqual(events, [])
   assert.equal(component.data.openHomeVisible, false)
 
+  const touch = (clientX, clientY) => ({ clientX, clientY })
+  definition.methods.onTouchStart.call(component, { timeStamp: 100, touches: [touch(100, 100)] })
+  definition.methods.onTouchEnd.call(component, { timeStamp: 750, changedTouches: [touch(102, 102)] })
+  definition.methods.onZoneTap.call(component, { currentTarget: { dataset: { zone: 'body' } } })
+  assert.deepEqual(events, [], 'journey long press and its synthetic tap must be ignored')
+  assert.equal(component.data.openHomeVisible, false)
+
+  definition.methods.onTouchStart.call(component, { timeStamp: 800, touches: [touch(100, 100)] })
+  definition.methods.onTouchEnd.call(component, { timeStamp: 1000, changedTouches: [touch(130, 100)] })
+  definition.methods.onZoneTap.call(component, { currentTarget: { dataset: { zone: 'body' } } })
+  assert.deepEqual(events, [], 'journey stroke and its synthetic tap must be ignored')
+  assert.equal(component.data.openHomeVisible, false)
+
+  definition.methods.onTouchStart.call(component, { timeStamp: 1100, touches: [touch(100, 100)] })
   definition.methods.onZoneTap.call(component, { currentTarget: { dataset: { zone: 'head' } } })
   assert.equal(component.data.openHomeVisible, true)
   assert.deepEqual(events, [[

@@ -37,23 +37,22 @@
         <text wx:if="{{item.optional}}" class="journey__stage-note">可跳过</text>
       </button>
 
-      <view
-        class="journey__mascot journey__mascot--{{currentStage.order}}"
-      >
-        <pet-avatar
-          nickname="{{companion.nickname}}"
-          size="medium"
-          expression="{{companion.expression}}"
-          motion="{{companion.motion}}"
-          reduced-motion="{{companion.reducedMotion}}"
-          interactive="{{true}}"
-          interaction-mode="journey"
-          bind:interact="onJourneyPetInteract"
-          bind:motionend="onJourneyPetMotionEnd"
-          bind:openhome="onOpenCompanion"
-        />
-        <text wx:if="{{companion.petPrompt}}" class="journey__mascot-copy" role="status">{{companion.copy}}</text>
-      </view>
+    </view>
+
+    <view class="journey__companion">
+      <pet-avatar
+        nickname="{{companion.nickname}}"
+        size="medium"
+        expression="{{companion.expression}}"
+        motion="{{companion.motion}}"
+        reduced-motion="{{companion.reducedMotion}}"
+        interactive="{{true}}"
+        interaction-mode="journey"
+        bind:interact="onJourneyPetInteract"
+        bind:motionend="onJourneyPetMotionEnd"
+        bind:openhome="onOpenCompanion"
+      />
+      <text wx:if="{{companion.petPrompt}}" class="journey__companion-copy" role="status">{{companion.copy}}</text>
     </view>
 
     <view class="journey__shortcuts">

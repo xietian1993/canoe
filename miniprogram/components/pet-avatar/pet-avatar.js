@@ -215,6 +215,10 @@ function createPetAvatarDefinition(options = {}) {
           deltaYRpx: (point.y - candidate.startY) * this.data.rpxPerPx
         })
         if (!classified || classified.interactionType === 'tap') return
+        if (normalizeInteractionMode(this.properties.interactionMode) === 'journey') {
+          this._suppressNextTap = true
+          return
+        }
         if (emitNormalizedInteraction(this, classified)) this._suppressNextTap = true
       },
       onTouchCancel() {

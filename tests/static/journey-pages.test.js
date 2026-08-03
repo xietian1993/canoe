@@ -11,6 +11,17 @@ const journeyLogic = path.join(rootDir, 'miniprogram/pages/journey/journey.js')
 const journeyStyle = path.join(rootDir, 'miniprogram/pages/journey/journey.wxss')
 const journeyConfig = path.join(rootDir, 'miniprogram/pages/journey/journey.json')
 const detailPage = path.join(rootDir, 'miniprogram/pages/stage-detail/stage-detail.wxml')
+const petStyle = path.join(rootDir, 'miniprogram/components/pet-avatar/pet-avatar.wxss')
+
+function cssNumber(style, selector, property) {
+  const body = style.match(new RegExp(`\\.${selector}\\s*\\{([^}]*)\\}`, 's'))?.[1] || ''
+  return Number(body.match(new RegExp(`(?:^|;)\\s*${property}:\\s*(-?\\d+)(?:rpx)?`, 'm'))?.[1])
+}
+
+function overlaps(left, right) {
+  return left.x < right.x + right.width && left.x + left.width > right.x
+    && left.y < right.y + right.height && left.y + left.height > right.y
+}
 
 test('journey verifier confirms all fourteen offline MVP pages have complete native bundles', () => {
   const result = verifyJourneyPages(rootDir)
@@ -77,18 +88,11 @@ test('journey home renders the approved watercolor garden as native interactive 
 
   for (let order = 1; order <= 8; order += 1) {
     assert.match(style, new RegExp(`\\.journey__stage--${order}\\s*\\{`))
-    assert.match(style, new RegExp(`\\.journey__mascot--${order}\\s*\\{`))
   }
+  assert.match(style, /\.journey__companion\s*\{/)
 
   const mapOffset = Number(style.match(/\.journey__map\s*\{[^}]*margin-top:\s*(-?\d+)rpx/s)?.[1])
-  const stageSixTop = Number(style.match(/\.journey__stage--6\s*\{[^}]*top:\s*(\d+)rpx/s)?.[1])
-  const mascotSixTop = Number(style.match(/\.journey__mascot--6\s*\{[^}]*top:\s*(\d+)rpx/s)?.[1])
-
   assert.ok(mapOffset <= -64, 'the illustration should tuck beneath the header instead of leaving a large blank band')
-  assert.ok(
-    mascotSixTop - (stageSixTop + 160) >= 20,
-    'stage 6 and its companion should keep separate touch targets'
-  )
 
   for (const asset of [
     'journey-map.jpg',
@@ -104,19 +108,53 @@ test('journey home renders the approved watercolor garden as native interactive 
   }
 })
 
-test('journey pet reply bubble wraps and stays clear of the stage buttons in large text', () => {
+test('all eight stage and companion rectangles stay visible without sharing touch targets', () => {
   const source = fs.readFileSync(journeyPage, 'utf8')
   const style = fs.readFileSync(journeyStyle, 'utf8')
+  const avatarStyle = fs.readFileSync(petStyle, 'utf8')
 
   assert.match(source, /companion\.petPrompt/)
-  assert.match(style, /\.journey__mascot-copy\s*\{[^}]*(white-space:\s*normal|overflow-wrap:\s*anywhere)[^}]*\}/s)
-  const mascotStyle = style.match(/\.journey__mascot\s*\{([^}]*)\}/s)?.[1] || ''
-  const stageStyle = style.match(/\.journey__stage\s*\{([^}]*)\}/s)?.[1] || ''
-  assert.ok(Number(stageStyle.match(/z-index:\s*(\d+)/)?.[1]) > Number(mascotStyle.match(/z-index:\s*(\d+)/)?.[1]))
-  assert.match(mascotStyle, /pointer-events:\s*none/)
-  assert.match(style, /\.journey__mascot pet-avatar\s*\{[^}]*pointer-events:\s*auto/)
-  assert.match(mascotStyle, /min-height:\s*240rpx/)
-  assert.doesNotMatch(mascotStyle, /^\s*height:/m)
+  assert.match(style, /\.journey__companion-copy\s*\{[^}]*(white-space:\s*normal|overflow-wrap:\s*anywhere)[^}]*\}/s)
+  assert.match(avatarStyle, /\.pet-avatar__open-home\s*\{[^}]*min-height:\s*88rpx/s)
+  assert.equal(cssNumber(avatarStyle, 'pet-avatar--size-medium', 'width'), 240)
+  assert.equal(cssNumber(avatarStyle, 'pet-avatar--size-medium \\.pet-avatar__surface', 'height'), 240)
+
+  assert.match(
+    source,
+    /<\/button>\s*<\/view>\s*<view class="journey__companion">\s*<pet-avatar/,
+    'pet, CTA and reply must flow after the clipped map'
+  )
+
+  const map = { x: 0, y: 0, width: cssNumber(style, 'journey__map', 'width'), height: cssNumber(style, 'journey__map', 'height') }
+  const stageWidth = cssNumber(style, 'journey__stage', 'width')
+  const stageHeight = cssNumber(style, 'journey__stage', 'min-height')
+  const stages = Array.from({ length: 8 }, (_, index) => ({
+    order: index + 1,
+    x: cssNumber(style, `journey__stage--${index + 1}`, 'left'),
+    y: cssNumber(style, `journey__stage--${index + 1}`, 'top'),
+    width: stageWidth,
+    height: stageHeight
+  }))
+
+  for (const stage of stages) {
+    assert.ok(stage.x >= map.x && stage.y >= map.y, `stage ${stage.order} starts outside the map`)
+    assert.ok(stage.x + stage.width <= map.width, `stage ${stage.order} is clipped horizontally`)
+    assert.ok(stage.y + stage.height <= map.height, `stage ${stage.order} is clipped vertically`)
+  }
+  for (let left = 0; left < stages.length; left += 1) {
+    for (let right = left + 1; right < stages.length; right += 1) {
+      assert.equal(overlaps(stages[left], stages[right]), false, `stage ${left + 1} overlaps stage ${right + 1}`)
+    }
+  }
+
+  const companionStyle = style.match(/\.journey__companion\s*\{([^}]*)\}/s)?.[1] || ''
+  assert.equal(cssNumber(style, 'journey__companion', 'width'), 696)
+  assert.ok(cssNumber(style, 'journey__companion', 'min-height') >= 240)
+  assert.doesNotMatch(companionStyle, /position:\s*absolute/)
+  assert.match(companionStyle, /min-height:\s*\d+rpx/)
+  assert.doesNotMatch(companionStyle, /^\s*height:/m)
+  const replyStyle = style.match(/\.journey__companion-copy\s*\{([^}]*)\}/s)?.[1] || ''
+  assert.doesNotMatch(replyStyle, /^\s*height:/m)
 })
 
 test('stage detail presents offline science library cards without treatment recommendations', () => {

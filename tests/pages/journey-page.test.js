@@ -239,7 +239,7 @@ test('journey always loads the local pet nickname and reduced-motion preference'
   assert.equal(result.data.companion.petPrompt, false)
 })
 
-test('journey shows one safe session-scoped pet prompt for a structured task within 24 hours', async () => {
+test('journey controller returns one safe 24-hour task candidate without writing display history', async () => {
   const shown = []
   const repository = {
     getProfile: async () => ({ ok: true, data: {
@@ -281,11 +281,138 @@ test('journey shows one safe session-scoped pet prompt for a structured task wit
 
   assert.equal(prompted.data.companion.nickname, '阿福')
   assert.equal(prompted.data.companion.reducedMotion, true)
-  assert.equal(prompted.data.companion.petPrompt, true)
-  assert.equal(prompted.data.companion.copy.includes('不应出现'), false)
-  assert.equal(shown.length, 1)
+  assert.equal(prompted.data.companion.petPrompt, false)
+  assert.equal(prompted.data.petPrompt.text.includes('不应出现'), false)
+  assert.equal(typeof prompted.data.petPrompt.replyId, 'string')
+  assert.equal(shown.length, 0)
   assert.equal(quiet.data.companion.copy, '我想被陪一会儿')
   assert.equal(quiet.data.companion.petPrompt, false)
+  assert.equal(quiet.data.petPrompt, null)
+})
+
+function journeyLoadPage(options = {}) {
+  const definition = createJourneyPageDefinition(options)
+  const page = {
+    data: Object.assign({}, definition.data),
+    setData(patch) { Object.assign(this.data, patch) },
+    loadJourney: definition.loadJourney,
+    onJourneyPetInteract: definition.onJourneyPetInteract
+  }
+  return { definition, page }
+}
+
+function journeyLoadRepositories(overrides = {}) {
+  const now = new Date(2026, 7, 3, 10).getTime()
+  const writes = []
+  const repository = {
+    getProfile: async () => ({ ok: true, data: {
+      stageId: 'surgery-recovery',
+      consent: { accepted: true, version: 'v1', updatedAt: 1 }
+    } }),
+    getCompanionFeeling: async () => ({ ok: true, data: null })
+  }
+  const petRepository = {
+    getProfile: async () => ({ ok: true, data: { nickname: '阿福', reducedMotion: false } }),
+    getProgress: async () => ({ ok: true, data: { processedEventIds: [] } }),
+    getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+    recordReply: async (replyId) => { writes.push(replyId); return { ok: true, data: {} } }
+  }
+  const reminderRepository = {
+    listReminders: async () => ({ ok: true, data: [{
+      reminderId: 'rmd_20260803_journey123',
+      eventType: 'examination',
+      scheduledAt: new Date(2026, 7, 4, 8).getTime(),
+      localDate: '2026-08-04',
+      localTime: '08:00',
+      status: 'active',
+      labelSnapshot: '安全边界外的名称'
+    }] })
+  }
+  return { now, writes, repository, petRepository, reminderRepository, ...overrides }
+}
+
+test('overlapping onShow loads display and record only the winning 24-hour task candidate', async () => {
+  let releaseFirst
+  let firstStarted
+  const started = new Promise((resolve) => { firstStarted = resolve })
+  let reads = 0
+  const fixtures = journeyLoadRepositories()
+  const healthRepository = {
+    migrateLegacyJourneyRecords: async () => ({ ok: true, data: { migrated: 0 } }),
+    listHealthEvents: async () => {
+      reads += 1
+      if (reads === 1) {
+        firstStarted()
+        await new Promise((resolve) => { releaseFirst = resolve })
+      }
+      return { ok: true, data: [] }
+    }
+  }
+  const { definition, page } = journeyLoadPage({
+    now: () => fixtures.now,
+    getRepository: () => fixtures.repository,
+    getHealthEventRepository: () => healthRepository,
+    getPetRepository: () => fixtures.petRepository,
+    getTreatmentReminderRepository: () => fixtures.reminderRepository
+  })
+
+  const first = page.loadJourney()
+  await started
+  definition.onHide.call(page)
+  const second = page.loadJourney()
+  await second
+  releaseFirst()
+  await first
+
+  assert.equal(page.data.companion.petPrompt, true)
+  assert.equal(page.data.companion.copy.includes('安全边界外的名称'), false)
+  assert.equal(fixtures.writes.length, 1)
+  assert.equal(page._petPrompted, true)
+})
+
+test('a first-tap reply that wins during task loading prevents hidden task history writes', async () => {
+  let releaseReminders
+  let remindersStarted
+  const started = new Promise((resolve) => { remindersStarted = resolve })
+  const fixtures = journeyLoadRepositories({
+    reminderRepository: {
+      listReminders: async () => {
+        remindersStarted()
+        await new Promise((resolve) => { releaseReminders = resolve })
+        return journeyLoadRepositories().reminderRepository.listReminders()
+      }
+    }
+  })
+  const healthRepository = {
+    migrateLegacyJourneyRecords: async () => ({ ok: true, data: { migrated: 0 } }),
+    listHealthEvents: async () => ({ ok: true, data: [] })
+  }
+  const { page } = journeyLoadPage({
+    now: () => fixtures.now,
+    getRepository: () => fixtures.repository,
+    getHealthEventRepository: () => healthRepository,
+    getPetRepository: () => fixtures.petRepository,
+    getTreatmentReminderRepository: () => fixtures.reminderRepository,
+    selectInteractionReply: () => ({
+      ok: true,
+      data: { replyId: 'first-tap-id', fragmentIds: ['fixture'], text: '阿福，我先回应这次轻点。' }
+    })
+  })
+  page.data.currentStage = { id: 'surgery-recovery' }
+  page.data.companion = Object.assign({}, page.data.companion, { nickname: '阿福' })
+
+  const loading = page.loadJourney()
+  await started
+  await page.onJourneyPetInteract({
+    detail: { interactionType: 'journey-tap', hitZone: null, itemId: null, direction: null }
+  })
+  releaseReminders()
+  await loading
+
+  assert.equal(page.data.companion.copy, '阿福，我先回应这次轻点。')
+  assert.equal(page.data.companion.petPrompt, true)
+  assert.deepEqual(fixtures.writes, ['first-tap-id'])
+  assert.equal(page._petPrompted, undefined)
 })
 
 function journeyInteractionPage(options = {}) {
@@ -350,6 +477,23 @@ test('first journey pet tap responds in place with one sanitized stage-compatibl
     feelingId: 'sad'
   }])
   assert.equal(JSON.stringify(contexts).includes('私密'), false)
+})
+
+test('journey page ignores non-tap semantic pet events without showing a reply', async () => {
+  const { page, routes, writes, contexts } = journeyInteractionPage()
+  const before = Object.assign({}, page.data.companion)
+
+  await page.onJourneyPetInteract({
+    detail: { interactionType: 'long-press', hitZone: 'body', itemId: null, direction: null }
+  })
+  await page.onJourneyPetInteract({
+    detail: { interactionType: 'stroke', hitZone: 'body', itemId: null, direction: 'right' }
+  })
+
+  assert.deepEqual(page.data.companion, before)
+  assert.deepEqual(contexts, [])
+  assert.deepEqual(writes, [])
+  assert.deepEqual(routes, [])
 })
 
 test('journey pet gives at most one proactive response per page session and only openhome navigates', async () => {

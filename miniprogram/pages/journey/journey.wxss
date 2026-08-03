@@ -202,31 +202,34 @@ button::after { border: 0; }
 .journey__stage--1 { left: 4rpx; top: 926rpx; }
 .journey__stage--2 { left: 255rpx; top: 832rpx; }
 .journey__stage--3 { left: 92rpx; top: 686rpx; }
-.journey__stage--4 { left: -5rpx; top: 474rpx; }
+.journey__stage--4 { left: 0; top: 474rpx; }
 .journey__stage--5 { left: 256rpx; top: 535rpx; }
 .journey__stage--6 { left: 452rpx; top: 367rpx; }
 .journey__stage--7 { left: 175rpx; top: 244rpx; }
 .journey__stage--8 { left: 452rpx; top: 116rpx; }
 
-.journey__mascot {
-  position: absolute;
-  z-index: 1;
-  width: 240rpx;
-  min-height: 240rpx;
-  margin: 0;
-  padding: 0;
-  overflow: visible;
-  pointer-events: none;
-  line-height: 1;
+.journey__companion {
+  display: flex;
+  box-sizing: border-box;
+  width: 696rpx;
+  min-height: 280rpx;
+  margin: -8rpx auto 28rpx;
+  padding: 20rpx 28rpx 26rpx;
+  align-items: center;
+  flex-direction: column;
+  border: 1rpx solid rgba(218, 207, 193, .68);
+  border-radius: 29rpx;
+  background: rgba(255, 253, 248, .94);
+  box-shadow: 0 12rpx 27rpx rgba(93, 76, 59, .08);
 }
 
-.journey__mascot pet-avatar { display: block; pointer-events: auto; }
+.journey__companion pet-avatar { display: block; flex: 0 0 auto; }
 
-.journey__mascot-copy {
+.journey__companion-copy {
   display: block;
   box-sizing: border-box;
-  width: 280rpx;
-  margin: 14rpx 0 0 -20rpx;
+  width: 100%;
+  margin-top: 18rpx;
   padding: 12rpx 16rpx;
   border: 1rpx solid rgba(171, 155, 134, .42);
   border-radius: 20rpx;
@@ -236,18 +239,8 @@ button::after { border: 0; }
   line-height: 1.45;
   box-shadow: 0 5rpx 12rpx rgba(91, 77, 61, .08);
   overflow-wrap: anywhere;
-  pointer-events: none;
   white-space: normal;
 }
-
-.journey__mascot--1 { left: 490rpx; top: 846rpx; }
-.journey__mascot--2 { left: 500rpx; top: 792rpx; }
-.journey__mascot--3 { left: 290rpx; top: 654rpx; }
-.journey__mascot--4 { left: 170rpx; top: 442rpx; }
-.journey__mascot--5 { left: 500rpx; top: 512rpx; }
-.journey__mascot--6 { left: 510rpx; top: 552rpx; }
-.journey__mascot--7 { left: 330rpx; top: 210rpx; }
-.journey__mascot--8 { left: 510rpx; top: 72rpx; }
 
 .journey__shortcuts {
   display: flex;

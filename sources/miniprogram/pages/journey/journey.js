@@ -135,14 +135,15 @@ async function loadJourneyPetFollow(options) {
       nickname: profile.data.nickname || DEFAULT_COMPANION.nickname,
       reducedMotion: Boolean(profile.data.reducedMotion)
     }
-    if (!options.includePetPrompt || !options.reminderRepository) return pet
+    const quiet = { companion: pet, petPrompt: null }
+    if (!options.includePetPrompt || !options.reminderRepository) return quiet
     const [progress, history, reminders] = await Promise.all([
       repository.getProgress(), repository.getDialogueHistory(), options.reminderRepository.listReminders()
     ])
-    if (![progress, history, reminders].every((result) => result && result.ok === true)) return pet
+    if (![progress, history, reminders].every((result) => result && result.ok === true)) return quiet
     const task = buildPetTaskView(reminders.data, options.now, history.data.snoozedReminders)
       .find((item) => item.scheduledAt >= options.now && item.scheduledAt <= options.now + 86400000)
-    if (!task) return pet
+    if (!task) return quiet
     const reply = selectPetReply({
       nickname: pet.nickname,
       intent: 'today-plan',
@@ -153,9 +154,11 @@ async function loadJourneyPetFollow(options) {
       timeBand: new Date(options.now).getHours() < 18 ? 'morning' : 'evening',
       recordCount: progress.data.processedEventIds.length
     }, { entries: history.data.entries, now: options.now })
-    if (!reply.ok) return pet
-    try { await repository.recordReply(reply.data.replyId) } catch (error) {}
-    return Object.assign(pet, { copy: reply.data.text, petPrompt: true })
+    if (!reply.ok) return quiet
+    return {
+      companion: pet,
+      petPrompt: { replyId: reply.data.replyId, text: reply.data.text }
+    }
   } catch (error) {
     return null
   }
@@ -199,7 +202,8 @@ function createJourneyController(options = {}) {
           currentStage,
           stages: buildJourneyViewModel(STAGES, currentStage.id),
           latestRecord: emotionPreview(latestEmotionEvent(recordsResult.data)),
-          companion: Object.assign(buildJourneyCompanion(companionFeeling), petFollow || {})
+          companion: Object.assign(buildJourneyCompanion(companionFeeling), petFollow && petFollow.companion),
+          petPrompt: petFollow && petFollow.petPrompt || null
         }
       }
     }
@@ -273,10 +277,11 @@ function createJourneyPageDefinition(options) {
       const token = (this._loadToken || 0) + 1
       this._loadToken = token
       this.setData({ viewState: 'loading', errorMessage: '' })
+      const petRepository = getPet()
       const result = await createJourneyController({
         repository: getRepository(),
         healthRepository: getHealthRepository(),
-        petRepository: getPet(),
+        petRepository,
         reminderRepository: getReminders(),
         now
       }).load({ includePetPrompt: !this._petPrompted })
@@ -290,7 +295,9 @@ function createJourneyPageDefinition(options) {
         callWx('reLaunch', { url: ONBOARDING_ROUTE })
         return
       }
-      if (result.data.companion.petPrompt) this._petPrompted = true
+      const displayPetPrompt = Boolean(result.data.petPrompt)
+        && !this._journeyPetPrompted
+        && !this._petPrompted
       const companion = this._journeyPetPrompted
         ? Object.assign({}, result.data.companion, {
           copy: this.data.companion.copy,
@@ -298,7 +305,12 @@ function createJourneyPageDefinition(options) {
           motion: 'breathe',
           petPrompt: true
         })
-        : result.data.companion
+        : displayPetPrompt
+          ? Object.assign({}, result.data.companion, {
+            copy: result.data.petPrompt.text,
+            petPrompt: true
+          })
+          : result.data.companion
       this.setData({
         viewState: result.data.latestRecord ? 'success' : 'empty',
         stages: result.data.stages,
@@ -306,6 +318,12 @@ function createJourneyPageDefinition(options) {
         latestRecord: result.data.latestRecord,
         companion
       })
+      if (displayPetPrompt) {
+        this._petPrompted = true
+        if (petRepository && typeof petRepository.recordReply === 'function') {
+          try { await petRepository.recordReply(result.data.petPrompt.replyId) } catch (error) {}
+        }
+      }
     },
 
     onRetry() {
