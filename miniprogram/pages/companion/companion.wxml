@@ -24,14 +24,24 @@
       <view class="companion__wash companion__wash--two"></view>
       <pet-avatar
         nickname="{{nickname}}"
+        size="large"
         expression="{{expression}}"
         motion="{{motion}}"
         reduced-motion="{{reducedMotion}}"
-        show-plant="{{showPlant}}"
-        show-lamp="{{showLamp}}"
-        show-cushion="{{showCushion}}"
-        show-pin="{{showPin}}"
+        interactive="{{true}}"
+        interaction-mode="home"
+        unlocked-items="{{unlockedItems}}"
+        bind:interact="onPetInteract"
+        bind:motionend="onPetMotionEnd"
       />
+      <view wx:if="{{gestureHintVisible}}" class="companion__gesture-hint" role="status">
+        <text>可以轻点头、身体或围巾，也可以轻轻滑动或长按陪伴。</text>
+        <button bindtap="onDismissGestureHint">知道了</button>
+      </view>
+      <view class="companion__pet-controls" aria-label="与{{nickname}}互动">
+        <button class="companion__pet-control" bindtap="onStrokePet">摸摸{{nickname}}</button>
+        <button class="companion__pet-control" bindtap="onQuietWithPet">陪我坐会儿</button>
+      </view>
       <view wx:if="{{replyVisible && reply}}" class="companion__reply" role="status">
         <text>{{reply.text}}</text>
         <button class="companion__reply-close" bindtap="onDismissReply" aria-label="收起宠物回应">收起</button>

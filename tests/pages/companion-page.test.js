@@ -52,6 +52,39 @@ function petDependencies(overrides = {}) {
   }
 }
 
+function interactionPage(options = {}) {
+  const definition = createCompanionPageDefinition(options)
+  return {
+    definition,
+    page: {
+      ...definition,
+      data: {
+        ...definition.data,
+        nickname: '小舟',
+        stageId: 'check-waiting',
+        recordCount: 12,
+        rewards: [
+          { id: 'leaf-plant', kind: 'decoration', unlocked: true },
+          { id: 'warm-lamp', kind: 'decoration', unlocked: true },
+          { id: 'moon-cushion', kind: 'decoration', unlocked: true },
+          { id: 'scarf-pin', kind: 'wearable', unlocked: true }
+        ],
+        unlockedItems: ['leaf-plant', 'warm-lamp', 'moon-cushion', 'scarf-pin'],
+        tasks: [{
+          reminderId: 'rmd_20260803_today1234',
+          eventType: 'examination',
+          taskState: 'today',
+          labelSnapshot: '不应进入回应的检查名',
+          note: '不应进入回应的备注',
+          dose: '不应进入回应的剂量',
+          result: '不应进入回应的结果'
+        }]
+      },
+      setData(patch) { Object.assign(this.data, patch) }
+    }
+  }
+}
+
 test('companion selection updates every guidance block and saves the feeling for the journey', async () => {
   const saves = []
   const definition = createCompanionPageDefinition({
@@ -274,4 +307,292 @@ test('rapid reply interactions serialize selection and history writes', async ()
   ])
 
   assert.equal(replyWrites, 1)
+})
+
+test('a semantic head interaction shows one safe response and records one reply ID', async () => {
+  const writes = []
+  const { definition, page } = interactionPage({
+    now: () => NOW,
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async (replyId) => { writes.push(replyId); return { ok: true, data: {} } }
+    })
+  })
+
+  await definition.onPetInteract.call(page, {
+    detail: { interactionType: 'tap', hitZone: 'head', itemId: null, direction: null }
+  })
+
+  assert.equal(page.data.replyVisible, true)
+  assert.match(page.data.reply.text, /^小舟，/)
+  assert.equal(page.data.motion, 'gentle-nod')
+  assert.equal(page.data.expression, 'soft')
+  assert.deepEqual(writes, [page.data.reply.replyId])
+})
+
+test('body, scarf, quiet, stroke and unlocked items keep their own normalized safe contexts', async () => {
+  const contexts = []
+  const selectInteractionReply = (context) => {
+    contexts.push(context)
+    return {
+      ok: true,
+      data: {
+        replyId: `reply-${contexts.length}`,
+        fragmentIds: ['fixture'],
+        text: '小舟，我在这里。'
+      }
+    }
+  }
+  const { definition, page } = interactionPage({
+    now: () => NOW,
+    selectInteractionReply,
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+  const interactions = [
+    { interactionType: 'tap', hitZone: 'body', itemId: null, direction: null },
+    { interactionType: 'tap', hitZone: 'scarf', itemId: null, direction: null },
+    { interactionType: 'long-press', hitZone: 'body', itemId: null, direction: null },
+    { interactionType: 'stroke', hitZone: 'body', itemId: null, direction: 'left' },
+    ...['leaf-plant', 'warm-lamp', 'moon-cushion', 'scarf-pin'].map((itemId) => ({
+      interactionType: 'item', hitZone: null, itemId, direction: null
+    }))
+  ]
+
+  for (const interaction of interactions) {
+    await page.handlePetInteraction(interaction)
+    if (interaction.interactionType === 'long-press') page.onDismissReply()
+    else await page.onPetMotionEnd()
+  }
+
+  assert.deepEqual(contexts.map(({ interactionType, hitZone, itemId }) => ({ interactionType, hitZone, itemId })), [
+    { interactionType: 'tap', hitZone: 'body', itemId: null },
+    { interactionType: 'tap', hitZone: 'scarf', itemId: null },
+    { interactionType: 'long-press', hitZone: 'body', itemId: null },
+    { interactionType: 'stroke', hitZone: 'body', itemId: null },
+    { interactionType: 'item', hitZone: null, itemId: 'leaf-plant' },
+    { interactionType: 'item', hitZone: null, itemId: 'warm-lamp' },
+    { interactionType: 'item', hitZone: null, itemId: 'moon-cushion' },
+    { interactionType: 'item', hitZone: null, itemId: 'scarf-pin' }
+  ])
+  assert.deepEqual(Object.keys(contexts[0]), [
+    'nickname', 'interactionType', 'hitZone', 'itemId', 'direction',
+    'stageId', 'taskState', 'feelingId', 'timeBand', 'recordCount'
+  ])
+  assert.equal(JSON.stringify(contexts).includes('不应进入'), false)
+})
+
+test('locked item interactions are ignored before reply selection or history writes', async () => {
+  let selections = 0
+  let writes = 0
+  const { page } = interactionPage({
+    selectInteractionReply: () => { selections += 1; return { ok: false, error: { message: 'unused' } } },
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [] } }),
+      recordReply: async () => { writes += 1; return { ok: true, data: {} } }
+    })
+  })
+  page.data.unlockedItems = ['leaf-plant']
+
+  await page.handlePetInteraction({
+    interactionType: 'item', hitZone: null, itemId: 'warm-lamp', direction: null
+  })
+
+  assert.equal(selections, 0)
+  assert.equal(writes, 0)
+  assert.equal(page.data.reply, null)
+})
+
+test('a history write failure keeps the interaction reply and never mutates tasks or growth', async () => {
+  const { page } = interactionPage({
+    now: () => NOW,
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => ({ ok: false, error: { code: 'STORAGE_WRITE_FAILED', message: 'write failed' } })
+    })
+  })
+  const tasks = structuredClone(page.data.tasks)
+  const rewards = structuredClone(page.data.rewards)
+
+  await page.handlePetInteraction({
+    interactionType: 'stroke', hitZone: 'body', itemId: null, direction: 'right'
+  })
+
+  assert.equal(page.data.replyVisible, true)
+  assert.match(page.data.reply.text, /^小舟，/)
+  assert.equal(page.data.recordCount, 12)
+  assert.deepEqual(page.data.tasks, tasks)
+  assert.deepEqual(page.data.rewards, rewards)
+})
+
+test('rapid pet inputs keep only the last queued interaction and motion end consumes it', async () => {
+  const selected = []
+  const writes = []
+  const { page } = interactionPage({
+    selectInteractionReply: (context) => {
+      selected.push(`${context.interactionType}:${context.hitZone || context.itemId}`)
+      return {
+        ok: true,
+        data: { replyId: `reply-${selected.length}`, fragmentIds: ['fixture'], text: '小舟，我在这里。' }
+      }
+    },
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async (replyId) => { writes.push(replyId); return { ok: true, data: {} } }
+    })
+  })
+  const first = page.handlePetInteraction({ interactionType: 'tap', hitZone: 'head', itemId: null, direction: null })
+  page.handlePetInteraction({ interactionType: 'tap', hitZone: 'body', itemId: null, direction: null })
+  page.handlePetInteraction({ interactionType: 'tap', hitZone: 'scarf', itemId: null, direction: null })
+
+  await first
+  assert.deepEqual(selected, ['tap:head'])
+  await page.onPetMotionEnd()
+
+  assert.deepEqual(selected, ['tap:head', 'tap:scarf'])
+  assert.deepEqual(writes, ['reply-1', 'reply-2'])
+  await page.onPetMotionEnd()
+  assert.equal(page.data.motion, 'breathe')
+})
+
+test('duplicate active component events write once and long press stays quiet until dismissed', async () => {
+  let writes = 0
+  const { definition, page } = interactionPage({
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [] } }),
+      recordReply: async () => { writes += 1; return { ok: true, data: {} } }
+    })
+  })
+  const event = { detail: { interactionType: 'long-press', hitZone: 'body', itemId: null, direction: null } }
+
+  await Promise.all([
+    definition.onPetInteract.call(page, event),
+    definition.onPetInteract.call(page, event)
+  ])
+  await page.onPetMotionEnd()
+
+  assert.equal(writes, 1)
+  assert.equal(page.data.motion, 'curl')
+  assert.equal(page.data.replyVisible, true)
+  page.onDismissReply()
+  assert.equal(page.data.motion, 'breathe')
+  assert.equal(page.data.replyVisible, false)
+})
+
+test('visible pet controls dispatch through the same semantic interaction coordinator', async () => {
+  const interactions = []
+  const { definition, page } = interactionPage()
+  page.handlePetInteraction = async (interaction) => { interactions.push(interaction) }
+
+  await definition.onStrokePet.call(page)
+  await definition.onQuietWithPet.call(page)
+
+  assert.deepEqual(interactions, [
+    { interactionType: 'stroke', hitZone: 'body', itemId: null, direction: 'right' },
+    { interactionType: 'long-press', hitZone: 'body', itemId: null, direction: null }
+  ])
+})
+
+test('a history read failure resets pet interaction state so the next input can recover', async () => {
+  let readFails = true
+  let writes = 0
+  const repository = {
+    getDialogueHistory: async () => readFails
+      ? { ok: false, error: { code: 'STORAGE_READ_FAILED', message: 'read failed' } }
+      : { ok: true, data: { entries: [], snoozedReminders: [] } },
+    recordReply: async () => { writes += 1; return { ok: true, data: {} } }
+  }
+  const { page } = interactionPage({
+    now: () => NOW,
+    getPetRepository: () => repository
+  })
+
+  await page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'head', itemId: null, direction: null
+  })
+  assert.equal(page._petInteractionState.phase, 'idle')
+
+  readFails = false
+  await page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'scarf', itemId: null, direction: null
+  })
+  assert.equal(page.data.motion, 'scarf-sway')
+  assert.equal(page.data.replyVisible, true)
+  assert.equal(writes, 1)
+})
+
+test('pet interaction still runs while an ordinary reply history write is pending', async () => {
+  let releaseOrdinaryWrite
+  let ordinaryWriteStarted
+  const started = new Promise((resolve) => { ordinaryWriteStarted = resolve })
+  const writes = []
+  const repository = {
+    getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+    recordReply: async (replyId) => {
+      writes.push(replyId)
+      if (writes.length === 1) {
+        ordinaryWriteStarted()
+        await new Promise((resolve) => { releaseOrdinaryWrite = resolve })
+      }
+      return { ok: true, data: {} }
+    }
+  }
+  const { page } = interactionPage({
+    now: () => NOW,
+    getPetRepository: () => repository
+  })
+  const ordinary = page.onIntentSelect({ currentTarget: { dataset: { intent: 'today-plan' } } })
+  await started
+
+  const pet = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'head', itemId: null, direction: null
+  })
+  const pending = Symbol('pending')
+  const outcome = await Promise.race([
+    Promise.resolve(pet).then(() => 'completed'),
+    new Promise((resolve) => setImmediate(() => resolve(pending)))
+  ])
+
+  releaseOrdinaryWrite()
+  await Promise.all([ordinary, pet])
+  assert.notEqual(outcome, pending)
+  assert.equal(page.data.motion, 'gentle-nod')
+  assert.equal(page._petInteractionState.phase, 'reacting')
+  assert.equal(writes.length, 2)
+})
+
+test('pet home derives component items, large interactive bindings, visible alternatives and a wrapping one-time hint', async () => {
+  const root = path.resolve(__dirname, '../..')
+  const source = fs.readFileSync(path.join(root, 'miniprogram/pages/companion/companion.wxml'), 'utf8')
+  const styles = fs.readFileSync(path.join(root, 'miniprogram/pages/companion/companion.wxss'), 'utf8')
+  const storage = new Map()
+  const { definition, page } = interactionPage({
+    getWxApi: () => ({
+      getStorageSync: (key) => storage.get(key),
+      setStorageSync: (key, value) => storage.set(key, value)
+    })
+  })
+  page.data.rewards.push({ id: 'gentle-welcome', kind: 'motion', unlocked: true })
+
+  definition.applyPetHomeView.call(page, {
+    profile: { nickname: '小舟', reducedMotion: true },
+    rewards: page.data.rewards,
+    tasks: [],
+    reply: null
+  })
+  assert.deepEqual(page.data.unlockedItems, ['leaf-plant', 'warm-lamp', 'moon-cushion', 'scarf-pin'])
+  assert.equal(page.data.reducedMotion, true)
+  assert.equal(page.data.gestureHintVisible, true)
+  definition.onDismissGestureHint.call(page)
+  assert.equal(page.data.gestureHintVisible, false)
+  assert.equal(storage.get('canoe:v1:pet-interaction-hint-seen'), true)
+
+  assert.match(source, /<pet-avatar[\s\S]*size="large"[\s\S]*interactive="\{\{true\}\}"[\s\S]*interaction-mode="home"[\s\S]*unlocked-items="\{\{unlockedItems\}\}"[\s\S]*bind:interact="onPetInteract"[\s\S]*bind:motionend="onPetMotionEnd"/)
+  assert.match(source, />\s*\u6478\u6478\{\{nickname\}\}\s*</)
+  assert.match(source, />\s*\u966a\u6211\u5750\u4f1a\u513f\s*</)
+  assert.match(source, /gestureHintVisible[\s\S]*bindtap="onDismissGestureHint"/)
+  assert.match(styles, /\.companion__pet-control[^{]*\{[^}]*min-height:\s*88rpx/)
+  assert.match(styles, /\.companion__reply text[^{]*\{[^}]*(white-space:\s*normal|overflow-wrap:\s*anywhere)[^}]*\}/)
 })

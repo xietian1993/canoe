@@ -4,6 +4,7 @@ const assert = require('node:assert/strict')
 const {
   CLEAR_CONFIRM_CONTENT,
   CLEAR_LOCAL_ERROR,
+  PET_INTERACTION_HINT_KEY,
   createLocalDataClearController,
   requestClearConfirmation,
   requestReLaunch
@@ -128,6 +129,38 @@ test('shared clear controller converts rejected or malformed repository results 
     assert.equal(result.error.code, 'STORAGE_WRITE_FAILED')
     assert.equal(result.error.message, CLEAR_LOCAL_ERROR)
   }
+})
+
+test('confirmed all-local clear removes and verifies the one-time pet interaction hint', async () => {
+  const values = new Map([[PET_INTERACTION_HINT_KEY, true]])
+  const controller = createLocalDataClearController({
+    repository: { clearLocalDemoData: async () => ({ ok: true, data: null }) },
+    confirm: async () => true,
+    getWxApi: () => ({
+      getStorageSync: (key) => values.get(key),
+      removeStorageSync: (key) => values.delete(key)
+    })
+  })
+
+  assert.equal(PET_INTERACTION_HINT_KEY, 'canoe:v1:pet-interaction-hint-seen')
+  assert.deepEqual(await controller.run(), { ok: true, data: null })
+  assert.equal(values.has(PET_INTERACTION_HINT_KEY), false)
+  assert.match(CLEAR_CONFIRM_CONTENT, /宠物互动提示状态/)
+})
+
+test('all-local clear reports failure when the pet interaction hint remains after removal', async () => {
+  const controller = createLocalDataClearController({
+    repository: { clearLocalDemoData: async () => ({ ok: true, data: null }) },
+    confirm: async () => true,
+    getWxApi: () => ({
+      getStorageSync: () => true,
+      removeStorageSync: () => {}
+    })
+  })
+
+  const result = await controller.run()
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'STORAGE_WRITE_FAILED')
 })
 
 test('awaitable relaunch observes native success, fail, throw, false and promise rejection', async () => {

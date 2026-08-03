@@ -9,7 +9,13 @@
 .companion__wash { position: absolute; border-radius: 50%; filter: blur(4rpx); opacity: .48; }
 .companion__wash--one { top: 20rpx; left: 34rpx; width: 150rpx; height: 110rpx; background: #e8d7c5; transform: rotate(-4deg); }
 .companion__wash--two { top: 68rpx; right: 22rpx; width: 170rpx; height: 140rpx; background: #d8d7c6; transform: rotate(5deg); }
+.companion__gesture-hint { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12rpx; margin: 0 24rpx 14rpx; padding: 18rpx 18rpx 18rpx 22rpx; border: 1rpx solid #d6c9dc; border-radius: 24rpx; background: rgba(255,253,248,.92); color: #6d6073; font-size: var(--font-21); line-height: 1.55; }
+.companion__gesture-hint text { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.companion__gesture-hint button { min-width: 112rpx; min-height: 88rpx; padding: 8rpx 16rpx; border: 1rpx solid #c9bbd1; border-radius: 22rpx; background: #f4edf6; color: #665771; font-size: var(--font-21); line-height: 1.35; white-space: normal; }
+.companion__pet-controls { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14rpx; margin: 0 24rpx 16rpx; }
+.companion__pet-control { min-width: 0; min-height: 88rpx; padding: 12rpx 18rpx; border: 1rpx solid #cdbfd5; border-radius: 24rpx; background: rgba(255,253,248,.94); color: #65586d; font-size: var(--font-23); line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
 .companion__reply { position: relative; z-index: 2; margin: -6rpx 24rpx 8rpx; padding: 24rpx 92rpx 24rpx 26rpx; border: 1rpx solid #d6c9dc; border-radius: 26rpx; background: rgba(255,253,248,.94); color: #5f5365; font-size: var(--font-25); line-height: 1.65; }
+.companion__reply text { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
 .companion__reply-close { position: absolute; right: 12rpx; top: 12rpx; min-width: 70rpx; min-height: 60rpx; padding: 0 10rpx; background: transparent; color: #897895; font-size: var(--font-20); line-height: 60rpx; }
 .companion__sync-notice { position: relative; z-index: 2; margin: 8rpx 26rpx 0; color: #876f5e; font-size: var(--font-21); }
 .companion__growth, .companion__tasks, .companion__intent-section, .companion__feeling-section, .companion__support-note, .companion__state { position: relative; z-index: 1; margin-top: 24rpx; border-radius: var(--radius-card); }
@@ -55,4 +61,5 @@
   .companion { padding-left: 22rpx; padding-right: 22rpx; }
   .companion__task-actions { grid-template-columns: 1fr; }
   .companion__intents, .companion__feelings { grid-template-columns: 1fr; }
+  .companion__gesture-hint, .companion__pet-controls { grid-template-columns: 1fr; }
 }
