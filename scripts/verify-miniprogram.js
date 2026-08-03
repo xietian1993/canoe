@@ -13,6 +13,12 @@ const MAX_PNG_HEIGHT = 512
 const MAX_SINGLE_PACKAGE_BYTES = Math.floor(1.8 * 1024 * 1024)
 const MAX_TOTAL_PACKAGE_BYTES = 20 * 1024 * 1024
 const WXML_INTERACTION_ATTRIBUTE = /(?:^|\s)(?:(?:capture-)?(?:bind|catch)(?::?[A-Za-z][\w-]*)?|mut-bind(?::[A-Za-z][\w-]*))(?=\s*=|\s|$)/i
+const WXML_INTERACTIVE_TAGS = new Set(['button', 'navigator', 'input', 'textarea', 'switch', 'form', 'checkbox', 'radio', 'picker', 'slider'])
+const PET_LAYER_BINDING_KEYS = new Set([
+  'body', 'head', 'earLeft', 'earRight', 'armLeft', 'armRight',
+  'eyesOpen', 'eyesClosed', 'mouthNeutral', 'mouthSmile',
+  'mouthConcerned', 'cheeks', 'scarf'
+])
 const EXPECTED_PAGES = [
   'pages/onboarding/onboarding',
   'pages/journey/journey',
@@ -319,12 +325,13 @@ function tokenizeWxmlElements(wxmlSource) {
     const openToken = selfClosing ? token.replace(/\/\s*$/, '').trim() : token
     const openMatch = openToken.match(/^([A-Za-z][\w-]*)([\s\S]*)$/)
     if (!openMatch) continue
+    const tagName = openMatch[1].toLowerCase()
     const node = {
-      tagName: openMatch[1].toLowerCase(),
+      tagName,
       attributes: openMatch[2] || '',
       attributeMap: parseWxmlAttributes(openMatch[2] || ''),
       descendantText: '',
-      hasInteraction: WXML_INTERACTION_ATTRIBUTE.test(openMatch[2] || ''),
+      hasInteraction: WXML_INTERACTIVE_TAGS.has(tagName) || WXML_INTERACTION_ATTRIBUTE.test(openMatch[2] || ''),
       hasInteractiveAncestor: stack.some((ancestor) => ancestor.hasInteraction || ancestor.hasInteractiveAncestor)
     }
     nodes.push(node)
@@ -348,9 +355,8 @@ function hasLocalClearAction(wxmlSource) {
 
 function detectForbiddenControlCopy(wxmlSource, jsSource) {
   const matches = new Set()
-  const inherentInteractiveTags = new Set(['button', 'navigator', 'input', 'textarea', 'switch', 'form', 'checkbox', 'radio', 'picker', 'slider'])
   for (const element of tokenizeWxmlElements(wxmlSource)) {
-    if (!inherentInteractiveTags.has(element.tagName) && !WXML_INTERACTION_ATTRIBUTE.test(element.attributes)) continue
+    if (!WXML_INTERACTIVE_TAGS.has(element.tagName) && !WXML_INTERACTION_ATTRIBUTE.test(element.attributes)) continue
     const controlSource = `${element.attributes}\n${element.descendantText}`
     for (const copy of FORBIDDEN_UI_CONTROL_COPY) {
       if (controlSource.includes(copy)) matches.add(copy)
@@ -663,7 +669,10 @@ function containsReplacementPetAnatomy(wxmlSource, wxssSource) {
     ...classNamesFromWxss(wxssSource)
   ])]
   const petSubjects = new Set(['pet', 'companion', 'mascot', 'avatar', 'character', 'animal', 'creature'])
-  const bodyParts = new Set(['body', 'torso', 'head', 'face', 'shape'])
+  const bodyParts = new Set([
+    'body', 'torso', 'head', 'face', 'shape', 'shell', 'wrapper',
+    'container', 'core', 'form', 'silhouette', 'frame', 'figure'
+  ])
   const faceParts = new Set(['eye', 'eyes', 'ocular', 'pupil', 'mouth', 'lips', 'smile', 'nose', 'snout', 'cheek', 'cheeks', 'face'])
   const tokenSets = classNames.map(classTokens)
   const hasPetBody = tokenSets.some((tokens) => (
@@ -708,6 +717,19 @@ function verifySinglePetRenderer(rootDir, context = {}) {
 
     if (!isPetAvatar && [wxml, js, wxss].some((source) => source.includes('/assets/pet/avatar-v2/'))) {
       errors.push(`Direct pet-avatar asset outside shared renderer: ${surface.relativeBase}`)
+    }
+    const importsLayerManifest = /(?:pet-avatar-assets|\bPET_LAYER_ASSETS\b)/.test(js)
+    const bindsLayerManifest = tokenizeWxmlElements(wxml).some((element) => {
+      if (element.tagName !== 'image') return false
+      const binding = element.attributeMap.src.match(/^\{\{\s*([A-Za-z_$][\w$]*)\.([A-Za-z_$][\w$]*)\s*\}\}$/)
+      if (!binding) return false
+      const objectName = binding[1].toLowerCase()
+      const layerName = binding[2]
+      return PET_LAYER_BINDING_KEYS.has(layerName)
+        || (layerName === 'fallback' && /(?:asset|layer|pet|avatar)/.test(objectName))
+    })
+    if (!isPetAvatar && (importsLayerManifest || bindsLayerManifest)) {
+      errors.push(`Pet layer manifest outside shared renderer: ${surface.relativeBase}`)
     }
 
     const legacyPattern = /\/assets\/companion\/companion-[^\s'"`]+?\.png/g

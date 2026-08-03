@@ -267,6 +267,22 @@ test('scanner rejects direct pet-avatar layer assets outside the shared renderer
   }
 })
 
+test('scanner rejects pet layer manifests imported under an indirect binding', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const journeyLogic = path.join(fixtureRoot, 'miniprogram/pages/journey/journey.js')
+    const journeyMarkup = path.join(fixtureRoot, 'miniprogram/pages/journey/journey.wxml')
+    fs.appendFileSync(journeyLogic, '\nconst { PET_LAYER_ASSETS: reviewAssets } = require("../../components/pet-avatar/pet-avatar-assets")\n')
+    fs.appendFileSync(journeyMarkup, '\n<image src="{{reviewAssets.fallback}}" />\n')
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.match(result.errors.join('\n'), /Pet layer manifest outside shared renderer: pages\/journey\/journey/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
 test('scanner rejects direct pet-avatar layer assets from registered subpackage pages', () => {
   const fixtureRoot = makeFixture()
   try {
@@ -297,6 +313,22 @@ test('scanner rejects replacement pet anatomy assembled in a registered surface'
   }
 })
 
+test('scanner rejects pet shell containers assembled with prefixed face parts', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const journeyWxml = path.join(fixtureRoot, 'miniprogram/pages/journey/journey.wxml')
+    const journeyWxss = path.join(fixtureRoot, 'miniprogram/pages/journey/journey.wxss')
+    fs.appendFileSync(journeyWxml, '\n<view class="pet-shell"><view class="pet-eye"></view><view class="pet-mouth"></view></view>\n')
+    fs.appendFileSync(journeyWxss, '\n.pet-shell { border-radius: 50%; }\n.pet-eye { border-radius: 50%; }\n.pet-mouth { border-bottom: 2rpx solid; }\n')
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.match(result.errors.join('\n'), /Replacement pet anatomy renderer outside shared component: pages\/journey\/journey/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
 test('scanner rejects onboarding illustrations nested inside interactive ancestors', () => {
   const fixtureRoot = makeFixture()
   try {
@@ -304,6 +336,24 @@ test('scanner rejects onboarding illustrations nested inside interactive ancesto
     const source = fs.readFileSync(onboardingPage, 'utf8')
     const illustration = '<image class="onboarding__companion" src="/assets/companion/companion-neutral.png" mode="aspectFit" />'
     const mutated = source.replace(illustration, `<view mut-bind:tap="onCompanionTap">${illustration}</view>`)
+    assert.notEqual(mutated, source)
+    fs.writeFileSync(onboardingPage, mutated)
+
+    const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
+
+    assert.match(result.errors.join('\n'), /Interactive onboarding companion illustration: pages\/onboarding\/onboarding/)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('scanner rejects onboarding illustrations nested inside native interactive controls', () => {
+  const fixtureRoot = makeFixture()
+  try {
+    const onboardingPage = path.join(fixtureRoot, 'miniprogram/pages/onboarding/onboarding.wxml')
+    const source = fs.readFileSync(onboardingPage, 'utf8')
+    const illustration = '<image class="onboarding__companion" src="/assets/companion/companion-neutral.png" mode="aspectFit" />'
+    const mutated = source.replace(illustration, `<button>${illustration}</button>`)
     assert.notEqual(mutated, source)
     fs.writeFileSync(onboardingPage, mutated)
 
