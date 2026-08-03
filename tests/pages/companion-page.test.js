@@ -563,6 +563,121 @@ test('pet interaction still runs while an ordinary reply history write is pendin
   assert.equal(writes.length, 2)
 })
 
+test('reduced-motion completion drains a second input while the first history write is delayed and fails', async () => {
+  let releaseFirstWrite
+  let firstWriteStarted
+  const started = new Promise((resolve) => { firstWriteStarted = resolve })
+  const writes = []
+  const selected = []
+  const repository = {
+    getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+    recordReply: async (replyId) => {
+      writes.push(replyId)
+      if (writes.length === 1) {
+        firstWriteStarted()
+        await new Promise((resolve) => { releaseFirstWrite = resolve })
+        return { ok: false, error: { code: 'STORAGE_WRITE_FAILED', message: 'write failed' } }
+      }
+      return { ok: true, data: {} }
+    }
+  }
+  const { page } = interactionPage({
+    getPetRepository: () => repository,
+    selectInteractionReply: (context) => {
+      selected.push(`${context.interactionType}:${context.hitZone}`)
+      return {
+        ok: true,
+        data: { replyId: `reduced-${selected.length}`, fragmentIds: ['fixture'], text: `小舟，回应${selected.length}。` }
+      }
+    }
+  })
+  page.data.reducedMotion = true
+  page.setData = function setData(patch) {
+    Object.assign(this.data, patch)
+    if (patch.motion && patch.motion !== 'breathe') this.onPetMotionEnd()
+  }
+
+  const first = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'head', itemId: null, direction: null
+  })
+  await started
+  const second = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'scarf', itemId: null, direction: null
+  })
+  await new Promise((resolve) => setImmediate(resolve))
+  const beforeRelease = {
+    selected: selected.slice(),
+    replyId: page.data.reply && page.data.reply.replyId,
+    replyVisible: page.data.replyVisible
+  }
+
+  releaseFirstWrite()
+  await Promise.all([first, second])
+
+  assert.deepEqual(beforeRelease, {
+    selected: ['tap:head', 'tap:scarf'],
+    replyId: 'reduced-2',
+    replyVisible: true
+  })
+  assert.deepEqual(writes, ['reduced-1', 'reduced-2'])
+})
+
+test('dismissal lets a second interaction start while the first history write is pending', async () => {
+  let releaseFirstWrite
+  let firstWriteStarted
+  const started = new Promise((resolve) => { firstWriteStarted = resolve })
+  const writes = []
+  const selected = []
+  const repository = {
+    getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+    recordReply: async (replyId) => {
+      writes.push(replyId)
+      if (writes.length === 1) {
+        firstWriteStarted()
+        await new Promise((resolve) => { releaseFirstWrite = resolve })
+      }
+      return { ok: true, data: {} }
+    }
+  }
+  const { page } = interactionPage({
+    getPetRepository: () => repository,
+    selectInteractionReply: (context) => {
+      selected.push(`${context.interactionType}:${context.hitZone}`)
+      return {
+        ok: true,
+        data: { replyId: `dismiss-${selected.length}`, fragmentIds: ['fixture'], text: `小舟，回应${selected.length}。` }
+      }
+    }
+  })
+
+  const first = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'head', itemId: null, direction: null
+  })
+  await started
+  page.onDismissReply()
+  const second = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'body', itemId: null, direction: null
+  })
+  await new Promise((resolve) => setImmediate(resolve))
+  const beforeRelease = {
+    selected: selected.slice(),
+    replyId: page.data.reply && page.data.reply.replyId,
+    motion: page.data.motion,
+    replyVisible: page.data.replyVisible
+  }
+
+  releaseFirstWrite()
+  await Promise.all([first, second])
+
+  assert.deepEqual(beforeRelease, {
+    selected: ['tap:head', 'tap:body'],
+    replyId: 'dismiss-2',
+    motion: 'smile',
+    replyVisible: true
+  })
+  assert.deepEqual(writes, ['dismiss-1', 'dismiss-2'])
+})
+
 test('pet home derives component items, large interactive bindings, visible alternatives and a wrapping one-time hint', async () => {
   const root = path.resolve(__dirname, '../..')
   const source = fs.readFileSync(path.join(root, 'miniprogram/pages/companion/companion.wxml'), 'utf8')

@@ -1,0 +1,810 @@
+const {
+    withFontSizePreference: withFontSizePreference,
+  } = require("../../services/with-font-size-preference"),
+  {
+    SUPPORTED_FEELINGS: SUPPORTED_FEELINGS,
+    selectFeeling: selectFeeling,
+  } = require("../../domain/companion-state"),
+  {
+    buildPetTaskView: buildPetTaskView,
+    derivePetRewards: derivePetRewards,
+    selectPetReply: selectPetReply,
+  } = require("../../domain/pet-companion"),
+  { isAcceptedConsent: isAcceptedConsent } = require("../../domain/consent"),
+  {
+    getJourneyRepository: getJourneyRepository,
+  } = require("../../repositories/journey-repository"),
+  {
+    getHealthEventRepository: getHealthEventRepository,
+  } = require("../../repositories/health-event-repository"),
+  {
+    getTreatmentReminderRepository: getTreatmentReminderRepository,
+  } = require("../../repositories/treatment-reminder-repository"),
+  {
+    getPetRepository: getPetRepository,
+  } = require("../../repositories/pet-repository"),
+  {
+    normalizePetInteraction: normalizePetInteraction,
+    createPetInteractionState: createPetInteractionState,
+    queuePetInteraction: queuePetInteraction,
+    completePetMotion: completePetMotion,
+    dismissPetInteraction: dismissPetInteraction,
+    selectPetInteractionReply: selectPetInteractionReply,
+  } = require("../../domain/pet-interaction"),
+  {
+    PET_INTERACTION_HINT_KEY: PET_INTERACTION_HINT_KEY,
+  } = require("../../services/local-data-clear"),
+  JOURNEY_ROUTE = "/pages/journey/journey",
+  PROFILE_ROUTE = "/pages/profile/profile",
+  CALENDAR_ROUTE = "/pages/treatment-calendar/treatment-calendar",
+  RECORD_ROUTE = "/pages/treatment-record/treatment-record",
+  PET_PROFILE_ROUTE = "/pages/pet-profile/pet-profile",
+  PET_REACTIONS = {
+    "tap:head": {
+      motion: "gentle-nod",
+      expression: "soft",
+    },
+    "tap:body": {
+      motion: "smile",
+      expression: "happy",
+    },
+    "tap:scarf": {
+      motion: "scarf-sway",
+      expression: "soft",
+    },
+    "long-press:body": {
+      motion: "curl",
+      expression: "quiet",
+    },
+    "stroke:body": {
+      motion: "listen",
+      expression: "happy",
+    },
+    "item:leaf-plant": {
+      motion: "leaf-stretch",
+      expression: "happy",
+    },
+    "item:warm-lamp": {
+      motion: "blink",
+      expression: "soft",
+    },
+    "item:moon-cushion": {
+      motion: "curl",
+      expression: "quiet",
+    },
+    "item:scarf-pin": {
+      motion: "scarf-sway",
+      expression: "happy",
+    },
+  };
+
+function callWx(method, options) {
+  try {
+    if ("undefined" != typeof wx && "function" == typeof wx[method])
+      return (wx[method](options), !0);
+  } catch (error) {
+    return !1;
+  }
+  return !1;
+}
+
+function safeResult(result, fallbackMessage) {
+  return (result && !0 === result.ok) ||
+    (result && result.error && "string" == typeof result.error.message)
+    ? result
+    : {
+        ok: !1,
+        error: {
+          code: "REQUEST_FAILED",
+          message: fallbackMessage,
+        },
+      };
+}
+
+async function invoke(repository, method, args, fallbackMessage) {
+  try {
+    if (!repository || "function" != typeof repository[method])
+      throw new Error("Repository unavailable");
+    return safeResult(await repository[method](...args), fallbackMessage);
+  } catch (error) {
+    return {
+      ok: !1,
+      error: {
+        code: "REQUEST_FAILED",
+        message: fallbackMessage,
+      },
+    };
+  }
+}
+
+function timeBand(timestamp) {
+  return new Date(timestamp).getHours() < 18 ? "morning" : "evening";
+}
+
+function pad(value) {
+  return String(value).padStart(2, "0");
+}
+
+function nextLocalDate(timestamp) {
+  const date = new Date(timestamp);
+  return (
+    date.setDate(date.getDate() + 1),
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  );
+}
+
+function unlockedDecorationMap(rewards) {
+  const ids = new Set(
+    rewards.filter((item) => item.unlocked).map((item) => item.id),
+  );
+  return {
+    canGentleNod: ids.has("gentle-nod"),
+    welcomeUnlocked: ids.has("gentle-welcome"),
+  };
+}
+
+function unlockedInteractionItems(rewards) {
+  return Array.isArray(rewards)
+    ? rewards
+        .filter(
+          (reward) =>
+            reward &&
+            reward.unlocked &&
+            ["decoration", "wearable"].includes(reward.kind),
+        )
+        .map((reward) => reward.id)
+    : [];
+}
+
+function interactionId(value) {
+  return (
+    value &&
+    [value.interactionType, value.hitZone, value.itemId, value.direction].join(
+      ":",
+    )
+  );
+}
+
+function petReaction(interaction) {
+  const contextId =
+    "item" === interaction.interactionType
+      ? `${interaction.interactionType}:${interaction.itemId}`
+      : `${interaction.interactionType}:${interaction.hitZone}`;
+  return (
+    PET_REACTIONS[contextId] || {
+      motion: "blink",
+      expression: "soft",
+    }
+  );
+}
+
+function createPetHomeController(options = {}) {
+  const journeyRepository = options.journeyRepository,
+    healthRepository = options.healthRepository,
+    reminderRepository = options.reminderRepository,
+    petRepository = options.petRepository,
+    now = "function" == typeof options.now ? options.now : Date.now;
+  return {
+    async load(loadOptions = {}) {
+      const journey = await invoke(
+        journeyRepository,
+        "getProfile",
+        [],
+        "暂时没能读取当前阶段，请重新加载。",
+      );
+      if (!journey.ok) return journey;
+      if (
+        !journey.data ||
+        !journey.data.stageId ||
+        !isAcceptedConsent(journey.data.consent)
+      )
+        return {
+          ok: !0,
+          data: {
+            redirectToOnboarding: !0,
+          },
+        };
+      const migration = await invoke(
+        healthRepository,
+        "migrateLegacyJourneyRecords",
+        [],
+        "旧记录迁移还没有完成，请重新加载。",
+      );
+      if (!migration.ok) return migration;
+      const events = await invoke(
+        healthRepository,
+        "listHealthEvents",
+        [
+          {
+            includeDeleted: !0,
+          },
+        ],
+        "暂时没能读取健康记录。",
+      );
+      if (!events.ok) return events;
+      const reminders = await invoke(
+        reminderRepository,
+        "listReminders",
+        [],
+        "暂时没能读取未来安排。",
+      );
+      if (!reminders.ok) return reminders;
+      const profile = await invoke(
+        petRepository,
+        "getProfile",
+        [],
+        "暂时没能读取宠物资料。",
+      );
+      if (!profile.ok) return profile;
+      const history = await invoke(
+        petRepository,
+        "getDialogueHistory",
+        [],
+        "暂时没能读取陪伴记录。",
+      );
+      if (!history.ok) return history;
+      let progress = await invoke(
+        petRepository,
+        "syncPetProgress",
+        [events.data],
+        "宠物成长暂时没有补齐。",
+      );
+      if (!progress.ok) {
+        const stored = await invoke(
+          petRepository,
+          "getProgress",
+          [],
+          "暂时没能读取宠物成长。",
+        );
+        if (!stored.ok) return stored;
+        progress = {
+          ok: !0,
+          data: {
+            processedEventIds: stored.data.processedEventIds,
+            recordCount: stored.data.processedEventIds.length,
+            addedCount: 0,
+            rewards: derivePetRewards(stored.data.processedEventIds.length),
+            syncPending: !0,
+          },
+        };
+      }
+      const currentTime = now(),
+        tasks = buildPetTaskView(
+          reminders.data,
+          currentTime,
+          history.data.snoozedReminders,
+        ),
+        rewards = derivePetRewards(progress.data.recordCount);
+      let reply = null;
+      if (!1 !== loadOptions.includeWelcome) {
+        const replyResult = selectPetReply(
+          {
+            nickname: profile.data.nickname,
+            intent: tasks.length ? "today-plan" : "quiet",
+            stageId: journey.data.stageId,
+            eventType: tasks[0]?.eventType || null,
+            taskState: tasks[0]?.taskState || null,
+            feelingId: tasks.length ? null : "quiet",
+            timeBand: timeBand(currentTime),
+            recordCount: progress.data.recordCount,
+          },
+          {
+            entries: history.data.entries,
+            now: currentTime,
+          },
+        );
+        replyResult.ok &&
+          ((reply = replyResult.data),
+          await invoke(
+            petRepository,
+            "recordReply",
+            [reply.replyId],
+            "这次回应暂时没有记录。",
+          ));
+      }
+      return {
+        ok: !0,
+        data: {
+          redirectToOnboarding: !1,
+          profile: profile.data,
+          stageId: journey.data.stageId,
+          recordCount: progress.data.recordCount,
+          rewards: rewards,
+          tasks: tasks,
+          reply: reply,
+          syncPending: Boolean(progress.data.syncPending),
+          ...unlockedDecorationMap(rewards),
+        },
+      };
+    },
+  };
+}
+
+function createCompanionPageDefinition(options = {}) {
+  const getJourney =
+      "function" == typeof options.getRepository
+        ? options.getRepository
+        : getJourneyRepository,
+    getPet =
+      "function" == typeof options.getPetRepository
+        ? options.getPetRepository
+        : getPetRepository,
+    getHealth =
+      "function" == typeof options.getHealthEventRepository
+        ? options.getHealthEventRepository
+        : getHealthEventRepository,
+    getReminders =
+      "function" == typeof options.getTreatmentReminderRepository
+        ? options.getTreatmentReminderRepository
+        : getTreatmentReminderRepository,
+    navigateFromBottomNav =
+      "function" == typeof options.navigateFromBottomNav
+        ? options.navigateFromBottomNav
+        : () =>
+            callWx("reLaunch", {
+              url: JOURNEY_ROUTE,
+            }),
+    navigateTo =
+      "function" == typeof options.navigateTo
+        ? options.navigateTo
+        : (value) => callWx("navigateTo", value),
+    reLaunch =
+      "function" == typeof options.reLaunch
+        ? options.reLaunch
+        : (value) => callWx("reLaunch", value),
+    now = "function" == typeof options.now ? options.now : Date.now,
+    selectInteractionReply =
+      "function" == typeof options.selectInteractionReply
+        ? options.selectInteractionReply
+        : selectPetInteractionReply,
+    getWxApi =
+      "function" == typeof options.getWxApi
+        ? options.getWxApi
+        : () => ("undefined" != typeof wx ? wx : null),
+    initial = selectFeeling("quiet").data;
+  function hasSeenGestureHint() {
+    try {
+      const wxApi = getWxApi();
+      return !0 === wxApi?.getStorageSync?.(PET_INTERACTION_HINT_KEY);
+    } catch (error) {
+      return !1;
+    }
+  }
+  async function showReply(page, intent, extras = {}) {
+    const interaction = extras.interaction,
+      guard = interaction ? "_petInteractionPromise" : "_replyPromise";
+    if (page[guard]) return page[guard];
+    const pending = (async () => {
+      const repository = getPet(),
+        history = await invoke(
+          repository,
+          "getDialogueHistory",
+          [],
+          "暂时没能读取陪伴记录。",
+        );
+      if (!history.ok) {
+        if (interaction) {
+          page._petInteractionState = dismissPetInteraction();
+          page.setData({
+            motion: "breathe",
+            expression: "neutral",
+          });
+        }
+        return null;
+      }
+      const context = interaction
+          ? {
+              nickname: page.data.nickname,
+              ...interaction,
+              stageId: page.data.stageId,
+              taskState: page.data.tasks[0]?.taskState || null,
+              feelingId: page.data.selectedFeelingId,
+              timeBand: timeBand(now()),
+              recordCount: page.data.recordCount,
+            }
+          : {
+              nickname: page.data.nickname,
+              intent: intent,
+              stageId: page.data.stageId,
+              eventType: extras.eventType || null,
+              taskState: extras.taskState || null,
+              feelingId: extras.feelingId || null,
+              timeBand: timeBand(now()),
+              recordCount: page.data.recordCount,
+            },
+        result = (interaction ? selectInteractionReply : selectPetReply)(
+          context,
+          {
+            entries: history.data.entries,
+            now: now(),
+          },
+        );
+      if (!result.ok) return null;
+      page.setData({
+        reply: result.data,
+        replyVisible: !0,
+        ...(interaction ? petReaction(interaction) : {}),
+      });
+      return {
+        repository: repository,
+        replyId: result.data.replyId,
+      };
+    })();
+    page[guard] = pending;
+    let selected;
+    try {
+      selected = await pending;
+      if (!interaction && selected) {
+        return await invoke(
+          selected.repository,
+          "recordReply",
+          [selected.replyId],
+          "这次回应暂时没有记录。",
+        );
+      }
+    } finally {
+      page[guard] === pending && (page[guard] = null);
+    }
+    if (!selected) return;
+    const previousWrite = page._petReplyWritePromise || Promise.resolve(),
+      write = previousWrite.then(() =>
+        invoke(
+          selected.repository,
+          "recordReply",
+          [selected.replyId],
+          "这次回应暂时没有记录。",
+        ),
+      );
+    page._petReplyWritePromise = write;
+    try {
+      return await write;
+    } finally {
+      page._petReplyWritePromise === write &&
+        (page._petReplyWritePromise = null);
+    }
+  }
+  return {
+    data: {
+      viewState: "loading",
+      errorMessage: "",
+      nickname: "小舟",
+      stageId: "",
+      recordCount: 0,
+      rewards: derivePetRewards(0),
+      tasks: [],
+      reply: null,
+      replyVisible: !1,
+      motion: "breathe",
+      expression: "neutral",
+      reducedMotion: !1,
+      canGentleNod: !1,
+      welcomeUnlocked: !1,
+      expandedTaskId: "",
+      showFeelings: !1,
+      feelings: SUPPORTED_FEELINGS,
+      tenderFeelings: SUPPORTED_FEELINGS.slice(0, 4),
+      steadyFeelings: SUPPORTED_FEELINGS.slice(4),
+      selectedFeelingId: initial.id,
+      care: initial,
+      saveNotice: "",
+      syncNotice: "",
+      unlockedItems: [],
+      gestureHintVisible: !1,
+    },
+    onShow() {
+      (this.loadPetHome(), this.loadSavedFeeling());
+    },
+    onHide() {
+      this._loadToken = (this._loadToken || 0) + 1;
+    },
+    onUnload() {
+      this._loadToken = (this._loadToken || 0) + 1;
+    },
+    async loadPetHome() {
+      const token = (this._loadToken || 0) + 1;
+      ((this._loadToken = token),
+        this.setData({
+          viewState: "loading",
+          errorMessage: "",
+        }));
+      const result = await createPetHomeController({
+        journeyRepository: getJourney(),
+        healthRepository: getHealth(),
+        reminderRepository: getReminders(),
+        petRepository: getPet(),
+        now: now,
+      }).load({
+        includeWelcome: !this._welcomed,
+      });
+      token === this._loadToken &&
+        (result.ok
+          ? result.data.redirectToOnboarding
+            ? reLaunch({
+                url: "/pages/onboarding/onboarding",
+              })
+            : (result.data.reply && (this._welcomed = !0),
+              this.applyPetHomeView(result.data))
+          : this.setData({
+              viewState: "error",
+              errorMessage: result.error.message,
+            }));
+    },
+    applyPetHomeView(home) {
+      const rewards = Array.isArray(home.rewards) ? home.rewards : [],
+        tasks = Array.isArray(home.tasks) ? home.tasks : [],
+        profile = home.profile || {};
+      this.setData({
+        ...home,
+        nickname: profile.nickname || this.data.nickname,
+        reducedMotion: Boolean(profile.reducedMotion),
+        unlockedItems: unlockedInteractionItems(rewards),
+        gestureHintVisible: !hasSeenGestureHint(),
+        replyVisible: Boolean(home.reply),
+        motion: tasks.length
+          ? "look-task"
+          : home.reply && home.welcomeUnlocked
+            ? "welcome"
+            : "breathe",
+        expression: tasks.length ? "soft" : "neutral",
+        syncNotice: home.syncPending ? "成长记录稍后会自动补齐。" : "",
+        viewState: "ready",
+        errorMessage: "",
+      });
+    },
+    onRetry() {
+      this.loadPetHome();
+    },
+    async loadSavedFeeling() {
+      const revision = this._feelingRevision || 0,
+        result = await invoke(
+          getJourney(),
+          "getCompanionFeeling",
+          [],
+          "暂时没能读取最近的感受。",
+        );
+      if (
+        revision !== (this._feelingRevision || 0) ||
+        !result.ok ||
+        !result.data
+      )
+        return;
+      const selected = selectFeeling(result.data.feelingId);
+      selected.ok &&
+        this.setData({
+          selectedFeelingId: selected.data.id,
+          care: selected.data,
+          saveNotice: "",
+        });
+    },
+    async onFeelingSelect(event) {
+      const feelingId = event?.currentTarget?.dataset?.feelingId,
+        result = selectFeeling(feelingId);
+      if (!result.ok) return;
+      this._feelingRevision = (this._feelingRevision || 0) + 1;
+      const quiet = ["afraid", "sad", "tired", "quiet"].includes(feelingId);
+      this.setData({
+        selectedFeelingId: result.data.id,
+        care: result.data,
+        saveNotice: "",
+        expression: quiet ? "concerned" : "happy",
+        motion: quiet ? "lower-head" : "look-up",
+      });
+      ((
+        await invoke(
+          getJourney(),
+          "saveCompanionFeeling",
+          [result.data.id],
+          "这次感受暂时没有留在本机。",
+        )
+      ).ok ||
+        this.setData({
+          saveNotice: "这次感受暂时没有留在本机，但我仍然陪着你。",
+        }),
+        await showReply(this, "share-feeling", {
+          feelingId: feelingId,
+          eventType: "emotion",
+        }));
+    },
+    async onIntentSelect(event) {
+      const intent = event?.currentTarget?.dataset?.intent;
+      if ("record-event" !== intent) {
+        if ("share-feeling" !== intent)
+          return "today-plan" === intent
+            ? (this.setData({
+                showFeelings: !1,
+                motion: "look-task",
+                expression: "soft",
+              }),
+              void (await showReply(this, intent, this.data.tasks[0] || {})))
+            : void (
+                "quiet" === intent &&
+                (this.setData({
+                  showFeelings: !1,
+                  motion: "curl",
+                  expression: "quiet",
+                }),
+                await showReply(this, intent, {
+                  feelingId: "quiet",
+                }))
+              );
+        this.setData({
+          showFeelings: !0,
+          motion: "listen",
+          expression: "soft",
+        });
+      } else
+        navigateTo({
+          url: RECORD_ROUTE,
+        });
+    },
+    onPrepareTask(event) {
+      const reminderId = event?.currentTarget?.dataset?.reminderId;
+      this.data.tasks.some((item) => item.reminderId === reminderId) &&
+        this.setData({
+          expandedTaskId:
+            this.data.expandedTaskId === reminderId ? "" : reminderId,
+          motion: "look-task",
+          expression: "soft",
+        });
+    },
+    async onSnoozeTask(event) {
+      const reminderId = event?.currentTarget?.dataset?.reminderId;
+      if (!this.data.tasks.some((item) => item.reminderId === reminderId))
+        return;
+      const result = await invoke(
+        getPet(),
+        "snoozeReminder",
+        [reminderId, nextLocalDate(now())],
+        "暂时无法隐藏这项安排。",
+      );
+      if (!result.ok)
+        return void this.setData({
+          saveNotice: result.error.message,
+        });
+      const reminders = await invoke(
+          getReminders(),
+          "listReminders",
+          [],
+          "暂时没能读取未来安排。",
+        ),
+        history = await invoke(
+          getPet(),
+          "getDialogueHistory",
+          [],
+          "暂时没能读取陪伴记录。",
+        ),
+        tasks =
+          reminders.ok && history.ok
+            ? buildPetTaskView(
+                reminders.data,
+                now(),
+                history.data.snoozedReminders,
+              )
+            : this.data.tasks.filter((item) => item.reminderId !== reminderId);
+      this.setData({
+        tasks: tasks,
+        expandedTaskId: "",
+        saveNotice: "已收好，明天再看。",
+        motion: this.data.canGentleNod ? "gentle-nod" : "breathe",
+      });
+    },
+    onRecordTask(event) {
+      const reminderId = event?.currentTarget?.dataset?.reminderId;
+      this.data.tasks.some((item) => item.reminderId === reminderId) &&
+        navigateTo({
+          url: `${RECORD_ROUTE}?reminderId=${encodeURIComponent(reminderId)}`,
+        });
+    },
+    onPetProfile() {
+      navigateTo({
+        url: PET_PROFILE_ROUTE,
+      });
+    },
+    handlePetInteraction(value) {
+      const normalized = normalizePetInteraction(value);
+      if (!normalized) return;
+      if (
+        "item" === normalized.interactionType &&
+        !this.data.unlockedItems.includes(normalized.itemId)
+      )
+        return;
+      const current = this._petInteractionState || createPetInteractionState();
+      if (
+        "reacting" === current.phase &&
+        interactionId(current.active) === interactionId(normalized)
+      )
+        return this._petInteractionPromise;
+      const waitingForMotion =
+        "reacting" === current.phase && Boolean(current.active);
+      return (
+        (this._petInteractionState = queuePetInteraction(current, normalized)),
+        waitingForMotion
+          ? this._petInteractionPromise
+          : showReply(this, null, {
+              interaction: this._petInteractionState.active,
+            })
+      );
+    },
+    onPetInteract(event) {
+      return this.handlePetInteraction(event && event.detail);
+    },
+    async onPetMotionEnd() {
+      const completed = completePetMotion(this._petInteractionState);
+      if (
+        ((this._petInteractionState = completed),
+        "reacting" === completed.phase && completed.active)
+      )
+        return (
+          this._petInteractionPromise && (await this._petInteractionPromise),
+          showReply(this, null, {
+            interaction: completed.active,
+          })
+        );
+      "quiet" !== completed.phase &&
+        ((this._petInteractionState = dismissPetInteraction()),
+        this.setData({
+          motion: "breathe",
+          expression: "neutral",
+        }));
+    },
+    onStrokePet() {
+      return this.handlePetInteraction({
+        interactionType: "stroke",
+        hitZone: "body",
+        itemId: null,
+        direction: "right",
+      });
+    },
+    onQuietWithPet() {
+      return this.handlePetInteraction({
+        interactionType: "long-press",
+        hitZone: "body",
+        itemId: null,
+        direction: null,
+      });
+    },
+    onDismissGestureHint() {
+      (this.setData({
+        gestureHintVisible: !1,
+      }),
+        (function () {
+          try {
+            getWxApi()?.setStorageSync?.(PET_INTERACTION_HINT_KEY, !0);
+          } catch (error) {}
+        })());
+    },
+    onDismissReply() {
+      ((this._petInteractionState = dismissPetInteraction()),
+        this.setData({
+          replyVisible: !1,
+          motion: "breathe",
+          expression: "neutral",
+        }));
+    },
+    onNavSelect(event) {
+      "journey" === event?.detail?.id
+        ? navigateFromBottomNav()
+        : "record" === event?.detail?.id
+          ? callWx("reLaunch", {
+              url: CALENDAR_ROUTE,
+            })
+          : "profile" === event?.detail?.id &&
+            callWx("reLaunch", {
+              url: PROFILE_ROUTE,
+            });
+    },
+  };
+}
+
+("function" == typeof Page &&
+  Page(withFontSizePreference(createCompanionPageDefinition())),
+  (module.exports = {
+    CALENDAR_ROUTE: CALENDAR_ROUTE,
+    JOURNEY_ROUTE: JOURNEY_ROUTE,
+    PET_PROFILE_ROUTE: PET_PROFILE_ROUTE,
+    PROFILE_ROUTE: PROFILE_ROUTE,
+    RECORD_ROUTE: RECORD_ROUTE,
+    createCompanionPageDefinition: createCompanionPageDefinition,
+    createPetHomeController: createPetHomeController,
+    nextLocalDate: nextLocalDate,
+  }));

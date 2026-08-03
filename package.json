@@ -2,7 +2,11 @@
   "name": "canoe-miniprogram",
   "private": true,
   "scripts": {
+    "build:companion": "node scripts/build-companion-page.js",
     "test": "node --test",
     "verify": "node scripts/verify-miniprogram.js"
+  },
+  "devDependencies": {
+    "terser": "5.49.0"
   }
 }
