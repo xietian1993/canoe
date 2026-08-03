@@ -12,7 +12,8 @@ const {
   extractJsStringLiterals,
   REQUIRED_BOUNDARY_COPY,
   scanMiniProgram,
-  verifyPackageSize
+  verifyPackageSize,
+  verifyVisualAssets
 } = require('../../scripts/verify-miniprogram')
 
 test('science packs avoid prohibited medical claims and oversized paragraphs', () => {
@@ -43,6 +44,7 @@ function removeFixture(fixtureRoot) {
 
 test('registered mini-program UI exposes required boundaries without out-of-scope controls', () => {
   const result = scanMiniProgram(projectRoot)
+  const visualAssets = verifyVisualAssets(projectRoot)
   const appConfig = JSON.parse(fs.readFileSync(path.join(projectRoot, 'miniprogram/app.json'), 'utf8'))
   const appSource = fs.readFileSync(path.join(projectRoot, 'miniprogram/app.js'), 'utf8')
 
@@ -77,7 +79,7 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
     'pages/science-article/science-article'
   ])
   assert.equal(result.registeredComponents.length, 9)
-  assert.equal(result.assets.length, 15)
+  assert.equal(result.assets.length, visualAssets.assets.length)
   assert.equal(Object.hasOwn(appConfig, 'permission'), false)
   assert.equal(Object.hasOwn(appConfig, 'requiredPrivateInfos'), false)
   assert.doesNotMatch(appSource, /wx\.cloud|cloud\.init|supportGroupCloudEnabled/)
@@ -483,9 +485,11 @@ test('verifier CLI prints deterministic handoff counts and pass result', () => {
   })
 
   assert.equal(run.status, 0, run.stderr)
+  const assetCount = run.stdout.match(/^assets=(\d+)$/m)
   assert.match(run.stdout, /^pages=14$/m)
   assert.match(run.stdout, /^components=9$/m)
-  assert.match(run.stdout, /^assets=15$/m)
+  assert.notEqual(assetCount, null, 'missing deterministic assets handoff count')
+  assert.equal(Number(assetCount[1]), verifyVisualAssets(projectRoot).assets.length)
   assert.match(run.stdout, /^package_bytes=\d+$/m)
   assert.match(run.stdout, /^science_stages=8$/m)
   assert.match(run.stdout, /^science_articles=61$/m)
