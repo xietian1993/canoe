@@ -1,0 +1,16 @@
+.science-reader { margin-top: 28rpx; padding: 30rpx; border: 1rpx solid #d8cce1; border-radius: 32rpx; background: linear-gradient(145deg, #f1edf7, #fffaf4); box-shadow: 0 14rpx 34rpx rgba(95,78,62,.06); }
+.science-reader__intro { display: flex; align-items: center; justify-content: space-between; gap: 22rpx; }
+.science-reader__eyebrow, .science-reader__title, .science-reader__copy, .science-reader__progress, .science-reader__message { display: block; }
+.science-reader__eyebrow { color: #826f91; font-size: var(--font-20); letter-spacing: 2rpx; }
+.science-reader__title { margin-top: 8rpx; font-size: var(--font-30); font-weight: 600; }
+.science-reader__copy { margin-top: 8rpx; color: #756d66; font-size: var(--font-22); line-height: 1.55; }
+.science-reader button { min-height: 88rpx; padding: 14rpx 16rpx; border: 1rpx solid #b7a9c1; border-radius: 20rpx; background: rgba(255,255,255,.86); color: #665878; font-size: var(--font-23); line-height: 1.35; }
+.science-reader button::after { border: 0; }
+.science-reader__primary { flex: 0 0 176rpx; margin: 0; background: #776487 !important; color: #fff !important; }
+.science-reader__primary--disabled { background: #c8bdcf !important; color: #fff !important; }
+.science-reader__controls { margin-top: 24rpx; padding-top: 22rpx; border-top: 1rpx solid rgba(183,169,193,.65); }
+.science-reader__progress { color: #665878; font-size: var(--font-23); text-align: center; }
+.science-reader__message { margin-top: 14rpx; color: #8a6258; font-size: var(--font-22); line-height: 1.6; }
+.science-reader__row, .science-reader__rates { display: flex; gap: 12rpx; margin-top: 18rpx; }
+.science-reader__row button, .science-reader__rates button { flex: 1; margin: 0; }
+.science-reader__rates .is-active { background: #e5dcec; font-weight: 600; }

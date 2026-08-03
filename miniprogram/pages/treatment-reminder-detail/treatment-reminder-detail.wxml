@@ -1,4 +1,4 @@
-<view class="detail-page reminder-detail">
+<view class="detail-page reminder-detail {{fontSizeClass}}">
   <image class="detail-page__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
 
   <view wx:if="{{viewState === 'loading'}}" class="detail-page__loading" role="status">正在打开这项安排…</view>

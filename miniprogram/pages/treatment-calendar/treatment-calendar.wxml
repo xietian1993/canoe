@@ -1,4 +1,4 @@
-<view class="calendar-page">
+<view class="calendar-page {{fontSizeClass}}">
   <view wx:if="{{viewState === 'loading'}}" class="calendar-page__loading" role="status">
     <view class="calendar-page__loading-dot"></view>
     <text>正在打开治疗记录…</text>

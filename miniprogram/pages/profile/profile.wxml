@@ -1,4 +1,4 @@
-<view class="profile">
+<view class="profile {{fontSizeClass}}">
   <image class="profile__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
 
   <view wx:if="{{viewState === 'loading'}}" class="profile__state" role="status">正在整理你的本机资料…</view>
@@ -23,6 +23,14 @@
       <view class="profile__actions">
         <button class="profile__button profile__button--primary" bindtap="onEditStage">调整阶段</button>
         <button class="profile__button" bindtap="onOpenProgress">查看我的记录</button>
+      </view>
+    </view>
+
+    <view class="profile__card">
+      <text class="profile__card-title">阅读显示</text>
+      <text class="profile__card-copy">选择更舒适的文字大小，设置会自动用于小程序里的所有页面。</text>
+      <view class="profile__font-size-control">
+        <font-size-control value="{{fontSizeLevel}}" bind:change="onGlobalFontSizeChange" />
       </view>
     </view>
 

@@ -1,4 +1,4 @@
-<view class="journey">
+<view class="journey {{fontSizeClass}}">
   <view wx:if="{{viewState === 'loading'}}" class="journey__loading" role="status">
     <view class="journey__loading-dot"></view>
     <text>正在打开阶段页…</text>

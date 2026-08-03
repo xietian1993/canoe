@@ -1,4 +1,4 @@
-<view wx:if="{{viewState === 'success'}}" class="stage-detail">
+<view wx:if="{{viewState === 'success'}}" class="stage-detail {{fontSizeClass}}">
   <image class="stage-detail__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
   <view class="stage-detail__header">
     <text class="stage-detail__eyebrow">乳腺健康记录 · 第 {{stage.order}} 站</text>

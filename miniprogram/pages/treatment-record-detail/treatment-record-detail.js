@@ -1,3 +1,4 @@
+const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { isStoredHealthEvent } = require('../../domain/health-event')
 const { STAGES } = require('../../domain/stages')
 const { TYPE_LABELS, summarizeEventItems } = require('../../domain/treatment-calendar')
@@ -237,7 +238,7 @@ function createTreatmentRecordDetailPageDefinition(options = {}) {
   }
 }
 
-if (typeof Page === 'function') Page(createTreatmentRecordDetailPageDefinition())
+if (typeof Page === 'function') Page(withFontSizePreference(createTreatmentRecordDetailPageDefinition()))
 
 module.exports = {
   CALENDAR_ROUTE,

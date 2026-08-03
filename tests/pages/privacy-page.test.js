@@ -32,7 +32,9 @@ test('privacy page clearly documents local storage, user rights and content gove
     '主动点击',
     '手机系统日历',
     '一条组合记录',
-    '不会自动删除'
+    '不会自动删除',
+    '朗读公开科普文章',
+    '不会提交你的治疗记录'
   ]) assert.match(source, new RegExp(copy))
   assert.doesNotMatch(source, /旅程/)
 })

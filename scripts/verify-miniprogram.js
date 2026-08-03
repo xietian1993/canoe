@@ -10,7 +10,8 @@ const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
 const MAX_ASSET_BYTES = 300 * 1024
 const MAX_PNG_WIDTH = 640
 const MAX_PNG_HEIGHT = 512
-const MAX_PACKAGE_BYTES = Math.floor(1.8 * 1024 * 1024)
+const MAX_SINGLE_PACKAGE_BYTES = Math.floor(1.8 * 1024 * 1024)
+const MAX_TOTAL_PACKAGE_BYTES = 20 * 1024 * 1024
 const EXPECTED_PAGES = [
   'pages/onboarding/onboarding',
   'pages/journey/journey',
@@ -26,7 +27,16 @@ const EXPECTED_PAGES = [
   'pages/treatment-reminder-detail/treatment-reminder-detail',
   'pages/science-article/science-article'
 ]
-const EXPECTED_COMPONENTS = ['state-panel', 'privacy-card', 'bottom-nav', 'companion-card', 'stage-path']
+const EXPECTED_COMPONENTS = [
+  'state-panel',
+  'privacy-card',
+  'bottom-nav',
+  'companion-card',
+  'stage-path',
+  'science-article-view',
+  'science-reader',
+  'font-size-control'
+]
 const LOCAL_CLEAR_PAGES = ['pages/onboarding/onboarding', 'pages/profile/profile']
 const REQUIRED_BOUNDARY_COPY = [
   '这里不是诊疗工具',
@@ -662,18 +672,36 @@ function verifyPackageSize(rootDir) {
   const miniprogramDir = path.join(rootDir, 'miniprogram')
   const errors = []
   const files = listFiles(miniprogramDir, errors, 'mini-program package')
+  const appConfig = readJson(path.join(miniprogramDir, 'app.json'), errors)
+  const subpackageRoots = (appConfig && Array.isArray(appConfig.subPackages) ? appConfig.subPackages : [])
+    .map((subpackage) => subpackage && subpackage.root)
+    .filter((root) => typeof root === 'string' && root.length > 0)
+    .map((root) => root.replace(/^\/+|\/+$/g, ''))
+    .sort((left, right) => right.length - left.length)
+  const packageBytes = { main: 0 }
+  for (const root of subpackageRoots) packageBytes[root] = 0
   let totalBytes = 0
   for (const filePath of files) {
     try {
-      totalBytes += fs.statSync(filePath).size
+      const bytes = fs.statSync(filePath).size
+      const relative = path.relative(miniprogramDir, filePath).split(path.sep).join('/')
+      const subpackageRoot = subpackageRoots.find((root) => relative === root || relative.startsWith(`${root}/`))
+      packageBytes[subpackageRoot || 'main'] += bytes
+      totalBytes += bytes
     } catch (error) {
       errors.push(`Unable to measure package file: ${filePath} (${error.message})`)
     }
   }
-  if (totalBytes >= MAX_PACKAGE_BYTES) {
-    errors.push(`Mini-program package exceeds 1.8 MiB: ${totalBytes} bytes`)
+  for (const [packageName, bytes] of Object.entries(packageBytes)) {
+    if (bytes >= MAX_SINGLE_PACKAGE_BYTES) {
+      const label = packageName === 'main' ? 'Main package' : `Subpackage ${packageName}`
+      errors.push(`${label} exceeds 1.8 MiB safety budget: ${bytes} bytes`)
+    }
   }
-  return { ok: errors.length === 0, errors, totalBytes, files }
+  if (totalBytes > MAX_TOTAL_PACKAGE_BYTES) {
+    errors.push(`Mini-program total package exceeds 20 MiB: ${totalBytes} bytes`)
+  }
+  return { ok: errors.length === 0, errors, totalBytes, packageBytes, files }
 }
 
 function scanMiniProgram(rootDir, options = {}) {
@@ -718,10 +746,10 @@ function scanMiniProgram(rootDir, options = {}) {
   const registeredComponents = registeredComponentBundles.map((component) => component.name)
   const expectedComponents = [...EXPECTED_COMPONENTS].sort()
   if (JSON.stringify(actualComponentNames) !== JSON.stringify(expectedComponents)) {
-    errors.push('Component directory inventory must contain exactly the five MVP components')
+    errors.push('Component directory inventory must contain exactly the eight release components')
   }
   if (JSON.stringify(registeredComponents) !== JSON.stringify(expectedComponents)) {
-    errors.push('Registered components must be exactly the five MVP components')
+    errors.push('Registered components must be exactly the eight release components')
   }
   const componentResult = verifyComponents(rootDir, expectedComponents)
   errors.push(...componentResult.errors)
@@ -855,7 +883,8 @@ function verifyJourneyPages(rootDir) {
     }
   }
   try {
-    const scienceSource = fs.readFileSync(scienceFile, 'utf8')
+    const sharedScienceFile = path.join(rootDir, 'miniprogram/components/science-article-view/science-article-view.wxml')
+    const scienceSource = `${fs.readFileSync(scienceFile, 'utf8')}\n${fs.readFileSync(sharedScienceFile, 'utf8')}`
     for (const copy of ['一般健康科普', '先看一分钟', '可以向医护团队询问什么', '公开来源', '资料整理复核', '延伸阅读', '请和自己的医疗团队一起确认']) {
       if (!scienceSource.includes(copy)) errors.push(`Missing science article copy: ${copy}`)
     }

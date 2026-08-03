@@ -2,23 +2,23 @@
 .stage-detail__botanical { position: absolute; top: -66rpx; right: -90rpx; width: 278rpx; height: 278rpx; opacity: .34; pointer-events: none; }
 .stage-detail__header, .stage-detail__explanation, .stage-detail__concerns, .stage-detail__science-section { position: relative; z-index: 1; }
 .stage-detail__eyebrow, .stage-detail__title, .stage-detail__summary, .stage-detail__section-title, .stage-detail__section-kicker, .stage-detail__body, .stage-detail__science-meta, .stage-detail__science-title, .stage-detail__science-description, .stage-detail__science-footer, .stage-detail__disclaimer { display: block; }
-.stage-detail__eyebrow { color: #9b876c; font-size: 23rpx; letter-spacing: 3rpx; }
-.stage-detail__title { margin-top: 13rpx; color: var(--ink); font-family: Georgia, "Songti SC", serif; font-size: 52rpx; font-weight: 600; line-height: 1.25; }
-.stage-detail__summary { margin-top: 18rpx; color: var(--muted-ink); font-size: 27rpx; line-height: 1.7; }
+.stage-detail__eyebrow { color: #9b876c; font-size: var(--font-23); letter-spacing: 3rpx; }
+.stage-detail__title { margin-top: 13rpx; color: var(--ink); font-family: Georgia, "Songti SC", serif; font-size: var(--font-52); font-weight: 600; line-height: 1.25; }
+.stage-detail__summary { margin-top: 18rpx; color: var(--muted-ink); font-size: var(--font-27); line-height: 1.7; }
 .stage-detail__explanation, .stage-detail__concerns, .stage-detail__science-section { margin-top: 28rpx; padding: 30rpx; border: 1rpx solid rgba(220,206,191,.85); border-radius: var(--radius-card); background: rgba(255,253,248,.9); box-shadow: 0 14rpx 34rpx rgba(102,84,64,.06); }
 .stage-detail__explanation { background: linear-gradient(135deg, #f0ecf7, #fffaf4); }
-.stage-detail__section-title { color: var(--ink); font-size: 31rpx; font-weight: 600; }
-.stage-detail__body { margin-top: 15rpx; color: var(--muted-ink); font-size: 27rpx; line-height: 1.75; }
+.stage-detail__section-title { color: var(--ink); font-size: var(--font-31); font-weight: 600; }
+.stage-detail__body { margin-top: 15rpx; color: var(--muted-ink); font-size: var(--font-27); line-height: 1.75; }
 .stage-detail__chips { display: flex; flex-wrap: wrap; gap: 14rpx; margin-top: 20rpx; }
-.stage-detail__chip { padding: 13rpx 18rpx; border-radius: 999rpx; background: #edf3e8; color: #587052; font-size: 24rpx; line-height: 1.35; }
+.stage-detail__chip { padding: 13rpx 18rpx; border-radius: 999rpx; background: #edf3e8; color: #587052; font-size: var(--font-24); line-height: 1.35; }
 .stage-detail__science-section { background: linear-gradient(145deg, #fffaf2 0%, #f7f1fb 100%); }
 .stage-detail__section-heading { padding-bottom: 4rpx; }
-.stage-detail__section-kicker { margin-top: 8rpx; color: #8d8176; font-size: 22rpx; line-height: 1.5; }
-.stage-detail__science-meta { margin-top: 14rpx; color: #7a6c83; font-size: 22rpx; }
+.stage-detail__section-kicker { margin-top: 8rpx; color: #8d8176; font-size: var(--font-22); line-height: 1.5; }
+.stage-detail__science-meta { margin-top: 14rpx; color: #7a6c83; font-size: var(--font-22); }
 .stage-detail__science-card { position: relative; min-height: 160rpx; margin-top: 20rpx; padding: 27rpx 25rpx 25rpx; overflow: hidden; border: 1rpx solid #e4dadd; border-radius: 24rpx; background: rgba(255,255,255,.76); text-align: left; line-height: normal; }
 .stage-detail__science-card::before { content: ''; position: absolute; top: 0; left: 0; width: 8rpx; height: 100%; background: linear-gradient(180deg, #bea9ce, #d7b3a0); opacity: .72; }
 .stage-detail__science-card::after { border: 0; }
-.stage-detail__science-title { color: var(--ink); font-size: 29rpx; font-weight: 600; line-height: 1.45; }
-.stage-detail__science-description { margin-top: 10rpx; color: var(--muted-ink); font-size: 24rpx; line-height: 1.7; }
-.stage-detail__science-footer { margin-top: 15rpx; color: #7c6a82; font-size: 21rpx; line-height: 1.55; }
-.stage-detail__disclaimer { margin-top: 20rpx; color: #9d6d61; font-size: 22rpx; text-align: center; }
+.stage-detail__science-title { color: var(--ink); font-size: var(--font-29); font-weight: 600; line-height: 1.45; }
+.stage-detail__science-description { margin-top: 10rpx; color: var(--muted-ink); font-size: var(--font-24); line-height: 1.7; }
+.stage-detail__science-footer { margin-top: 15rpx; color: #7c6a82; font-size: var(--font-21); line-height: 1.55; }
+.stage-detail__disclaimer { margin-top: 20rpx; color: #9d6d61; font-size: var(--font-22); text-align: center; }

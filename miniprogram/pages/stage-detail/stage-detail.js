@@ -1,3 +1,4 @@
+const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { getCanonicalStage } = require('../../domain/journey-view-model')
 const { getStageDetailContent } = require('../../content/stage-detail-content')
 const { getStageScienceCards } = require('../../content/science/index')
@@ -42,7 +43,7 @@ function returnToJourney() {
 }
 
 if (typeof Page === 'function') {
-  Page({
+  Page(withFontSizePreference({
     data: {
       viewState: 'loading',
       stage: null,
@@ -66,7 +67,7 @@ if (typeof Page === 'function') {
       if (!route || typeof wx === 'undefined' || typeof wx.navigateTo !== 'function') return
       wx.navigateTo({ url: route })
     }
-  })
+  }))
 }
 
 module.exports = { JOURNEY_ROUTE, decodeStageId, resolveStageDetail, buildScienceArticleRoute }

@@ -1,3 +1,4 @@
+const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { startNetworkStatusMonitor } = require('../../services/network-status')
 
 function createPrivacyPageDefinition(options) {
@@ -39,6 +40,6 @@ function createPrivacyPageDefinition(options) {
   }
 }
 
-if (typeof Page === 'function') Page(createPrivacyPageDefinition())
+if (typeof Page === 'function') Page(withFontSizePreference(createPrivacyPageDefinition()))
 
 module.exports = { createPrivacyPageDefinition }

@@ -1,4 +1,4 @@
-<view class="support-group">
+<view class="support-group {{fontSizeClass}}">
   <image class="support-group__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
 
   <view wx:if="{{viewState === 'loading'}}" class="support-group__loading" role="status">正在打开安心小组…</view>

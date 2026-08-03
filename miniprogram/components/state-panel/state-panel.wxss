@@ -1,6 +1,6 @@
 .state-panel { position: relative; overflow: hidden; padding: 48rpx 36rpx; border-radius: 32rpx; background: #fffdf8; box-shadow: 0 12rpx 30rpx rgba(91, 75, 59, 0.08); text-align: center; }
 .state-panel__halo { width: 88rpx; height: 88rpx; margin: 0 auto 18rpx; border-radius: 50%; background: #efe8f5; }
 .state-panel--error .state-panel__halo { background: #f9e1da; }
-.state-panel__title { display: block; color: #43372e; font-size: 32rpx; font-weight: 600; }
-.state-panel__description { display: block; margin-top: 14rpx; color: #74685d; font-size: 26rpx; line-height: 1.65; }
-.state-panel__retry { min-height: 88rpx; margin-top: 28rpx; padding: 0 34rpx; border-radius: 28rpx; border: 1rpx solid #d77c69; background: #fffaf5; color: #b95f51; font-size: 28rpx; line-height: 88rpx; }
+.state-panel__title { display: block; color: #43372e; font-size: var(--font-32); font-weight: 600; }
+.state-panel__description { display: block; margin-top: 14rpx; color: #74685d; font-size: var(--font-26); line-height: 1.65; }
+.state-panel__retry { min-height: 88rpx; margin-top: 28rpx; padding: 0 34rpx; border-radius: 28rpx; border: 1rpx solid #d77c69; background: #fffaf5; color: #b95f51; font-size: var(--font-28); line-height: 88rpx; }

@@ -4,7 +4,7 @@
 .science-pack-page__skeleton { height: 44rpx; border-radius: 18rpx; background: linear-gradient(90deg, #ece6dc, #f6f1e9, #ece6dc); }
 .science-pack-page__skeleton--short { width: 62%; height: 30rpx; margin-top: 24rpx; }
 .science-pack-page__title, .science-pack-page__copy { display: block; }
-.science-pack-page__title { font-family: Georgia, "Songti SC", serif; font-size: 42rpx; font-weight: 600; line-height: 1.4; }
-.science-pack-page__copy { margin-top: 20rpx; color: var(--muted-ink); font-size: 26rpx; line-height: 1.7; }
-.science-pack-page__back { min-height: 88rpx; margin-top: 24rpx; border: 1rpx solid #b8aa97; border-radius: 22rpx; background: rgba(255,255,255,.82); color: #665878; font-size: 24rpx; line-height: 88rpx; }
+.science-pack-page__title { font-family: Georgia, "Songti SC", serif; font-size: var(--font-42); font-weight: 600; line-height: 1.4; }
+.science-pack-page__copy { margin-top: 20rpx; color: var(--muted-ink); font-size: var(--font-26); line-height: 1.7; }
+.science-pack-page__back { min-height: 88rpx; margin-top: 24rpx; border: 1rpx solid #b8aa97; border-radius: 22rpx; background: rgba(255,255,255,.82); color: #665878; font-size: var(--font-24); line-height: 88rpx; }
 .science-pack-page__back::after { border: 0; }

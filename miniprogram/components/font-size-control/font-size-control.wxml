@@ -1,0 +1,16 @@
+<view class="font-size-control {{compact ? 'font-size-control--compact' : ''}}" role="radiogroup" aria-label="文字大小">
+  <button
+    wx:for="{{levels}}"
+    wx:key="level"
+    class="font-size-control__option {{value === item.level ? 'font-size-control__option--selected' : ''}}"
+    data-level="{{item.level}}"
+    role="radio"
+    aria-checked="{{value === item.level}}"
+    aria-label="文字大小：{{item.label}}"
+    bindtap="onSelect"
+  >
+    <text class="font-size-control__sample">{{item.sample}}</text>
+    <text class="font-size-control__label">{{item.label}}</text>
+    <text wx:if="{{value === item.level}}" class="font-size-control__selected">已选</text>
+  </button>
+</view>

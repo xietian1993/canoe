@@ -1,3 +1,4 @@
+const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { STAGES } = require('../../domain/stages')
 const {
   createOnboardingState,
@@ -461,7 +462,7 @@ function createOnboardingPageDefinition(options) {
   }
 }
 
-if (typeof Page === 'function') Page(createOnboardingPageDefinition())
+if (typeof Page === 'function') Page(withFontSizePreference(createOnboardingPageDefinition()))
 
 module.exports = {
   CONSENT_VERSION,

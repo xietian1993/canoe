@@ -1,3 +1,4 @@
+const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { isAcceptedConsent } = require('../../domain/consent')
 const { EVENT_TYPES } = require('../../domain/health-event')
 const { MOODS } = require('../../domain/moods')
@@ -619,7 +620,7 @@ function createTreatmentRecordPageDefinition(options = {}) {
   }
 }
 
-if (typeof Page === 'function') Page(createTreatmentRecordPageDefinition())
+if (typeof Page === 'function') Page(withFontSizePreference(createTreatmentRecordPageDefinition()))
 
 module.exports = {
   CALENDAR_ROUTE,

@@ -13,9 +13,118 @@ page {
   --radius-card: 32rpx;
   --radius-control: 28rpx;
   --touch-target: 88rpx;
+  --icon-fallback-shape: 86rpx;
+  --font-18: 18rpx;
+  --font-19: 19rpx;
+  --font-20: 20rpx;
+  --font-21: 21rpx;
+  --font-22: 22rpx;
+  --font-23: 23rpx;
+  --font-24: 24rpx;
+  --font-25: 25rpx;
+  --font-26: 26rpx;
+  --font-27: 27rpx;
+  --font-28: 28rpx;
+  --font-29: 29rpx;
+  --font-30: 30rpx;
+  --font-31: 31rpx;
+  --font-32: 32rpx;
+  --font-33: 33rpx;
+  --font-34: 34rpx;
+  --font-38: 38rpx;
+  --font-42: 42rpx;
+  --font-44: 44rpx;
+  --font-46: 46rpx;
+  --font-48: 48rpx;
+  --font-49: 49rpx;
+  --font-50: 50rpx;
+  --font-51: 51rpx;
+  --font-52: 52rpx;
+  --font-54: 54rpx;
+  --font-58: 58rpx;
   background: var(--ivory);
   color: var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+.font-size--large {
+  --font-18: 21rpx;
+  --font-19: 22rpx;
+  --font-20: 23rpx;
+  --font-21: 24rpx;
+  --font-22: 25rpx;
+  --font-23: 26rpx;
+  --font-24: 28rpx;
+  --font-25: 29rpx;
+  --font-26: 30rpx;
+  --font-27: 31rpx;
+  --font-28: 32rpx;
+  --font-29: 33rpx;
+  --font-30: 35rpx;
+  --font-31: 36rpx;
+  --font-32: 37rpx;
+  --font-33: 38rpx;
+  --font-34: 39rpx;
+  --font-38: 44rpx;
+  --font-42: 48rpx;
+  --font-44: 51rpx;
+  --font-46: 53rpx;
+  --font-48: 55rpx;
+  --font-49: 56rpx;
+  --font-50: 58rpx;
+  --font-51: 59rpx;
+  --font-52: 60rpx;
+  --font-54: 62rpx;
+  --font-58: 67rpx;
+}
+
+.font-size--extra-large {
+  --font-18: 23rpx;
+  --font-19: 25rpx;
+  --font-20: 26rpx;
+  --font-21: 27rpx;
+  --font-22: 29rpx;
+  --font-23: 30rpx;
+  --font-24: 31rpx;
+  --font-25: 33rpx;
+  --font-26: 34rpx;
+  --font-27: 35rpx;
+  --font-28: 36rpx;
+  --font-29: 38rpx;
+  --font-30: 39rpx;
+  --font-31: 40rpx;
+  --font-32: 42rpx;
+  --font-33: 43rpx;
+  --font-34: 44rpx;
+  --font-38: 49rpx;
+  --font-42: 55rpx;
+  --font-44: 57rpx;
+  --font-46: 60rpx;
+  --font-48: 62rpx;
+  --font-49: 64rpx;
+  --font-50: 65rpx;
+  --font-51: 66rpx;
+  --font-52: 68rpx;
+  --font-54: 70rpx;
+  --font-58: 75rpx;
+}
+
+.font-size-tools {
+  position: relative;
+  z-index: 2;
+  margin-bottom: 28rpx;
+  padding: 22rpx 24rpx;
+  border: 1rpx solid #ddd0df;
+  border-radius: 24rpx;
+  background: rgba(255, 253, 249, .92);
+}
+
+.font-size-tools__label {
+  display: block;
+  margin-bottom: 12rpx;
+  color: #6f6077;
+  font-size: var(--font-22);
+  font-weight: 600;
 }
 
 button::after { border: 0; }

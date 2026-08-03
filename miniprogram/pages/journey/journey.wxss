@@ -24,7 +24,7 @@ button::after { border: 0; }
   justify-content: center;
   gap: 18rpx;
   color: #7c7169;
-  font-size: 28rpx;
+  font-size: var(--font-28);
 }
 
 .journey__loading-dot {
@@ -50,7 +50,7 @@ button::after { border: 0; }
   display: block;
   max-width: 510rpx;
   font-family: Georgia, "Songti SC", "STSong", serif;
-  font-size: 49rpx;
+  font-size: var(--font-49);
   font-weight: 500;
   line-height: 1.25;
   letter-spacing: 2rpx;
@@ -68,7 +68,7 @@ button::after { border: 0; }
   max-width: 340rpx;
   overflow: hidden;
   color: #81756c;
-  font-size: 23rpx;
+  font-size: var(--font-23);
   line-height: 1.5;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -83,7 +83,7 @@ button::after { border: 0; }
   border-radius: 28rpx;
   background: rgba(255, 253, 248, .76);
   color: #60745c;
-  font-size: 22rpx;
+  font-size: var(--font-22);
   line-height: 48rpx;
 }
 
@@ -112,7 +112,7 @@ button::after { border: 0; }
   top: -13rpx;
   color: #9caa7d;
   font-family: Georgia, serif;
-  font-size: 50rpx;
+  font-size: var(--font-50);
   transform: rotate(-25deg);
 }
 
@@ -159,7 +159,7 @@ button::after { border: 0; }
   box-shadow: 0 5rpx 12rpx rgba(83, 71, 58, .2), inset 0 0 0 2rpx rgba(255, 255, 255, .48);
   color: #fff;
   font-family: Georgia, "Songti SC", serif;
-  font-size: 42rpx;
+  font-size: var(--font-42);
   line-height: 1;
   text-shadow: 0 2rpx 3rpx rgba(72, 61, 50, .15);
 }
@@ -168,7 +168,7 @@ button::after { border: 0; }
   display: block;
   margin-top: 7rpx;
   font-family: Georgia, "Songti SC", "STSong", serif;
-  font-size: 28rpx;
+  font-size: var(--font-28);
   font-weight: 500;
   line-height: 1.2;
   text-shadow: 0 1rpx 5rpx #fffdf8, 0 1rpx 5rpx #fffdf8;
@@ -182,7 +182,7 @@ button::after { border: 0; }
   border-radius: 18rpx;
   background: rgba(255, 252, 245, .92);
   color: #726759;
-  font-size: 18rpx;
+  font-size: var(--font-18);
   line-height: 29rpx;
 }
 
@@ -194,10 +194,10 @@ button::after { border: 0; }
   height: 88rpx;
   margin-top: -9rpx;
   background: #e78f73;
-  font-size: 49rpx;
+  font-size: var(--font-49);
   box-shadow: 0 0 0 8rpx rgba(255, 245, 208, .84), 0 0 34rpx 16rpx rgba(244, 192, 113, .66), 0 7rpx 14rpx rgba(128, 79, 58, .22);
 }
-.journey__stage--current .journey__stage-label { color: #3e332d; font-size: 31rpx; font-weight: 600; }
+.journey__stage--current .journey__stage-label { color: #3e332d; font-size: var(--font-31); font-weight: 600; }
 
 .journey__stage--1 { left: 4rpx; top: 926rpx; }
 .journey__stage--2 { left: 255rpx; top: 832rpx; }
@@ -277,7 +277,7 @@ button::after { border: 0; }
   border-radius: 20rpx;
   background: rgba(255, 253, 247, .9);
   color: #756785;
-  font-size: 18rpx;
+  font-size: var(--font-18);
   line-height: 1.15;
   box-shadow: 0 5rpx 12rpx rgba(91, 77, 61, .08);
 }
@@ -326,10 +326,10 @@ button::after { border: 0; }
 .journey__group-caption,
 .journey__future-badge,
 .journey__shortcut-arrow { position: relative; z-index: 2; display: block; }
-.journey__shortcut-title { font-family: Georgia, "Songti SC", serif; font-size: 34rpx; font-weight: 600; line-height: 1.2; }
+.journey__shortcut-title { font-family: Georgia, "Songti SC", serif; font-size: var(--font-34); font-weight: 600; line-height: 1.2; }
 .journey__shortcut--mentor .journey__shortcut-title { color: #77679b; }
 .journey__shortcut--record .journey__shortcut-title { color: #d77861; }
-.journey__shortcut-caption { width: 250rpx; margin-top: 10rpx; color: #80746c; font-size: 20rpx; line-height: 1.35; }
+.journey__shortcut-caption { width: 250rpx; margin-top: 10rpx; color: #80746c; font-size: var(--font-20); line-height: 1.35; }
 .journey__shortcut-arrow {
   position: absolute;
   right: 18rpx;
@@ -342,7 +342,7 @@ button::after { border: 0; }
   background: rgba(255, 253, 248, .78);
   color: #7d6c60;
   font-family: Arial, sans-serif;
-  font-size: 46rpx;
+  font-size: var(--font-46);
   font-weight: 300;
   line-height: 46rpx;
   text-align: center;
@@ -351,14 +351,14 @@ button::after { border: 0; }
 .journey__shortcut--group { width: 696rpx; height: 176rpx; padding: 26rpx 24rpx; }
 .journey__group-shade { z-index: 1; background: linear-gradient(90deg, rgba(255, 253, 248, .97) 0%, rgba(255, 253, 248, .82) 41%, rgba(255, 253, 248, .06) 72%); }
 .journey__shortcut--group .journey__shortcut-title { color: #5f806c; }
-.journey__group-caption { width: 360rpx; margin-top: 9rpx; color: #7c746b; font-size: 20rpx; line-height: 1.35; }
+.journey__group-caption { width: 360rpx; margin-top: 9rpx; color: #7c746b; font-size: var(--font-20); line-height: 1.35; }
 .journey__future-badge {
   width: 145rpx;
   margin-top: 10rpx;
   border-radius: 16rpx;
   background: rgba(231, 238, 226, .9);
   color: #698066;
-  font-size: 18rpx;
+  font-size: var(--font-18);
   line-height: 30rpx;
   text-align: center;
 }

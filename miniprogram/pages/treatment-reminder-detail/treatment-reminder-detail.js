@@ -1,3 +1,4 @@
+const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { isStoredTreatmentReminder } = require('../../domain/treatment-reminder')
 const { STAGES } = require('../../domain/stages')
 const { TYPE_LABELS } = require('../../domain/treatment-calendar')
@@ -328,7 +329,7 @@ function createTreatmentReminderDetailPageDefinition(options = {}) {
   }
 }
 
-if (typeof Page === 'function') Page(createTreatmentReminderDetailPageDefinition())
+if (typeof Page === 'function') Page(withFontSizePreference(createTreatmentReminderDetailPageDefinition()))
 
 module.exports = {
   ALARM_LABELS,

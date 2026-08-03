@@ -1,4 +1,4 @@
-<view class="companion">
+<view class="companion {{fontSizeClass}}">
   <image class="companion__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
   <view class="companion__header">
     <text class="companion__eyebrow">不需要表现得很好</text>

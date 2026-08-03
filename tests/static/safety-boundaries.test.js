@@ -11,7 +11,8 @@ const verifierPath = path.join(projectRoot, 'scripts/verify-miniprogram.js')
 const {
   extractJsStringLiterals,
   REQUIRED_BOUNDARY_COPY,
-  scanMiniProgram
+  scanMiniProgram,
+  verifyPackageSize
 } = require('../../scripts/verify-miniprogram')
 
 test('science packs avoid prohibited medical claims and oversized paragraphs', () => {
@@ -74,7 +75,7 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
     'pages/treatment-reminder-detail/treatment-reminder-detail',
     'pages/science-article/science-article'
   ])
-  assert.equal(result.registeredComponents.length, 5)
+  assert.equal(result.registeredComponents.length, 8)
   assert.equal(result.assets.length, 11)
   assert.equal(Object.hasOwn(appConfig, 'permission'), false)
   assert.equal(Object.hasOwn(appConfig, 'requiredPrivateInfos'), false)
@@ -351,7 +352,7 @@ test('scanner follows nested usingComponents before scanning component controls'
 
     const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
 
-    assert.equal(result.registeredComponents.length, 5)
+    assert.equal(result.registeredComponents.length, 8)
     assert.deepEqual(result.forbiddenCopy, ['私聊'])
   } finally {
     removeFixture(fixtureRoot)
@@ -435,7 +436,7 @@ test('scanner does not read a symlinked registered component configuration', (t)
   }
 })
 
-test('scanner rejects a component inventory that is not registered by the five pages', () => {
+test('scanner rejects a component inventory that is not registered by the release pages', () => {
   const fixtureRoot = makeFixture()
   try {
     const pageConfig = path.join(fixtureRoot, 'miniprogram/pages/onboarding/onboarding.json')
@@ -445,7 +446,7 @@ test('scanner rejects a component inventory that is not registered by the five p
 
     const result = scanMiniProgram(fixtureRoot, { prototypeManifest: {} })
 
-    assert.match(result.errors.join('\n'), /Registered components must be exactly the five MVP components/)
+    assert.match(result.errors.join('\n'), /Registered components must be exactly the eight release components/)
   } finally {
     removeFixture(fixtureRoot)
   }
@@ -479,7 +480,7 @@ test('verifier CLI prints deterministic handoff counts and pass result', () => {
 
   assert.equal(run.status, 0, run.stderr)
   assert.match(run.stdout, /^pages=13$/m)
-  assert.match(run.stdout, /^components=5$/m)
+  assert.match(run.stdout, /^components=8$/m)
   assert.match(run.stdout, /^assets=11$/m)
   assert.match(run.stdout, /^package_bytes=\d+$/m)
   assert.match(run.stdout, /^science_stages=8$/m)
@@ -487,4 +488,28 @@ test('verifier CLI prints deterministic handoff counts and pass result', () => {
   assert.match(run.stdout, /^science_sources=30$/m)
   assert.match(run.stdout, /^prototype_assets=17$/m)
   assert.match(run.stdout, /^RESULT=PASS$/m)
+})
+
+test('package verifier measures main and subpackages independently', () => {
+  const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'canoe-packages-'))
+  try {
+    const miniprogramRoot = path.join(fixtureRoot, 'miniprogram')
+    const subpackageRoot = path.join(miniprogramRoot, 'subpackages/science')
+    fs.mkdirSync(subpackageRoot, { recursive: true })
+    fs.writeFileSync(path.join(miniprogramRoot, 'app.json'), JSON.stringify({
+      pages: ['pages/home/home'],
+      subPackages: [{ root: 'subpackages/science', pages: ['pages/article/article'] }]
+    }))
+    fs.writeFileSync(path.join(miniprogramRoot, 'main.bin'), Buffer.alloc(1024 * 1024))
+    fs.writeFileSync(path.join(subpackageRoot, 'science.bin'), Buffer.alloc(1024 * 1024))
+
+    const result = verifyPackageSize(fixtureRoot)
+
+    assert.deepEqual(result.errors, [])
+    assert.ok(result.totalBytes > 1.8 * 1024 * 1024)
+    assert.ok(result.packageBytes.main < 2 * 1024 * 1024)
+    assert.ok(result.packageBytes['subpackages/science'] < 2 * 1024 * 1024)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
 })

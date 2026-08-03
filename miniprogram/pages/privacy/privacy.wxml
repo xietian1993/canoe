@@ -1,4 +1,4 @@
-<view class="privacy-page">
+<view class="privacy-page {{fontSizeClass}}">
   <image class="privacy-page__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
   <text class="privacy-page__eyebrow">清楚、克制、由你决定</text>
   <text class="privacy-page__title">隐私与数据说明</text>
@@ -21,6 +21,7 @@
     <text class="privacy-page__card-title">如何使用与保存</text>
     <text class="privacy-page__copy">这些信息只用于恢复你的本机记录、展示个人时间线和匹配对应的陪伴文案，不会展示给其他用户，不用于广告或个性化营销，也不会出售。</text>
     <text class="privacy-page__copy">只有当你在某项未来安排中主动点击“添加到手机日历”时，小程序才会请求微信的手机日历权限，并把该项的名称、时间、地点、备注和提醒提前量交给手机系统日历。拒绝授权不影响本机记录功能。</text>
+    <text class="privacy-page__copy">只有当你主动点击播放阅读时，小程序才会把当前页面中已发布的公开文字交给微信官方插件，用于朗读公开科普文章；不会提交你的治疗记录、医院、感受、身份信息或来源链接，也不会请求麦克风权限或长期保存生成的音频。</text>
   </view>
 
   <view class="privacy-page__card">

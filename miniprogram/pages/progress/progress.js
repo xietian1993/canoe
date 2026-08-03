@@ -1,3 +1,4 @@
+const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const EMOTION_RECORD_ROUTE = '/pages/treatment-record/treatment-record?eventType=emotion'
 
 function callWx(method, options) {
@@ -29,7 +30,7 @@ function createProgressCompatibilityPageDefinition(options = {}) {
   }
 }
 
-if (typeof Page === 'function') Page(createProgressCompatibilityPageDefinition())
+if (typeof Page === 'function') Page(withFontSizePreference(createProgressCompatibilityPageDefinition()))
 
 module.exports = {
   EMOTION_RECORD_ROUTE,

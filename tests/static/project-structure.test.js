@@ -33,6 +33,11 @@ test('science articles use eight ordinary stage subpackages', () => {
   }
 })
 
+test('science listening does not block launch before WechatSI is authorized', () => {
+  const app = JSON.parse(fs.readFileSync(path.join(__dirname, '../../miniprogram/app.json'), 'utf8'))
+  assert.equal(Object.hasOwn(app, 'plugins'), false)
+})
+
 test('science library remains static, local and permission free', () => {
   const source = fs.readdirSync(path.join(__dirname, '../../miniprogram/content/science'))
     .filter((name) => name.endsWith('.js'))

@@ -1,3 +1,4 @@
+const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { isAcceptedConsent } = require('../../domain/consent')
 const { STAGES } = require('../../domain/stages')
 const {
@@ -350,7 +351,7 @@ function createTreatmentCalendarPageDefinition(options = {}) {
   }
 }
 
-if (typeof Page === 'function') Page(createTreatmentCalendarPageDefinition())
+if (typeof Page === 'function') Page(withFontSizePreference(createTreatmentCalendarPageDefinition()))
 
 module.exports = {
   DETAIL_ROUTE,

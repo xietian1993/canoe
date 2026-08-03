@@ -1,4 +1,4 @@
-<view class="onboarding">
+<view class="onboarding {{fontSizeClass}}">
   <image class="onboarding__botanical onboarding__botanical--top" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
 
   <view wx:if="{{isLoadingProfile}}" class="onboarding__loading" role="status" aria-label="正在准备乳腺健康记录">

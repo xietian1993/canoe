@@ -7,7 +7,7 @@
   </view>
 
   <view wx:if="{{illustration && !illustrationFailed}}" class="science-view__illustration-card">
-    <image class="science-view__illustration" src="{{illustration.src}}" mode="aspectFill" aria-label="{{illustration.alt}}" binderror="onIllustrationError" />
+    <image class="science-view__illustration" src="{{illustration.src}}" mode="widthFix" aria-label="{{illustration.alt}}" binderror="onIllustrationError" />
     <text class="science-view__illustration-alt">{{illustration.alt}}</text>
     <text class="science-view__illustration-caption">{{illustration.caption}}</text>
     <text class="science-view__illustration-disclaimer">{{illustration.disclaimer}}</text>
@@ -18,6 +18,8 @@
     <text class="science-view__fallback-copy">不影响继续阅读下面的完整科普内容。</text>
     <text class="science-view__illustration-disclaimer">科普示意图，不用于判断个体病情或替代真实医学影像。</text>
   </view>
+
+  <science-reader article="{{article}}" disclaimer="{{disclaimer}}" />
 
   <view class="science-view__card science-view__minute">
     <text class="science-view__heading">先看一分钟</text>

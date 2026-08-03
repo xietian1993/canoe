@@ -2,7 +2,7 @@
 .bottom-nav__item { flex: 1; min-height: 88rpx; padding: 8rpx 0; border: 0; border-radius: 24rpx; background: transparent; color: #706860; line-height: 1; }
 .bottom-nav__label { display: block; }
 .bottom-nav__icon { position: relative; display: block; width: 44rpx; height: 40rpx; margin: 0 auto; color: #899d85; }
-.bottom-nav__label { margin-top: 6rpx; font-size: 23rpx; }
+.bottom-nav__label { margin-top: 6rpx; font-size: var(--font-23); }
 .bottom-nav__item--active { background: #f2f0e6; color: #54735c; }
 .bottom-nav__item--active .bottom-nav__icon { color: #54735c; }
 .bottom-nav__journey, .bottom-nav__calendar, .bottom-nav__profile { position: relative; width: 100%; height: 100%; }

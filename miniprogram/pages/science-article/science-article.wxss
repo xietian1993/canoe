@@ -2,8 +2,8 @@
 .science-page__botanical { position: absolute; top: -60rpx; right: -78rpx; width: 286rpx; height: 286rpx; opacity: .28; }
 .science-page__content, .science-page__not-found { position: relative; z-index: 1; }
 .science-page__title, .science-page__description { display: block; }
-.science-page__title { font-family: Georgia, "Songti SC", serif; font-size: 44rpx; font-weight: 600; line-height: 1.35; }
-.science-page__description { margin-top: 18rpx; color: var(--muted-ink); font-size: 27rpx; line-height: 1.72; }
-.science-page__back { min-height: 88rpx; margin-top: 24rpx; border: 1rpx solid #b8aa97; border-radius: 22rpx; background: rgba(255,255,255,.82); color: #665878; font-size: 24rpx; line-height: 88rpx; }
+.science-page__title { font-family: Georgia, "Songti SC", serif; font-size: var(--font-44); font-weight: 600; line-height: 1.35; }
+.science-page__description { margin-top: 18rpx; color: var(--muted-ink); font-size: var(--font-27); line-height: 1.72; }
+.science-page__back { min-height: 88rpx; margin-top: 24rpx; border: 1rpx solid #b8aa97; border-radius: 22rpx; background: rgba(255,255,255,.82); color: #665878; font-size: var(--font-24); line-height: 88rpx; }
 .science-page__back::after { border: 0; }
 .science-page__not-found { margin-top: 160rpx; padding: 40rpx 34rpx; border-radius: 32rpx; background: rgba(255,253,248,.94); text-align: center; }

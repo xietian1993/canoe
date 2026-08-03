@@ -1,3 +1,4 @@
+const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { STAGES } = require('../../domain/stages')
 const { getScienceArticle } = require('../../content/science/index')
 const { getScienceIllustration } = require('../../content/science/science-illustrations')
@@ -52,6 +53,6 @@ function createScienceArticlePageDefinition(dependencies = {}) {
   }
 }
 
-if (typeof Page === 'function') Page(createScienceArticlePageDefinition())
+if (typeof Page === 'function') Page(withFontSizePreference(createScienceArticlePageDefinition()))
 
 module.exports = { decodeArticleId, resolveScienceArticle, createScienceArticlePageDefinition }

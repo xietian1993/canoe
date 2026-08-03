@@ -1,3 +1,4 @@
+const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { isAcceptedConsent } = require('../../domain/consent')
 const { getCanonicalStage } = require('../../domain/journey-view-model')
 const {
@@ -468,7 +469,7 @@ function createSupportGroupPageDefinition(options) {
   }
 }
 
-if (typeof Page === 'function') Page(createSupportGroupPageDefinition())
+if (typeof Page === 'function') Page(withFontSizePreference(createSupportGroupPageDefinition()))
 
 module.exports = {
   NATIONAL_CITY_GROUPS,

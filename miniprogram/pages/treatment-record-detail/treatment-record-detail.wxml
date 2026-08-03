@@ -1,4 +1,4 @@
-<view class="detail-page">
+<view class="detail-page {{fontSizeClass}}">
   <image class="detail-page__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
 
   <view wx:if="{{viewState === 'loading'}}" class="detail-page__loading" role="status">正在打开这条记录…</view>

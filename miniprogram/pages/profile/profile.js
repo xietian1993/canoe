@@ -1,3 +1,4 @@
+const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { getCanonicalStage } = require('../../domain/journey-view-model')
 const { isAcceptedConsent } = require('../../domain/consent')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
@@ -246,7 +247,7 @@ function createProfilePageDefinition(options) {
   }
 }
 
-if (typeof Page === 'function') Page(createProfilePageDefinition())
+if (typeof Page === 'function') Page(withFontSizePreference(createProfilePageDefinition()))
 
 module.exports = {
   EDIT_STAGE_ROUTE,

@@ -2,6 +2,6 @@
 .progress-compatibility__mark { display: flex; width: 88rpx; height: 88rpx; align-items: center; justify-content: center; border-radius: 30rpx; background: #eee9f5; }
 .progress-compatibility__ring { width: 32rpx; height: 32rpx; border: 5rpx solid #8c7bae; border-radius: 50%; }
 .progress-compatibility__title, .progress-compatibility__copy, .progress-compatibility__notice { display: block; }
-.progress-compatibility__title { margin-top: 28rpx; color: var(--ink); font-size: 31rpx; font-weight: 600; }
-.progress-compatibility__copy { max-width: 560rpx; margin-top: 14rpx; color: var(--muted-ink); font-size: 24rpx; line-height: 1.7; }
-.progress-compatibility__notice { margin-top: 18rpx; color: #a65349; font-size: 23rpx; line-height: 1.6; }
+.progress-compatibility__title { margin-top: 28rpx; color: var(--ink); font-size: var(--font-31); font-weight: 600; }
+.progress-compatibility__copy { max-width: 560rpx; margin-top: 14rpx; color: var(--muted-ink); font-size: var(--font-24); line-height: 1.7; }
+.progress-compatibility__notice { margin-top: 18rpx; color: #a65349; font-size: var(--font-23); line-height: 1.6; }

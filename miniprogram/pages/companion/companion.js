@@ -1,3 +1,4 @@
+const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { SUPPORTED_FEELINGS, selectFeeling } = require('../../domain/companion-state')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
 
@@ -81,6 +82,6 @@ function createCompanionPageDefinition(options) {
   }
 }
 
-if (typeof Page === 'function') Page(createCompanionPageDefinition())
+if (typeof Page === 'function') Page(withFontSizePreference(createCompanionPageDefinition()))
 
 module.exports = { CALENDAR_ROUTE, JOURNEY_ROUTE, PROFILE_ROUTE, createCompanionPageDefinition }

@@ -1,7 +1,8 @@
 {
   "usingComponents": {
     "state-panel": "/components/state-panel/state-panel",
-    "bottom-nav": "/components/bottom-nav/bottom-nav"
+    "bottom-nav": "/components/bottom-nav/bottom-nav",
+    "font-size-control": "/components/font-size-control/font-size-control"
   },
   "navigationBarTitleText": "我的"
 }

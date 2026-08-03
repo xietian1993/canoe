@@ -1,4 +1,4 @@
-<view class="record-page reminder-page">
+<view class="record-page reminder-page {{fontSizeClass}}">
   <image class="record-page__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
 
   <view wx:if="{{viewState === 'loading'}}" class="record-page__loading" role="status">正在准备未来安排…</view>

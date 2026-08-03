@@ -1,3 +1,6 @@
 {
-  "component": true
+  "component": true,
+  "usingComponents": {
+    "science-reader": "/components/science-reader/science-reader"
+  }
 }

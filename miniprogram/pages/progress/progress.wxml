@@ -1,4 +1,4 @@
-<view class="progress-compatibility">
+<view class="progress-compatibility {{fontSizeClass}}">
   <view class="progress-compatibility__mark">
     <view class="progress-compatibility__ring"></view>
   </view>

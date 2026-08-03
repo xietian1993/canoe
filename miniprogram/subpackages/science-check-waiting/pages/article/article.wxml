@@ -1,10 +1,13 @@
-<view class="science-pack-page">
+<view class="science-pack-page {{fontSizeClass}}">
   <view wx:if="{{viewState === 'loading'}}" class="science-pack-page__state science-pack-page__loading">
     <view class="science-pack-page__skeleton"></view>
     <view class="science-pack-page__skeleton science-pack-page__skeleton--short"></view>
     <text class="science-pack-page__copy">正在轻轻打开这篇科普……</text>
   </view>
-  <science-article-view wx:elif="{{viewState === 'ready'}}" article="{{article}}" stage="{{stage}}" illustration="{{illustration}}" disclaimer="{{disclaimer}}" extended-reading="{{extendedReading}}" />
+  <block wx:elif="{{viewState === 'ready'}}">
+    <view class="font-size-tools"><text class="font-size-tools__label">文字大小</text><font-size-control compact value="{{fontSizeLevel}}" bind:change="onGlobalFontSizeChange" /></view>
+    <science-article-view article="{{article}}" stage="{{stage}}" illustration="{{illustration}}" disclaimer="{{disclaimer}}" extended-reading="{{extendedReading}}" />
+  </block>
   <view wx:else class="science-pack-page__state">
     <text class="science-pack-page__title">这篇内容暂时无法打开</text>
     <text class="science-pack-page__copy">可能是链接不完整，重新返回选择后还可以继续阅读其他内容。</text>

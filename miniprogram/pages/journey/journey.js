@@ -1,3 +1,4 @@
+const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { STAGES } = require('../../domain/stages')
 const { buildJourneyViewModel, getCanonicalStage } = require('../../domain/journey-view-model')
 const { validateJourneyRecord } = require('../../domain/journey-record')
@@ -264,7 +265,7 @@ function createJourneyPageDefinition(options) {
   }
 }
 
-if (typeof Page === 'function') Page(createJourneyPageDefinition())
+if (typeof Page === 'function') Page(withFontSizePreference(createJourneyPageDefinition()))
 
 module.exports = {
   DETAIL_ROUTE,

@@ -1,3 +1,4 @@
+const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { isAcceptedConsent } = require('../../domain/consent')
 const { STAGES } = require('../../domain/stages')
 const { REMINDER_TYPES } = require('../../domain/treatment-reminder')
@@ -423,7 +424,7 @@ function createTreatmentReminderPageDefinition(options = {}) {
   }
 }
 
-if (typeof Page === 'function') Page(createTreatmentReminderPageDefinition())
+if (typeof Page === 'function') Page(withFontSizePreference(createTreatmentReminderPageDefinition()))
 
 module.exports = {
   ALARM_OPTIONS,

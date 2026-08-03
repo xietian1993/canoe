@@ -1,0 +1,62 @@
+.font-size-control {
+  display: flex;
+  gap: 14rpx;
+  width: 100%;
+}
+
+.font-size-control__option {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 88rpx;
+  padding: 16rpx 10rpx;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4rpx;
+  border: 2rpx solid #d7ccd9;
+  border-radius: 18rpx;
+  background: #fffdf9;
+  color: #5f5364;
+  font-size: var(--font-26, 26rpx);
+  line-height: 1.25;
+}
+
+.font-size-control__option::after {
+  border: 0;
+}
+
+.font-size-control__option--selected {
+  border-color: #80658e;
+  background: #eee7f2;
+  color: #4f3f57;
+}
+
+.font-size-control__sample {
+  font-weight: 700;
+}
+
+.font-size-control__label {
+  font-weight: 600;
+}
+
+.font-size-control__selected {
+  font-size: var(--font-20, 20rpx);
+  color: #6f597b;
+}
+
+.font-size-control--compact .font-size-control__option {
+  min-height: 88rpx;
+  padding: 12rpx 8rpx;
+  flex-direction: row;
+  gap: 6rpx;
+}
+
+.font-size-control--compact .font-size-control__selected {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}

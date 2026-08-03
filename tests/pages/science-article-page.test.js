@@ -15,7 +15,8 @@ test('resolves a published article with source snapshots and full disclaimer', (
   assert.ok(view.article.sources.length >= 2)
   assert.match(view.disclaimer, /不能替代执业医师/)
   assert.equal(view.extendedReading[0].publisher, '清华大学出版社')
-  assert.equal(view.illustration, null)
+  assert.equal(view.illustration.articleId, 'dense-breasts-imaging')
+  assert.equal(view.illustration.reviewStatus, 'approved')
 })
 
 test('shared article view owns illustration fallback and complete article body', () => {
@@ -30,6 +31,15 @@ test('shared article view owns illustration fallback and complete article body',
   assert.match(wxml, /公开来源/)
   assert.match(wxml, /科普示意图/)
   assert.match(wxml, /插图暂时无法显示/)
+})
+
+test('shared article view shows the complete illustration without cropping', () => {
+  const root = path.join(__dirname, '../../miniprogram/components/science-article-view')
+  const wxml = fs.readFileSync(path.join(root, 'science-article-view.wxml'), 'utf8')
+  const wxss = fs.readFileSync(path.join(root, 'science-article-view.wxss'), 'utf8')
+
+  assert.match(wxml, /class="science-view__illustration"[^>]+mode="widthFix"/)
+  assert.doesNotMatch(wxss, /\.science-view__illustration\s*\{[^}]*height:\s*420rpx/s)
 })
 
 test('returns a recoverable state for unknown or malformed ids', () => {
