@@ -1,7 +1,8 @@
 {
   "usingComponents": {
     "state-panel": "/components/state-panel/state-panel",
-    "bottom-nav": "/components/bottom-nav/bottom-nav"
+    "bottom-nav": "/components/bottom-nav/bottom-nav",
+    "pet-avatar": "/components/pet-avatar/pet-avatar"
   },
   "navigationStyle": "custom"
 }

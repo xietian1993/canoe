@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "build:companion": "node scripts/build-companion-page.js",
+    "build:journey": "node scripts/build-journey-page.js",
     "test": "node --test",
     "verify": "node scripts/verify-miniprogram.js"
   },

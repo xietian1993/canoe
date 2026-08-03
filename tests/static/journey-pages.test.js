@@ -51,9 +51,15 @@ test('journey home renders the approved watercolor garden as native interactive 
     assert.match(source, new RegExp(copy))
   }
 
-  assert.match(source, /src="\{\{companion\.assetPath\}\}"/)
+  assert.match(source, /<pet-avatar[\s\S]*size="medium"[\s\S]*interactive="\{\{true\}\}"[\s\S]*interaction-mode="journey"/)
+  assert.match(source, /bind:interact="onJourneyPetInteract"/)
+  assert.match(source, /bind:motionend="onJourneyPetMotionEnd"/)
+  assert.match(source, /bind:openhome="onOpenCompanion"/)
   assert.match(source, />\{\{companion\.copy\}\}<\/text>/)
   assert.match(logic, /我想被陪一会儿/)
+  assert.equal(config.usingComponents['pet-avatar'], '/components/pet-avatar/pet-avatar')
+  assert.doesNotMatch(source, /companion\.assetPath|companion\.motionProfile/)
+  assert.doesNotMatch(logic, /\/assets\/companion\/companion-[^'"`]+\.png/)
 
   assert.equal(config.navigationStyle, 'custom')
   assert.match(source, /src="\/assets\/journey\/journey-map\.jpg"/)
@@ -98,37 +104,19 @@ test('journey home renders the approved watercolor garden as native interactive 
   }
 })
 
-test('journey companion applies emotion motion only to the inner image', () => {
+test('journey pet reply bubble wraps and stays clear of the stage buttons in large text', () => {
   const source = fs.readFileSync(journeyPage, 'utf8')
-
-  assert.match(
-    source,
-    /<image\s+class="journey__mascot-image journey__mascot-image--\{\{companion\.motionProfile\}\}"/
-  )
-  assert.doesNotMatch(
-    source,
-    /<button[^>]*class="[^"]*journey__mascot-image--\{\{companion\.motionProfile\}\}/s
-  )
-})
-
-test('journey companion motion stays slow, transform-only and timer-free', () => {
-  const logic = fs.readFileSync(journeyLogic, 'utf8')
   const style = fs.readFileSync(journeyStyle, 'utf8')
-  const motionStyle = style.match(/\/\* companion-motion:start \*\/([\s\S]*?)\/\* companion-motion:end \*\//)?.[1] || ''
 
-  for (const profile of ['grounding', 'resting', 'steady', 'uplifted']) {
-    assert.match(motionStyle, new RegExp(`\\.journey__mascot-image--${profile}\\s*\\{`))
-    assert.match(motionStyle, new RegExp(`@keyframes journey-companion-${profile}\\s*\\{`))
-  }
-
-  assert.match(motionStyle, /journey-companion-grounding 5\.8s/)
-  assert.match(motionStyle, /journey-companion-resting 6\.4s/)
-  assert.match(motionStyle, /journey-companion-steady 4\.8s/)
-  assert.match(motionStyle, /journey-companion-uplifted 5\.2s/)
-  assert.doesNotMatch(logic, /setInterval|setTimeout|requestAnimationFrame/)
-  assert.doesNotMatch(motionStyle, /translateY\(-(?:9|[1-9]\d+)rpx\)/)
-  assert.doesNotMatch(motionStyle, /scale\(1\.(?:0(?:3[6-9]|[4-9]\d)|[1-9]\d{2,})\)/)
-  assert.doesNotMatch(motionStyle, /rotate\(-?(?:[3-9]|[1-9]\d+)deg\)/)
+  assert.match(source, /companion\.petPrompt/)
+  assert.match(style, /\.journey__mascot-copy\s*\{[^}]*(white-space:\s*normal|overflow-wrap:\s*anywhere)[^}]*\}/s)
+  const mascotStyle = style.match(/\.journey__mascot\s*\{([^}]*)\}/s)?.[1] || ''
+  const stageStyle = style.match(/\.journey__stage\s*\{([^}]*)\}/s)?.[1] || ''
+  assert.ok(Number(stageStyle.match(/z-index:\s*(\d+)/)?.[1]) > Number(mascotStyle.match(/z-index:\s*(\d+)/)?.[1]))
+  assert.match(mascotStyle, /pointer-events:\s*none/)
+  assert.match(style, /\.journey__mascot pet-avatar\s*\{[^}]*pointer-events:\s*auto/)
+  assert.match(mascotStyle, /min-height:\s*240rpx/)
+  assert.doesNotMatch(mascotStyle, /^\s*height:/m)
 })
 
 test('stage detail presents offline science library cards without treatment recommendations', () => {

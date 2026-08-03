@@ -117,10 +117,12 @@ test('journey carries the latest companion feeling into its mascot expression an
   assert.equal(result.ok, true)
   assert.deepEqual(result.data.companion, {
     feelingId: 'sad',
-    pose: 'sad',
-    assetPath: '/assets/companion/companion-sad.png',
+    expression: 'concerned',
+    motion: 'lower-head',
     copy: '难过也有人陪',
-    motionProfile: 'grounding'
+    nickname: '小舟',
+    reducedMotion: false,
+    petPrompt: false
   })
 })
 
@@ -141,10 +143,12 @@ test('journey uses a neutral companion when no saved feeling is available', asyn
 
   assert.deepEqual(result.data.companion, {
     feelingId: null,
-    pose: 'neutral',
-    assetPath: '/assets/companion/companion-neutral.png',
+    expression: 'neutral',
+    motion: 'breathe',
     copy: '我想被陪一会儿',
-    motionProfile: 'steady'
+    nickname: '小舟',
+    reducedMotion: false,
+    petPrompt: false
   })
 })
 
@@ -211,7 +215,31 @@ test('journey treats v2 migration or read failure as a visible load error', asyn
   assert.equal(result.error.message, '迁移暂未完成')
 })
 
-test('journey reuses its existing mascot for one session-scoped pet prompt within 24 hours', async () => {
+test('journey always loads the local pet nickname and reduced-motion preference', async () => {
+  const repository = {
+    getProfile: async () => ({ ok: true, data: {
+      stageId: 'surgery-recovery',
+      consent: { accepted: true, version: 'v1', updatedAt: 1 }
+    } }),
+    getCompanionFeeling: async () => ({ ok: true, data: null })
+  }
+  const healthRepository = {
+    migrateLegacyJourneyRecords: async () => ({ ok: true, data: { migrated: 0 } }),
+    listHealthEvents: async () => ({ ok: true, data: [] })
+  }
+  const now = new Date(2026, 7, 3, 10).getTime()
+  const petRepository = {
+    getProfile: async () => ({ ok: true, data: { nickname: '阿福', reducedMotion: true } })
+  }
+
+  const result = await createJourneyController({ repository, healthRepository, petRepository }).load()
+
+  assert.equal(result.data.companion.nickname, '阿福')
+  assert.equal(result.data.companion.reducedMotion, true)
+  assert.equal(result.data.companion.petPrompt, false)
+})
+
+test('journey shows one safe session-scoped pet prompt for a structured task within 24 hours', async () => {
   const shown = []
   const repository = {
     getProfile: async () => ({ ok: true, data: {
@@ -226,7 +254,7 @@ test('journey reuses its existing mascot for one session-scoped pet prompt withi
   }
   const now = new Date(2026, 7, 3, 10).getTime()
   const petRepository = {
-    getProfile: async () => ({ ok: true, data: { nickname: '阿福', reducedMotion: false } }),
+    getProfile: async () => ({ ok: true, data: { nickname: '阿福', reducedMotion: true } }),
     getProgress: async () => ({ ok: true, data: { processedEventIds: [] } }),
     getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
     recordReply: async (replyId) => { shown.push(replyId); return { ok: true, data: {} } }
@@ -239,7 +267,8 @@ test('journey reuses its existing mascot for one session-scoped pet prompt withi
       localDate: '2026-08-04',
       localTime: '08:00',
       status: 'active',
-      labelSnapshot: '不应出现的项目名'
+      labelSnapshot: '不应出现的项目名',
+      note: '不应出现的私密备注'
     }] })
   }
 
@@ -251,7 +280,126 @@ test('journey reuses its existing mascot for one session-scoped pet prompt withi
   }).load({ includePetPrompt: false })
 
   assert.equal(prompted.data.companion.nickname, '阿福')
-  assert.equal(prompted.data.companion.copy.includes('不应出现的项目名'), false)
+  assert.equal(prompted.data.companion.reducedMotion, true)
+  assert.equal(prompted.data.companion.petPrompt, true)
+  assert.equal(prompted.data.companion.copy.includes('不应出现'), false)
   assert.equal(shown.length, 1)
   assert.equal(quiet.data.companion.copy, '我想被陪一会儿')
+  assert.equal(quiet.data.companion.petPrompt, false)
+})
+
+function journeyInteractionPage(options = {}) {
+  const routes = []
+  const writes = []
+  const contexts = []
+  const repository = options.petRepository || {
+    getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+    recordReply: async (replyId) => { writes.push(replyId); return { ok: true, data: {} } }
+  }
+  const definition = createJourneyPageDefinition({
+    getPetRepository: () => repository,
+    navigateTo: ({ url }) => routes.push(url),
+    selectInteractionReply: options.selectInteractionReply || ((context) => {
+      contexts.push(context)
+      return {
+        ok: true,
+        data: {
+          replyId: 'pi-journey-first',
+          fragmentIds: ['stage-surgery-recovery-1'],
+          text: '阿福，我在旁边安静坐着。'
+        }
+      }
+    })
+  })
+  const page = {
+    data: Object.assign({}, definition.data, {
+      currentStage: { id: 'surgery-recovery' },
+      companion: Object.assign({}, definition.data.companion, {
+        feelingId: 'sad', nickname: '阿福', reducedMotion: false
+      })
+    }),
+    setData(patch) { Object.assign(this.data, patch) },
+    onJourneyPetInteract: definition.onJourneyPetInteract,
+    onJourneyPetMotionEnd: definition.onJourneyPetMotionEnd,
+    onOpenCompanion: definition.onOpenCompanion
+  }
+  return { definition, page, routes, writes, contexts }
+}
+
+test('first journey pet tap responds in place with one sanitized stage-compatible reply', async () => {
+  const { page, routes, writes, contexts } = journeyInteractionPage()
+
+  await page.onJourneyPetInteract({
+    detail: { interactionType: 'journey-tap', hitZone: null, itemId: null, direction: null },
+    currentTarget: { dataset: { note: '私密备注', label: '私密标签' } }
+  })
+
+  assert.deepEqual(routes, [])
+  assert.equal(page.data.companion.motion, 'gentle-nod')
+  assert.equal(page.data.companion.expression, 'soft')
+  assert.equal(page.data.companion.copy, '阿福，我在旁边安静坐着。')
+  assert.equal(page.data.companion.petPrompt, true)
+  assert.deepEqual(writes, ['pi-journey-first'])
+  assert.deepEqual(contexts, [{
+    nickname: '阿福',
+    interactionType: 'journey-tap',
+    hitZone: null,
+    itemId: null,
+    direction: null,
+    stageId: 'surgery-recovery',
+    feelingId: 'sad'
+  }])
+  assert.equal(JSON.stringify(contexts).includes('私密'), false)
+})
+
+test('journey pet gives at most one proactive response per page session and only openhome navigates', async () => {
+  const { page, routes, writes, contexts } = journeyInteractionPage()
+  const event = { detail: { interactionType: 'journey-tap', hitZone: null, itemId: null, direction: null } }
+
+  await page.onJourneyPetInteract(event)
+  await page.onJourneyPetInteract(event)
+  page.onJourneyPetMotionEnd()
+
+  assert.equal(contexts.length, 1)
+  assert.equal(writes.length, 1)
+  assert.deepEqual(routes, [])
+  page.onOpenCompanion()
+  assert.deepEqual(routes, ['/pages/companion/companion'])
+})
+
+test('journey pet keeps the map usable with a neutral acknowledgement when history or selection fails', async () => {
+  const { page, routes } = journeyInteractionPage({
+    petRepository: {
+      getDialogueHistory: async () => { throw new Error('storage unavailable') },
+      recordReply: async () => { throw new Error('must not write') }
+    },
+    selectInteractionReply: () => { throw new Error('selector unavailable') }
+  })
+
+  await page.onJourneyPetInteract({
+    detail: { interactionType: 'journey-tap', hitZone: null, itemId: null, direction: null }
+  })
+
+  assert.equal(page.data.companion.expression, 'soft')
+  assert.equal(page.data.companion.motion, 'gentle-nod')
+  assert.equal(page.data.companion.copy, '阿福，我在这里陪你。')
+  assert.equal(page.data.companion.petPrompt, true)
+  assert.deepEqual(routes, [])
+})
+
+test('journey pet falls back in place when reply history cannot be written', async () => {
+  const { page, routes } = journeyInteractionPage({
+    petRepository: {
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => ({ ok: false, error: { code: 'STORAGE_WRITE_FAILED', message: 'write failed' } })
+    }
+  })
+
+  await page.onJourneyPetInteract({
+    detail: { interactionType: 'journey-tap', hitZone: null, itemId: null, direction: null }
+  })
+
+  assert.equal(page.data.companion.copy, '阿福，我在这里陪你。')
+  assert.equal(page.data.companion.petPrompt, true)
+  assert.deepEqual(routes, [])
 })
