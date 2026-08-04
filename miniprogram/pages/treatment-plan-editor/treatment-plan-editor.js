@@ -730,7 +730,7 @@ function createTreatmentPlanEditorPageDefinition(options = {}) {
       const plan = result.data.plan || result.data
       this.setData({ isSaving: false, saveRecovery: null })
       if (this.data.draft.planStateAtCreation !== 'not-started') {
-        navigateTo({ url: `${HISTORY_ROUTE}?planId=${encodeURIComponent(plan.planId)}&completedCount=${completedCount}` })
+        navigateTo({ url: `${HISTORY_ROUTE}?planId=${encodeURIComponent(plan.planId)}&completedCount=${completedCount}&origin=${encodeURIComponent('editor')}` })
       } else {
         navigateBack()
       }

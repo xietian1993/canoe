@@ -5,6 +5,7 @@ const { getHealthEventRepository } = require('../../repositories/health-event-re
 const { getPetRepository } = require('../../repositories/pet-repository')
 const { backfillTreatmentOccurrences: runBackfill } = require('../../services/treatment-plan-completion')
 
+const HISTORY_ORIGINS = Object.freeze({ editor: 'editor', list: 'list' })
 const REVIEW_DECISIONS = Object.freeze(['undecided', 'complete', 'skipped', 'cancelled', 'needs-review'])
 const DECISION_LABELS = Object.freeze({
   undecided: '尚未选择处理方式',
@@ -58,17 +59,18 @@ function selectedIdSet(selectedIds) {
 
 function isReviewableOccurrence(occurrence, options) {
   if (!occurrence || typeof occurrence.occurrenceId !== 'string') return false
-  if (occurrence.state === 'needs-review') return true
+  const today = validateLocalDate(options.today) ? options.today : null
+  if (occurrence.state === 'needs-review') return !today || occurrence.plannedDate <= today
   return Boolean(options.includeTodayPending)
     && occurrence.state === 'pending'
-    && occurrence.scheduledDate === options.today
+    && occurrence.plannedDate === today
 }
 
 function buildHistoryReviewRows(occurrences, selectedIds = [], options = {}) {
   const selected = selectedIdSet(selectedIds)
   return (Array.isArray(occurrences) ? occurrences : [])
     .filter((occurrence) => isReviewableOccurrence(occurrence, options))
-    .sort((left, right) => left.scheduledDate.localeCompare(right.scheduledDate) || left.sequence - right.sequence)
+    .sort((left, right) => left.plannedDate.localeCompare(right.plannedDate) || left.sequence - right.sequence)
     .map((occurrence) => {
       const isSelected = selected.has(occurrence.occurrenceId)
       return {
@@ -177,17 +179,21 @@ function createTreatmentPlanHistoryController(options = {}) {
   let loadedRows = []
   let occupiedActualDates = []
 
+  function listFullPlanOccurrences(planId, today, fallbackMessage) {
+    return invoke(repository, 'listOccurrences', [{ planId, includeInactive: true, today }], fallbackMessage)
+  }
+
   async function refreshPlanCompletion(today) {
     if (!loadedPlan || loadedPlan.planStateAtCreation !== 'completed') return { planCompleted: false, statusError: null }
-    const occurrences = await invoke(repository, 'listOccurrences', [{
-      planId: loadedPlan.planId,
-      fromDate: loadedPlan.startDate,
-      toDate: today,
-      includeInactive: true,
-      today
-    }], '暂时没能确认方案是否全部核对完成。')
+    const occurrences = await listFullPlanOccurrences(
+      loadedPlan.planId,
+      today,
+      '暂时没能确认方案是否全部核对完成。'
+    )
     if (!occurrences.ok) return { planCompleted: false, statusError: occurrences.error }
-    const unresolved = occurrences.data.some((item) => ['pending', 'needs-review'].includes(item.state))
+    const unresolved = occurrences.data.some((item) => (
+      ['pending', 'needs-review'].includes(item.state) && item.plannedDate <= today
+    ))
     if (unresolved) return { planCompleted: false, statusError: null }
     const latest = await invoke(repository, 'getPlan', [loadedPlan.planId], '暂时没能读取方案最新状态。')
     if (!latest.ok) return { planCompleted: false, statusError: latest.error }
@@ -215,19 +221,20 @@ function createTreatmentPlanHistoryController(options = {}) {
       if (typeof planId !== 'string' || !planId) return failure('INVALID_PLAN_ID', '没有找到要核对的治疗方案。')
       const planResult = await invoke(repository, 'getPlan', [planId], '暂时没能读取这条治疗方案。')
       if (!planResult.ok) return planResult
-      const occurrenceResult = await invoke(repository, 'listOccurrences', [{
+      const occurrenceResult = await listFullPlanOccurrences(
         planId,
-        fromDate: planResult.data.startDate,
-        toDate: today,
-        includeInactive: true,
-        today
-      }], '暂时没能读取需要核对的历史日期。')
+        today,
+        '暂时没能读取需要核对的历史日期。'
+      )
       if (!occurrenceResult.ok) return occurrenceResult
       loadedPlan = planResult.data
       occupiedActualDates = occurrenceResult.data
         .filter((item) => item.state === 'completed' && validateLocalDate(item.actualDate))
         .map((item) => ({ occurrenceId: item.occurrenceId, actualDate: item.actualDate }))
-      loadedRows = buildHistoryReviewRows(occurrenceResult.data, [], { today, includeTodayPending: true })
+      loadedRows = buildHistoryReviewRows(occurrenceResult.data, [], {
+        today,
+        includeTodayPending: loadedPlan.planStateAtCreation !== 'not-started'
+      })
       const completion = loadedRows.length === 0
         ? await refreshPlanCompletion(today)
         : { planCompleted: loadedPlan.status === 'completed', statusError: null }
@@ -250,13 +257,11 @@ function createTreatmentPlanHistoryController(options = {}) {
     async submit(rows) {
       if (!loadedPlan) return failure('HISTORY_NOT_LOADED', '请先重新加载历史日期。')
       const today = getToday()
-      const freshOccurrences = await invoke(repository, 'listOccurrences', [{
-        planId: loadedPlan.planId,
-        fromDate: loadedPlan.startDate,
-        toDate: today,
-        includeInactive: true,
-        today
-      }], '暂时没能确认最新的历史日期，请重试。')
+      const freshOccurrences = await listFullPlanOccurrences(
+        loadedPlan.planId,
+        today,
+        '暂时没能确认最新的历史日期，请重试。'
+      )
       if (!freshOccurrences.ok) return freshOccurrences
       occupiedActualDates = freshOccurrences.data
         .filter((item) => item.state === 'completed' && validateLocalDate(item.actualDate))
@@ -367,7 +372,7 @@ function createTreatmentPlanHistoryPageDefinition(options = {}) {
   const today = () => resolveToday(options.today)
   const navigateBack = typeof options.navigateBack === 'function'
     ? options.navigateBack
-    : () => callWx('navigateBack', { delta: 1 })
+    : (value) => callWx('navigateBack', value)
 
   function ensureController(page) {
     if (!page._historyController) {
@@ -413,15 +418,20 @@ function createTreatmentPlanHistoryPageDefinition(options = {}) {
       feedback: null,
       failedDates: [],
       fireworks: false,
-      planCompleted: false
+      planCompleted: false,
+      returnOrigin: HISTORY_ORIGINS.list
     },
 
     onLoad(query = {}) {
       const completedCount = Number(query.completedCount)
+      const returnOrigin = Object.values(HISTORY_ORIGINS).includes(query.origin)
+        ? query.origin
+        : HISTORY_ORIGINS.list
       this.setData({
         planId: typeof query.planId === 'string' ? query.planId : '',
         completedCountHint: Number.isInteger(completedCount) && completedCount > 0 ? completedCount : 0,
-        today: today()
+        today: today(),
+        returnOrigin
       })
       this._loadPromise = this.loadHistory()
       return this._loadPromise
@@ -534,7 +544,9 @@ function createTreatmentPlanHistoryPageDefinition(options = {}) {
     },
 
     onDone() {
-      if (!this.data.isSubmitting) navigateBack()
+      if (!this.data.isSubmitting) {
+        navigateBack({ delta: this.data.returnOrigin === HISTORY_ORIGINS.editor ? 2 : 1 })
+      }
     }
   }
 }
@@ -543,6 +555,7 @@ if (typeof Page === 'function') Page(withFontSizePreference(createTreatmentPlanH
 
 module.exports = {
   DECISION_LABELS,
+  HISTORY_ORIGINS,
   REVIEW_DECISIONS,
   buildHistoryReviewRows,
   createTreatmentPlanHistoryController,

@@ -115,6 +115,14 @@ function completedResult(eventId, petRegistered, occurrenceCompleted) {
   return success({ eventId, eventSaved: true, petRegistered, occurrenceCompleted })
 }
 
+function completionConflict(eventId, petRegistered = false) {
+  return failure(
+    'OCCURRENCE_COMPLETION_CONFLICT',
+    '这次安排已按另一个实际日期记录，请返回核对后重试。',
+    { eventId, eventSaved: true, petRegistered, occurrenceCompleted: false }
+  )
+}
+
 async function completeTreatmentOccurrence(input, dependencies = {}) {
   const treatmentPlans = requiredRepository(
     dependencies,
@@ -152,7 +160,9 @@ async function completeTreatmentOccurrence(input, dependencies = {}) {
   if (!eventId) return failure('INVALID_OCCURRENCE', '这次治疗安排无法保存。')
 
   if (occurrence.state === 'completed') {
-    return completedResult(occurrence.completedEventId || eventId, true, true)
+    return occurrence.completedEventId === eventId && occurrence.actualDate === input.actualDate
+      ? completedResult(eventId, true, true)
+      : completionConflict(occurrence.completedEventId || eventId)
   }
   if (!['pending', 'needs-review'].includes(occurrence.state)) {
     return failure('OCCURRENCE_INACTIVE', '这次治疗安排不能确认完成。')
@@ -181,7 +191,9 @@ async function completeTreatmentOccurrence(input, dependencies = {}) {
       if (refreshed?.ok
         && refreshed.data.state === 'completed'
         && refreshed.data.completedEventId === eventId) {
-        return completedResult(eventId, petRegistered, true)
+        return refreshed.data.actualDate === input.actualDate
+          ? completedResult(eventId, petRegistered, true)
+          : completionConflict(eventId, petRegistered)
       }
     }
     return failure(

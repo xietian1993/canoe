@@ -6,6 +6,7 @@ const { getTreatmentPlanRepository } = require('../../repositories/treatment-pla
 
 const PLAN_EDITOR_ROUTE = '/pages/treatment-plan-editor/treatment-plan-editor'
 const CALENDAR_ROUTE = '/pages/treatment-calendar/treatment-calendar'
+const HISTORY_ROUTE = '/pages/treatment-plan-history/treatment-plan-history'
 const STATUS_PREVIEW_DATE_LIMIT = 90
 
 const STATUS_LABELS = Object.freeze({
@@ -66,6 +67,11 @@ function presentPlanCard(plan, occurrences = [], today = currentLocalDate()) {
   const next = relevant
     .filter((item) => ['pending', 'needs-review'].includes(item.state) && item.scheduledDate >= today)
     .sort((left, right) => left.scheduledDate.localeCompare(right.scheduledDate) || left.sequence - right.sequence)[0]
+  const historyReviewCount = relevant.filter((item) => (
+    (item.state === 'needs-review' || (item.state === 'pending' && plan.planStateAtCreation !== 'not-started'))
+    && validateLocalDate(item.plannedDate)
+    && item.plannedDate <= today
+  )).length
   return {
     planId: plan.planId,
     revision: plan.revision,
@@ -80,6 +86,9 @@ function presentPlanCard(plan, occurrences = [], today = currentLocalDate()) {
     totalCount,
     progressLabel,
     progressAriaLabel,
+    historyReviewCount,
+    hasHistoryReview: historyReviewCount > 0,
+    historyReviewLabel: `继续核对历史日期（${historyReviewCount} 个待核对）`,
     canPause: plan.status === 'active',
     canResume: plan.status === 'paused',
     canEdit: ['active', 'paused'].includes(plan.status),
@@ -334,6 +343,11 @@ function createTreatmentPlanListPageDefinition(options = {}) {
       if (planId) navigateTo({ url: `${CALENDAR_ROUTE}?planId=${encodeURIComponent(planId)}` })
     },
 
+    onContinueHistory(event) {
+      const planId = event?.currentTarget?.dataset?.planId || ''
+      if (planId) navigateTo({ url: `${HISTORY_ROUTE}?planId=${encodeURIComponent(planId)}&origin=${encodeURIComponent('list')}` })
+    },
+
     async onRequestStatusChange(event) {
       const planId = event?.currentTarget?.dataset?.planId || ''
       const status = event?.currentTarget?.dataset?.status || ''
@@ -392,6 +406,7 @@ if (typeof Page === 'function') Page(withFontSizePreference(createTreatmentPlanL
 
 module.exports = {
   CALENDAR_ROUTE,
+  HISTORY_ROUTE,
   PLAN_EDITOR_ROUTE,
   STATUS_LABELS,
   STATUS_PREVIEW_DATE_LIMIT,

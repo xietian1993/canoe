@@ -40,7 +40,7 @@ function dependencies(options = {}) {
   const planCalls = { completeOccurrence: [] }
   const savedEvents = new Map()
   const occurrences = new Map([
-    [OCCURRENCE_ID, occurrence()],
+    [OCCURRENCE_ID, occurrence(OCCURRENCE_ID, options.initialOccurrenceOverrides || {})],
     ['toc_tpl_plan00001_0002', occurrence('toc_tpl_plan00001_0002', { scheduledDate: '2026-07-22' })]
   ])
   if (options.existingEvent || options.existingEventRecord) {
@@ -69,7 +69,7 @@ function dependencies(options = {}) {
           occurrences.set(occurrenceId, {
             ...current,
             state: 'completed',
-            actualDate,
+            actualDate: options.revisionConflictActualDate || actualDate,
             completedEventId: options.revisionConflictEventId,
             completionSource,
             revision: revision + 1
@@ -142,6 +142,45 @@ test('returns eventSaved when occurrence update fails and retry creates no dupli
   const second = await completeTreatmentOccurrence(input, retryDeps)
   assert.equal(second.ok, true)
   assert.equal(firstDeps.healthCalls.length + retryDeps.healthCalls.length, 1)
+})
+
+test('an already completed occurrence is idempotent only for its deterministic event and exact actual date', async () => {
+  const eventId = eventIdForOccurrence(OCCURRENCE_ID)
+  const exact = dependencies({
+    initialOccurrenceOverrides: {
+      state: 'completed',
+      actualDate: '2026-08-04',
+      completedEventId: eventId,
+      completionSource: 'today'
+    }
+  })
+  const exactResult = await completeTreatmentOccurrence({
+    occurrenceId: OCCURRENCE_ID,
+    actualDate: '2026-08-04',
+    completionSource: 'today'
+  }, exact)
+  assert.equal(exactResult.ok, true)
+  assert.equal(exact.healthCalls.length, 0)
+  assert.equal(exact.petRegistrationCount, 0)
+
+  const mismatched = dependencies({
+    initialOccurrenceOverrides: {
+      state: 'completed',
+      actualDate: '2026-08-03',
+      completedEventId: eventId,
+      completionSource: 'history-backfill'
+    }
+  })
+  const mismatchedResult = await completeTreatmentOccurrence({
+    occurrenceId: OCCURRENCE_ID,
+    actualDate: '2026-08-04',
+    completionSource: 'history-backfill'
+  }, mismatched)
+  assert.equal(mismatchedResult.ok, false)
+  assert.equal(mismatchedResult.error.code, 'OCCURRENCE_COMPLETION_CONFLICT')
+  assert.equal(mismatched.healthCalls.length, 0)
+  assert.equal(mismatched.planCalls.completeOccurrence.length, 0)
+  assert.equal(mismatched.petRegistrationCount, 0)
 })
 
 test('backfill keeps successful rows and reports failed dates for retry', async () => {
@@ -220,6 +259,42 @@ test('resolves a revision conflict only when the reread occurrence completed wit
   assert.equal(result.data.occurrenceCompleted, true)
   assert.equal(deps.planCalls.completeOccurrence.length, 1)
   assert.equal(deps.petRegistrationCount, 1)
+})
+
+test('revision-conflict reread rejects the same deterministic event recorded on a different actual date', async () => {
+  const eventId = eventIdForOccurrence(OCCURRENCE_ID)
+  const deps = dependencies({
+    revisionConflictEventId: eventId,
+    revisionConflictActualDate: '2026-08-03'
+  })
+  const result = await completeTreatmentOccurrence({
+    occurrenceId: OCCURRENCE_ID,
+    actualDate: '2026-08-04',
+    completionSource: 'today'
+  }, deps)
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'OCCURRENCE_COMPLETION_CONFLICT')
+  assert.equal(result.data.eventSaved, true)
+  assert.equal(result.data.occurrenceCompleted, false)
+})
+
+test('backfill retains an already completed occurrence requested for another date as a failed retry row', async () => {
+  const eventId = eventIdForOccurrence(OCCURRENCE_ID)
+  const result = await backfillTreatmentOccurrences({
+    entries: [{ occurrenceId: OCCURRENCE_ID, actualDate: '2026-08-04' }]
+  }, dependencies({
+    initialOccurrenceOverrides: {
+      state: 'completed',
+      actualDate: '2026-08-03',
+      completedEventId: eventId,
+      completionSource: 'history-backfill'
+    }
+  }))
+
+  assert.deepEqual(result.data.completedIds, [])
+  assert.deepEqual(result.data.failedIds, [OCCURRENCE_ID])
+  assert.deepEqual(result.data.failedDates, ['2026-08-04'])
 })
 
 test('rejects an unsafe deterministic event returned by a racing create operation', async () => {

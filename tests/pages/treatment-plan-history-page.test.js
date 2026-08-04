@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const {
+  HISTORY_ORIGINS,
   buildHistoryReviewRows,
   createTreatmentPlanHistoryController,
   createTreatmentPlanHistoryPageDefinition,
@@ -63,14 +64,20 @@ function occurrence(sequence, scheduledDate, state = 'needs-review', overrides =
 function repositoryFor(planValue, initialOccurrences) {
   let currentPlan = { ...planValue }
   const stored = new Map(initialOccurrences.map((item) => [item.occurrenceId, { ...item }]))
+  const listQueries = []
   return {
     async getPlan(planId) {
       return planId === currentPlan.planId
         ? { ok: true, data: { ...currentPlan } }
         : { ok: false, error: { code: 'NOT_FOUND', message: '没有找到方案。' } }
     },
-    async listOccurrences() {
-      return { ok: true, data: [...stored.values()].map((item) => ({ ...item })) }
+    async listOccurrences(options = {}) {
+      listQueries.push({ ...options })
+      const data = [...stored.values()]
+        .filter((item) => !options.planId || item.planId === options.planId)
+        .filter((item) => !options.fromDate || item.scheduledDate >= options.fromDate)
+        .filter((item) => !options.toDate || item.scheduledDate <= options.toDate)
+      return { ok: true, data: data.map((item) => ({ ...item })) }
     },
     async setOccurrenceState(occurrenceId, state, expectedRevision) {
       const item = stored.get(occurrenceId)
@@ -100,7 +107,8 @@ function repositoryFor(planValue, initialOccurrences) {
       })
     },
     currentPlan: () => ({ ...currentPlan }),
-    stored
+    stored,
+    listQueries
   }
 }
 
@@ -204,6 +212,52 @@ test('submit rechecks completed dates so a concurrent duplicate cannot create an
     completionSource: 'history-backfill',
     revision: 2
   }))
+
+  const result = await controller.submit(rows)
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'INVALID_ACTUAL_DATES')
+  assert.equal(result.data.rowErrors[OCCURRENCE_1], '这个实际日期已有一次完成记录。')
+  assert.equal(backfillCalls, 0)
+})
+
+test('full-plan load keeps a past logical review row that was rescheduled after today unresolved', async () => {
+  const repository = repositoryFor(plan({ planStateAtCreation: 'completed' }), [
+    occurrence(1, '2026-08-05', 'needs-review', { plannedDate: '2026-07-01' })
+  ])
+  const controller = createTreatmentPlanHistoryController({ repository, today: () => TODAY })
+
+  const result = await controller.load(PLAN_ID, TODAY)
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.data.rows.map((row) => row.occurrenceId), [OCCURRENCE_1])
+  assert.equal(result.data.rows[0].plannedDate, '2026-07-01')
+  assert.equal(result.data.rows[0].scheduledDate, '2026-08-05')
+  assert.equal(repository.currentPlan().status, 'active')
+  assert.ok(repository.listQueries.every((query) => query.fromDate === undefined && query.toDate === undefined))
+})
+
+test('full-plan duplicate validation reserves completed actual dates even when scheduled dates moved out of range', async () => {
+  const repository = repositoryFor(plan(), [
+    occurrence(1, '2026-07-01'),
+    occurrence(2, '2026-08-06', 'completed', {
+      plannedDate: '2026-07-22',
+      actualDate: '2026-07-01',
+      completedEventId: 'evt_plan_moved_completed',
+      completionSource: 'history-backfill'
+    })
+  ])
+  let backfillCalls = 0
+  const controller = createTreatmentPlanHistoryController({
+    repository,
+    today: () => TODAY,
+    backfillTreatmentOccurrences: async () => {
+      backfillCalls += 1
+      return { ok: true, data: { completedIds: [OCCURRENCE_1], failedIds: [], failedDates: [] } }
+    }
+  })
+  const loaded = await controller.load(PLAN_ID, TODAY)
+  const rows = updateHistoryDecision(loaded.data.rows, OCCURRENCE_1, 'complete')
 
   const result = await controller.submit(rows)
 
@@ -382,6 +436,30 @@ test('page accepts an explicit keep-pending choice as a zero-record review sessi
   assert.equal(page.data.confirmationVisible, true)
   assert.equal(page.data.confirmationCount, 0)
   assert.match(page.data.confirmationCopy, /0 条历史健康记录/)
+})
+
+test('history return honors validated editor and list origins without guessing the page stack', async () => {
+  const deltas = []
+  const repository = repositoryFor(plan(), [occurrence(1, '2026-07-01')])
+  const definition = createTreatmentPlanHistoryPageDefinition({
+    getTreatmentPlanRepository: () => repository,
+    today: () => TODAY,
+    navigateBack: ({ delta }) => deltas.push(delta)
+  })
+
+  const editorPage = pageFor(definition)
+  await definition.onLoad.call(editorPage, { planId: PLAN_ID, origin: HISTORY_ORIGINS.editor })
+  definition.onDone.call(editorPage)
+
+  const listPage = pageFor(definition)
+  await definition.onLoad.call(listPage, { planId: PLAN_ID, origin: HISTORY_ORIGINS.list })
+  definition.onDone.call(listPage)
+
+  const unsafePage = pageFor(definition)
+  await definition.onLoad.call(unsafePage, { planId: PLAN_ID, origin: 'editor&delta=99' })
+  definition.onDone.call(unsafePage)
+
+  assert.deepEqual(deltas, [2, 1, 1])
 })
 
 test('history review remains explicit, readable and operable with large text on narrow screens', () => {

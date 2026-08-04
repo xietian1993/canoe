@@ -5,6 +5,7 @@ const path = require('node:path')
 
 const {
   CALENDAR_ROUTE,
+  HISTORY_ROUTE,
   PLAN_EDITOR_ROUTE,
   createTreatmentPlanListController,
   createTreatmentPlanListPageDefinition,
@@ -220,6 +221,64 @@ test('progress stays semantically honest when preserved completion history excee
   assert.doesNotMatch(card.progressLabel, /4 \/ 2/)
 })
 
+test('card counts reviewable logical history by planned date even after it is rescheduled', () => {
+  const plan = {
+    ...input('chemotherapy', '历史待核对方案'),
+    planStateAtCreation: 'in-progress',
+    planId: 'tpl_20260804_reviewcard',
+    status: 'active',
+    revision: 2
+  }
+  const occurrences = [
+    { planId: plan.planId, occurrenceId: 'toc_review_1', sequence: 1, plannedDate: '2026-07-01', scheduledDate: '2026-08-20', state: 'needs-review' },
+    { planId: plan.planId, occurrenceId: 'toc_review_2', sequence: 2, plannedDate: TODAY, scheduledDate: TODAY, state: 'pending' },
+    { planId: plan.planId, occurrenceId: 'toc_review_3', sequence: 3, plannedDate: '2026-08-20', scheduledDate: '2026-07-20', state: 'needs-review' },
+    { planId: plan.planId, occurrenceId: 'toc_review_4', sequence: 4, plannedDate: '2026-07-22', scheduledDate: '2026-07-22', state: 'skipped' }
+  ]
+
+  const card = presentPlanCard(plan, occurrences, TODAY)
+
+  assert.equal(card.historyReviewCount, 2)
+  assert.equal(card.hasHistoryReview, true)
+  assert.equal(card.historyReviewLabel, '继续核对历史日期（2 个待核对）')
+  assert.equal(presentPlanCard(plan, occurrences.map((item) => ({ ...item, state: 'skipped' })), TODAY).hasHistoryReview, false)
+  assert.equal(presentPlanCard({ ...plan, planStateAtCreation: 'not-started' }, [
+    { ...occurrences[1], state: 'pending' }
+  ], TODAY).historyReviewCount, 0)
+})
+
+test('management page exposes a restart-safe history action and routes with list origin', async () => {
+  const routes = []
+  const plan = {
+    ...input('chemotherapy', '化疗日程'),
+    planStateAtCreation: 'in-progress',
+    schemaVersion: 1,
+    planId: 'tpl_20260804_reviewpage',
+    status: 'active',
+    visibility: 'private',
+    createdAt: 1,
+    updatedAt: 1,
+    revision: 1
+  }
+  const repository = {
+    listPlans: async () => ({ ok: true, data: [plan] }),
+    listOccurrences: async () => ({ ok: true, data: [
+      { planId: plan.planId, occurrenceId: 'toc_review_page', sequence: 1, plannedDate: '2026-07-01', scheduledDate: '2026-08-20', state: 'needs-review' }
+    ] })
+  }
+  const page = pageFor(createTreatmentPlanListPageDefinition({
+    getTreatmentPlanRepository: () => repository,
+    today: () => TODAY,
+    navigateTo: ({ url }) => routes.push(url)
+  }))
+
+  await page.loadPlans()
+  page.onContinueHistory({ currentTarget: { dataset: { planId: plan.planId } } })
+
+  assert.equal(page.data.cards[0].historyReviewCount, 1)
+  assert.equal(routes[0], `${HISTORY_ROUTE}?planId=${plan.planId}&origin=list`)
+})
+
 test('management page routes edits through the recovery-aware editor and confirms every lifecycle mutation', async () => {
   const routes = []
   const plan = {
@@ -299,7 +358,7 @@ test('resume requires choosing preserved dates or recovery-aware editing before 
 })
 
 test('cards, actions and confirmation remain readable with large text and narrow screens', () => {
-  for (const copy of ['并行治疗方案', '查看日历', '调整未来安排', '暂停', '恢复', '归档', '保留', '新增', '取消']) {
+  for (const copy of ['并行治疗方案', '查看日历', '继续核对历史日期', '调整未来安排', '暂停', '恢复', '归档', '保留', '新增', '取消']) {
     assert.match(wxml, new RegExp(copy))
   }
   assert.match(wxml, /role="status"/)
@@ -307,6 +366,7 @@ test('cards, actions and confirmation remain readable with large text and narrow
   assert.match(wxml, /aria-role="radiogroup" aria-label="恢复方式"/)
   assert.match(wxml, /aria-role="radio"/)
   assert.match(wxml, /aria-label="\{\{item\.progressAriaLabel\}\}"/)
+  assert.match(wxml, /aria-label="\{\{item\.historyReviewLabel\}\}"/)
   assert.match(wxss, /min-height:\s*var\(--touch-target\)/)
   assert.match(wxss, /flex-wrap:\s*wrap/)
   assert.match(wxss, /@media\s*\(max-width:/)

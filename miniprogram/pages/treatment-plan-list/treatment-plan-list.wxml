@@ -35,6 +35,7 @@
         <text class="treatment-plan-list__fact" aria-label="{{item.progressAriaLabel}}">进度：{{item.progressLabel}}</text>
       </view>
       <view class="treatment-plan-list__actions">
+        <button wx:if="{{item.hasHistoryReview}}" class="treatment-plan-list__action treatment-plan-list__action--history" data-plan-id="{{item.planId}}" bindtap="onContinueHistory" aria-label="{{item.historyReviewLabel}}">继续核对历史日期（{{item.historyReviewCount}}）</button>
         <button class="treatment-plan-list__action" data-plan-id="{{item.planId}}" bindtap="onViewCalendar">查看日历</button>
         <button wx:if="{{item.canEdit}}" class="treatment-plan-list__action" data-plan-id="{{item.planId}}" bindtap="onEditPlan">调整未来安排</button>
         <button wx:if="{{item.canPause}}" class="treatment-plan-list__action" data-plan-id="{{item.planId}}" data-status="paused" bindtap="onRequestStatusChange">暂停</button>

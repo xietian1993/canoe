@@ -190,6 +190,7 @@ test('in-progress save routes to explicit history review with count and keeps dr
   assert.equal(routes.length, 1)
   assert.match(routes[0], new RegExp(`^${HISTORY_ROUTE}\\?planId=tpl_20260804_editor001`))
   assert.match(routes[0], /completedCount=3/)
+  assert.match(routes[0], /origin=editor/)
 
   shouldFail = true
   routes.length = 0

@@ -23,6 +23,7 @@
 .treatment-plan-list__fact { flex: 1 1 240rpx; color: var(--muted-ink); font-size: var(--font-24); line-height: 1.55; }
 .treatment-plan-list__actions, .treatment-plan-list__dialog-actions { display: flex; flex-wrap: wrap; gap: 14rpx; margin-top: 22rpx; }
 .treatment-plan-list__action { flex: 1 1 220rpx; margin: 0; border: 1rpx solid #d7cce0; background: #f8f5fb; color: #675979; }
+.treatment-plan-list__action--history { border-color: #b9c9b1; background: #edf4e9; color: #4f6849; }
 .treatment-plan-list__action--archive { border-color: #e1cec6; background: #fff7f1; color: #8d5d50; }
 .treatment-plan-list__edit-note { margin-top: 18rpx; color: #87788d; font-size: var(--font-20); line-height: 1.6; }
 .treatment-plan-list__error { margin-top: 18rpx; color: #a34e42; font-size: var(--font-23); line-height: 1.6; }
