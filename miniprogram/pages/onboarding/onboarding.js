@@ -13,7 +13,8 @@ const {
   CLEAR_LOCAL_ERROR,
   CLEAR_SUCCESS_NOTICE,
   createLocalDataClearController,
-  requestClearConfirmation
+  requestClearConfirmation,
+  requestReLaunch
 } = require('../../services/local-data-clear')
 
 const JOURNEY_ROUTE = '/pages/journey/journey'
@@ -63,14 +64,12 @@ function createOnboardingController(options) {
   const repository = options && options.repository
   const reLaunch = options && typeof options.reLaunch === 'function' ? options.reLaunch : null
 
-  function navigate() {
+  async function navigate() {
     if (!reLaunch) return success(null)
-    try {
-      reLaunch({ url: JOURNEY_ROUTE })
-      return success(null)
-    } catch (error) {
-      return failure('NAVIGATION_FAILED', '已保存你的选择，请重新打开页面继续。')
-    }
+    const navigated = await requestReLaunch(reLaunch, JOURNEY_ROUTE)
+    return navigated
+      ? success(null)
+      : failure('NAVIGATION_FAILED', '已保存你的选择，请重新打开页面继续。')
   }
 
   return {
@@ -86,7 +85,7 @@ function createOnboardingController(options) {
       if (!profileCanEnterJourney(result.data)) {
         return { ok: true, shouldReLaunch: false, profile: result.data }
       }
-      const navigation = navigate()
+      const navigation = await navigate()
       return navigation.ok
         ? { ok: true, shouldReLaunch: true, profile: result.data }
         : Object.assign({}, navigation, { shouldReLaunch: false })

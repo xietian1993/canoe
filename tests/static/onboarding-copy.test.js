@@ -244,7 +244,10 @@ test('completion saves separate consent before stage and only then signals navig
         return { ok: true, data: null }
       }
     },
-    reLaunch: (options) => routes.push(options.url)
+    reLaunch: (options) => {
+      routes.push(options.url)
+      options.success()
+    }
   })
 
   const result = await controller.finish({
@@ -256,6 +259,27 @@ test('completion saves separate consent before stage and only then signals navig
   assert.equal(result.ok, true)
   assert.deepEqual(calls, ['consent', 'stage'])
   assert.deepEqual(routes, ['/pages/journey/journey'])
+})
+
+test('completion reports an asynchronous native relaunch failure instead of leaving the page submitted', async () => {
+  const controller = createOnboardingController({
+    repository: {
+      saveConsent: async () => ({ ok: true, data: null }),
+      saveStage: async () => ({ ok: true, data: null })
+    },
+    reLaunch: (options) => {
+      queueMicrotask(() => options.fail({ errMsg: 'reLaunch:fail native navigation rejected' }))
+    }
+  })
+
+  const result = await controller.finish({
+    step: 3,
+    stageId: 'surgery-recovery',
+    consentAccepted: true
+  })
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'NAVIGATION_FAILED')
 })
 
 test('stage edit loads a complete profile and saves only the new stage', async () => {
@@ -307,7 +331,10 @@ test('stage edit falls back for incomplete profiles and rejects invalid stages',
 
 test('existing profile only navigates when consent and a canonical stage are both present', async () => {
   const routes = []
-  const reLaunch = (options) => routes.push(options.url)
+  const reLaunch = (options) => {
+    routes.push(options.url)
+    options.success()
+  }
   const acceptedController = createOnboardingController({
     repository: {
       getProfile: () => successfulProfile('surgery-recovery', true)
