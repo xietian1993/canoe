@@ -280,6 +280,41 @@ test('partial clear rewrites and verifies the retained queue for a fresh reconst
   assert.equal(reconstructed.data.nextTreatmentType, 'radiotherapy')
 })
 
+test('setup-sheet skip snapshots an actionable queue before a partial removal', async () => {
+  const values = new Map()
+  const retainedQueue = {
+    schemaVersion: 1,
+    stageId: 'radio-chemo-adjuvant',
+    phase: 'offer-next',
+    remainingTypes: ['radiotherapy'],
+    awaitingType: null,
+    baselinePlanIds: ['tpl_20260804_saved0012'],
+    updatedAt: 1000
+  }
+  values.set(TREATMENT_PLAN_ENTRY_QUEUE_KEY, retainedQueue)
+  const partialRemove = (key) => values.set(key, { partial: true })
+  const dependencies = {
+    listPlans: async () => ({ ok: true, data: [] }),
+    queueStorage: queueStorageWrapper(values, { remove: partialRemove }),
+    now: () => 1000
+  }
+  const page = pageFor(createStageDetailPageDefinition(dependencies))
+  await page.loadStage('radio-chemo-adjuvant')
+  page.onOpenTreatmentTypeSheet()
+
+  const failed = page.onSkipTreatmentPlanSetup()
+  assert.equal(failed.ok, false)
+  assert.equal(failed.error.code, 'QUEUE_CLEAR_FAILED')
+  assert.equal(page.data.treatmentTypeSheetVisible, true)
+  assert.equal(page.data.nextTreatmentType, 'radiotherapy')
+  assert.deepEqual(values.get(TREATMENT_PLAN_ENTRY_QUEUE_KEY), retainedQueue)
+
+  const reconstructed = pageFor(createStageDetailPageDefinition(dependencies))
+  const reconstructedResult = await reconstructed.loadStage('radio-chemo-adjuvant')
+  assert.equal(reconstructedResult.ok, true)
+  assert.equal(reconstructed.data.nextTreatmentType, 'radiotherapy')
+})
+
 test('failed retained-queue verification reports restore failure without hiding current actions', async () => {
   const values = new Map()
   values.set(TREATMENT_PLAN_ENTRY_QUEUE_KEY, {

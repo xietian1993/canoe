@@ -259,12 +259,28 @@ function createStageDetailPageDefinition(options = {}) {
     })
   }
 
-  function clearQueue(page, retainedQueue = null) {
+  function clearQueue(page, retainedQueue) {
+    const currentStageId = page?.data?.stage?.id
+    const validRetainedQueue = isTreatmentPlanEntryQueue(retainedQueue)
+      && retainedQueue.stageId === currentStageId
+      ? clone(retainedQueue)
+      : null
+    let queueToRetain = validRetainedQueue
+    if (retainedQueue === undefined && currentStageId === TREATMENT_STAGE_ID) {
+      try {
+        const storedQueue = queueStorage.get(TREATMENT_PLAN_ENTRY_QUEUE_KEY)
+        if (isTreatmentPlanEntryQueue(storedQueue) && storedQueue.stageId === currentStageId) {
+          queueToRetain = clone(storedQueue)
+        }
+      } catch (error) {
+        queueToRetain = null
+      }
+    }
     const cleared = clearTreatmentPlanEntryQueue(queueStorage)
     if (!cleared.ok) {
-      showStoredQueue(page, retainedQueue)
-      const restored = retainedQueue
-        ? restoreTreatmentPlanEntryQueue(queueStorage, retainedQueue)
+      showStoredQueue(page, queueToRetain)
+      const restored = queueToRetain
+        ? restoreTreatmentPlanEntryQueue(queueStorage, queueToRetain)
         : null
       const failure = restored && !restored.ok ? restored : cleared
       const retryMessage = failure.error.message.includes('重试')
