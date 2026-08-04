@@ -79,10 +79,11 @@ function buildDisplayFields(event) {
 
 function presentEvent(event) {
   const stage = STAGES.find((item) => item.id === event.stageId)
+  const generatedByPlan = typeof event.eventId === 'string' && event.eventId.startsWith('evt_plan_')
   return {
     title: summarizeEventItems(event.items),
     typeLabel: TYPE_LABELS[event.eventType],
-    dateTimeLabel: `${event.localDate} · ${event.localTime}`,
+    dateTimeLabel: `${event.localDate} · ${generatedByPlan ? '具体时间未记录' : event.localTime}`,
     stageLabel: stage ? stage.label : '',
     items: event.items.map((item) => ({
       label: item.labelSnapshot,

@@ -63,6 +63,22 @@ test('detail presentation lists every combination item and its source', () => {
   ])
 })
 
+test('plan-generated record detail does not expose the internal noon timestamp', () => {
+  const display = presentEvent({
+    eventId: 'evt_plan_0123456789abcdef0123456789abcdef',
+    eventType: 'treatment',
+    localDate: '2026-08-04',
+    localTime: '12:00',
+    stageId: 'radio-chemo-adjuvant',
+    items: [{ itemId: 'itm_12345678', catalogItemId: null, labelSnapshot: '本机方案名', source: 'custom' }],
+    details: { sessionLabel: '', hospital: '' },
+    note: '',
+    updatedAt: new Date(2026, 7, 4, 12).getTime()
+  })
+
+  assert.equal(display.dateTimeLabel, '2026-08-04 · 具体时间未记录')
+})
+
 test('cancelled delete does not touch repository', async () => {
   const calls = []
   const result = await createTreatmentRecordDetailController({

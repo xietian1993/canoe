@@ -86,18 +86,35 @@ function localDateFor(timestamp) {
   return `${year}-${month}-${day}`
 }
 
-function isUsableReminder(reminder) {
-  return Boolean(reminder)
-    && typeof reminder === 'object'
-    && reminder.status === 'active'
-    && typeof reminder.reminderId === 'string'
-    && reminder.reminderId.length > 0
-    && SUPPORTED_EVENT_TYPES.has(reminder.eventType)
-    && Number.isSafeInteger(reminder.scheduledAt)
-    && reminder.scheduledAt >= 0
-    && typeof reminder.localDate === 'string'
-    && LOCAL_DATE_PATTERN.test(reminder.localDate)
-    && typeof reminder.localTime === 'string'
+function normalizeTaskInput(value) {
+  if (!value || typeof value !== 'object') return null
+  const legacy = typeof value.reminderId === 'string' && value.reminderId.length > 0
+  const taskId = legacy ? value.reminderId : value.taskId
+  const sourceKind = legacy
+    ? 'manual-reminder'
+    : value.sourceKind === 'reminder'
+      ? 'manual-reminder'
+      : value.sourceKind
+  const scheduledAt = Number.isSafeInteger(value.scheduledAt) ? value.scheduledAt : value.sortTimestamp
+  const status = value.status || (['overdue', 'today', 'future', 'needs-review'].includes(value.state) ? 'active' : value.state)
+  if (typeof taskId !== 'string' || !taskId
+    || !['manual-reminder', 'treatment-plan'].includes(sourceKind)
+    || !SUPPORTED_EVENT_TYPES.has(value.eventType)
+    || !Number.isSafeInteger(scheduledAt) || scheduledAt < 0
+    || typeof value.localDate !== 'string' || !LOCAL_DATE_PATTERN.test(value.localDate)
+    || typeof value.localTime !== 'string'
+    || status !== 'active') return null
+  return {
+    taskId,
+    sourceKind,
+    sourceId: typeof value.sourceId === 'string' && value.sourceId ? value.sourceId : taskId,
+    eventType: value.eventType,
+    scheduledAt,
+    localDate: value.localDate,
+    localTime: value.localTime,
+    status,
+    labelSnapshot: sourceKind === 'treatment-plan' ? '治疗安排' : EVENT_TYPE_LABELS[value.eventType]
+  }
 }
 
 function isSnoozed(reminderId, snoozedReminders, today) {
@@ -111,38 +128,43 @@ function isSnoozed(reminderId, snoozedReminders, today) {
   ))
 }
 
-function createTask(reminder, taskState) {
-  return {
-    reminderId: reminder.reminderId,
-    eventType: reminder.eventType,
-    scheduledAt: reminder.scheduledAt,
-    localDate: reminder.localDate,
-    localTime: reminder.localTime,
+function createTask(task, taskState) {
+  const result = {
+    taskId: task.taskId,
+    sourceKind: task.sourceKind,
+    sourceId: task.sourceId,
+    eventType: task.eventType,
+    scheduledAt: task.scheduledAt,
+    localDate: task.localDate,
+    localTime: task.localTime,
     taskState,
     stateLabel: TASK_STATE_LABELS[taskState],
-    title: EVENT_TYPE_LABELS[reminder.eventType],
-    preparation: PREPARATION_COPY[reminder.eventType],
+    title: task.sourceKind === 'treatment-plan' ? '治疗安排' : EVENT_TYPE_LABELS[task.eventType],
+    preparation: PREPARATION_COPY[task.eventType],
     actions: ['prepare', 'snooze', 'record']
   }
+  if (task.sourceKind === 'manual-reminder') result.reminderId = task.taskId
+  return result
 }
 
 function buildPetTaskView(reminders, now = Date.now(), snoozedReminders = []) {
   if (!Array.isArray(reminders) || !Number.isSafeInteger(now) || now < 0) return []
   const today = localDateFor(now)
   const usable = reminders
-    .filter(isUsableReminder)
-    .filter((reminder) => !isSnoozed(reminder.reminderId, snoozedReminders, today))
+    .map(normalizeTaskInput)
+    .filter(Boolean)
+    .filter((task) => !isSnoozed(task.taskId, snoozedReminders, today))
     .slice()
-    .sort((left, right) => left.scheduledAt - right.scheduledAt || left.reminderId.localeCompare(right.reminderId))
+    .sort((left, right) => left.scheduledAt - right.scheduledAt || left.taskId.localeCompare(right.taskId))
 
   const overdue = usable.filter((reminder) => reminder.scheduledAt <= now)
   const todayReminders = usable.filter((reminder) => reminder.scheduledAt > now && reminder.localDate === today)
   const future = usable.filter((reminder) => reminder.localDate > today)
 
   return [
-    ...overdue.map((reminder) => createTask(reminder, 'overdue')),
-    ...todayReminders.map((reminder) => createTask(reminder, 'today')),
-    ...future.map((reminder) => createTask(reminder, 'future'))
+    ...overdue.map((task) => createTask(task, 'overdue')),
+    ...todayReminders.map((task) => createTask(task, 'today')),
+    ...future.map((task) => createTask(task, 'future'))
   ].filter(Boolean).slice(0, 3)
 }
 
@@ -234,6 +256,7 @@ module.exports = {
   PET_REWARDS,
   buildPetTaskView,
   derivePetRewards,
+  normalizeTaskInput,
   normalizePetNickname,
   selectPetReply
 }

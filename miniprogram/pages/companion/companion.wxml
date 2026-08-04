@@ -63,17 +63,17 @@
       <view wx:if="{{!tasks.length}}" class="companion__empty-task">
         <text>这会儿没有要提醒的安排，我们可以安静待一会儿。</text>
       </view>
-      <view wx:for="{{tasks}}" wx:key="reminderId" class="companion__task companion__task--{{item.taskState}}">
+      <view wx:for="{{tasks}}" wx:key="taskId" class="companion__task companion__task--{{item.taskState}}">
         <view class="companion__task-main">
           <text class="companion__task-state">{{item.stateLabel}}</text>
           <text class="companion__task-title">{{item.title}}</text>
           <text class="companion__task-time">{{item.localDate}} {{item.localTime}}</text>
         </view>
-        <text wx:if="{{expandedTaskId === item.reminderId}}" class="companion__prepare-copy">{{item.preparation}}</text>
+        <text wx:if="{{expandedTaskId === item.taskId}}" class="companion__prepare-copy">{{item.preparation}}</text>
         <view class="companion__task-actions">
-          <button data-reminder-id="{{item.reminderId}}" bindtap="onPrepareTask">陪我准备</button>
-          <button data-reminder-id="{{item.reminderId}}" bindtap="onSnoozeTask">稍后再看</button>
-          <button class="companion__task-primary" data-reminder-id="{{item.reminderId}}" bindtap="onRecordTask">去记录</button>
+          <button data-task-id="{{item.taskId}}" bindtap="onPrepareTask">陪我准备</button>
+          <button data-task-id="{{item.taskId}}" bindtap="onSnoozeTask">稍后再看</button>
+          <button class="companion__task-primary" data-task-id="{{item.taskId}}" bindtap="onRecordTask">{{item.sourceKind === 'treatment-plan' ? '打开日历' : '去记录'}}</button>
         </view>
       </view>
     </view>

@@ -11,6 +11,10 @@ const {
     selectPetReply: selectPetReply,
   } = require("../../domain/pet-companion"),
   {
+    buildCalendarItems: buildCalendarItems,
+    buildPetScheduleItems: buildPetScheduleItems,
+  } = require("../../domain/calendar-item-view"),
+  {
     deriveFeelingPresentation: deriveFeelingPresentation,
     selectNegativeEncouragementReply: selectNegativeEncouragementReply,
     shouldShowNegativeEncouragement: shouldShowNegativeEncouragement,
@@ -26,8 +30,14 @@ const {
     getTreatmentReminderRepository: getTreatmentReminderRepository,
   } = require("../../repositories/treatment-reminder-repository"),
   {
+    getTreatmentPlanRepository: getTreatmentPlanRepository,
+  } = require("../../repositories/treatment-plan-repository"),
+  {
     getPetRepository: getPetRepository,
   } = require("../../repositories/pet-repository"),
+  {
+    reconcileTreatmentCompletions: reconcileTreatmentCompletions,
+  } = require("../../services/treatment-plan-completion"),
   {
     normalizePetInteraction: normalizePetInteraction,
     normalizePetInteractionContext: normalizePetInteractionContext,
@@ -235,7 +245,12 @@ function createPetHomeController(options = {}) {
   const journeyRepository = options.journeyRepository,
     healthRepository = options.healthRepository,
     reminderRepository = options.reminderRepository,
+    treatmentPlanRepository = options.treatmentPlanRepository,
     petRepository = options.petRepository,
+    reconcileCompletions =
+      "function" == typeof options.reconcileTreatmentCompletions
+        ? options.reconcileTreatmentCompletions
+        : reconcileTreatmentCompletions,
     now = "function" == typeof options.now ? options.now : Date.now;
   return {
     async load(loadOptions = {}) {
@@ -282,6 +297,44 @@ function createPetHomeController(options = {}) {
         "暂时没能读取未来安排。",
       );
       if (!reminders.ok) return reminders;
+      let plans = [],
+        occurrences = [],
+        taskWarning = "";
+      if (treatmentPlanRepository) {
+        const reconciliation = await reconcileCompletions({
+          healthEvents: { listHealthEvents: async () => events },
+          treatmentPlans: treatmentPlanRepository,
+        });
+        if (!reconciliation?.ok)
+          taskWarning =
+            reconciliation?.error?.message ||
+            "治疗方案暂时没有同步，手工安排仍可查看。";
+        else {
+          const planResult = await invoke(
+            treatmentPlanRepository,
+            "listPlans",
+            [{ includeInactive: !0 }],
+            "治疗方案暂时没有读取到，手工安排仍可查看。",
+          );
+          if (planResult.ok) {
+            const occurrenceResult = await invoke(
+              treatmentPlanRepository,
+              "listOccurrences",
+              [
+                {
+                  today: nextLocalDate(now() - 24 * 60 * 60 * 1000),
+                  includeInactive: !0,
+                },
+              ],
+              "治疗安排暂时没有读取到，手工安排仍可查看。",
+            );
+            occurrenceResult.ok
+              ? ((plans = planResult.data),
+                (occurrences = occurrenceResult.data))
+              : (taskWarning = occurrenceResult.error.message);
+          } else taskWarning = planResult.error.message;
+        }
+      }
       const profile = await invoke(
         petRepository,
         "getProfile",
@@ -322,8 +375,32 @@ function createPetHomeController(options = {}) {
         };
       }
       const currentTime = now(),
+        calendarItems = buildCalendarItems({
+          events: events.data,
+          reminders: reminders.data.map((reminder) => ({
+            ...reminder,
+            deletedAt: reminder.deletedAt ?? null,
+          })),
+          plans: plans,
+          occurrences: occurrences,
+          now: currentTime,
+        }),
+        taskInputs = buildPetScheduleItems(calendarItems).map((item) => ({
+          taskId: item.itemId,
+          sourceKind:
+            "reminder" === item.sourceKind
+              ? "manual-reminder"
+              : item.sourceKind,
+          sourceId: item.sourceId,
+          eventType: item.eventType,
+          scheduledAt: item.sortTimestamp,
+          localDate: item.localDate,
+          localTime: item.localTime,
+          status: "active",
+          labelSnapshot: item.labelSnapshot,
+        })),
         tasks = buildPetTaskView(
-          reminders.data,
+          taskInputs,
           currentTime,
           history.data.snoozedReminders,
         ),
@@ -359,6 +436,7 @@ function createPetHomeController(options = {}) {
           tasks: tasks,
           reply: reply,
           syncPending: Boolean(progress.data.syncPending),
+          taskWarning: taskWarning,
           ...unlockedDecorationMap(rewards),
         },
       };
@@ -383,6 +461,10 @@ function createCompanionPageDefinition(options = {}) {
       "function" == typeof options.getTreatmentReminderRepository
         ? options.getTreatmentReminderRepository
         : getTreatmentReminderRepository,
+    getPlans =
+      "function" == typeof options.getTreatmentPlanRepository
+        ? options.getTreatmentPlanRepository
+        : getTreatmentPlanRepository,
     navigateFromBottomNav =
       "function" == typeof options.navigateFromBottomNav
         ? options.navigateFromBottomNav
@@ -808,6 +890,7 @@ function createCompanionPageDefinition(options = {}) {
         journeyRepository: getJourney(),
         healthRepository: getHealth(),
         reminderRepository: getReminders(),
+        treatmentPlanRepository: getPlans(),
         petRepository: petRepository,
         now: now,
       }).load({
@@ -858,7 +941,12 @@ function createCompanionPageDefinition(options = {}) {
         expression: keepInteraction
           ? this.data.expression
           : this.data.baseExpression || "neutral",
-        syncNotice: home.syncPending ? "成长记录稍后会自动补齐。" : "",
+        syncNotice: [
+          home.syncPending ? "成长记录稍后会自动补齐。" : "",
+          home.taskWarning || "",
+        ]
+          .filter(Boolean)
+          .join(" "),
         viewState: "ready",
         errorMessage: "",
       };
@@ -956,49 +1044,42 @@ function createCompanionPageDefinition(options = {}) {
         });
     },
     onPrepareTask(event) {
-      const reminderId = event?.currentTarget?.dataset?.reminderId;
-      this.data.tasks.some((item) => item.reminderId === reminderId) &&
+      const taskId =
+        event?.currentTarget?.dataset?.taskId ||
+        event?.currentTarget?.dataset?.reminderId;
+      this.data.tasks.some(
+        (item) => (item.taskId || item.reminderId) === taskId,
+      ) &&
         applyPetPose(this, {
           expandedTaskId:
-            this.data.expandedTaskId === reminderId ? "" : reminderId,
+            this.data.expandedTaskId === taskId ? "" : taskId,
           motion: "look-task",
           expression: "soft",
         });
     },
     async onSnoozeTask(event) {
-      const reminderId = event?.currentTarget?.dataset?.reminderId;
-      if (!this.data.tasks.some((item) => item.reminderId === reminderId))
+      const taskId =
+        event?.currentTarget?.dataset?.taskId ||
+        event?.currentTarget?.dataset?.reminderId;
+      if (
+        !this.data.tasks.some(
+          (item) => (item.taskId || item.reminderId) === taskId,
+        )
+      )
         return;
       const result = await invoke(
         getPet(),
         "snoozeReminder",
-        [reminderId, nextLocalDate(now())],
+        [taskId, nextLocalDate(now())],
         "暂时无法隐藏这项安排。",
       );
       if (!result.ok)
         return void this.setData({
           saveNotice: result.error.message,
         });
-      const reminders = await invoke(
-          getReminders(),
-          "listReminders",
-          [],
-          "暂时没能读取未来安排。",
-        ),
-        history = await invoke(
-          getPet(),
-          "getDialogueHistory",
-          [],
-          "暂时没能读取陪伴记录。",
-        ),
-        tasks =
-          reminders.ok && history.ok
-            ? buildPetTaskView(
-                reminders.data,
-                now(),
-                history.data.snoozedReminders,
-              )
-            : this.data.tasks.filter((item) => item.reminderId !== reminderId);
+      const tasks = this.data.tasks.filter(
+        (item) => (item.taskId || item.reminderId) !== taskId,
+      );
       applyPetPose(this, {
         tasks: tasks,
         expandedTaskId: "",
@@ -1007,10 +1088,18 @@ function createCompanionPageDefinition(options = {}) {
       });
     },
     onRecordTask(event) {
-      const reminderId = event?.currentTarget?.dataset?.reminderId;
-      this.data.tasks.some((item) => item.reminderId === reminderId) &&
+      const taskId =
+          event?.currentTarget?.dataset?.taskId ||
+          event?.currentTarget?.dataset?.reminderId,
+        task = this.data.tasks.find(
+          (item) => (item.taskId || item.reminderId) === taskId,
+        );
+      task &&
         navigateTo({
-          url: `${RECORD_ROUTE}?reminderId=${encodeURIComponent(reminderId)}`,
+          url:
+            "treatment-plan" === task.sourceKind
+              ? `${CALENDAR_ROUTE}?occurrenceId=${encodeURIComponent(task.sourceId)}`
+              : `${RECORD_ROUTE}?reminderId=${encodeURIComponent(task.sourceId || taskId)}`,
         });
     },
     onPetProfile() {

@@ -254,6 +254,67 @@ test('pet home syncs deleted and active records, then derives at most three remi
   assert.equal(result.data.reply.text.includes('不应进入对话的检查名'), false)
 })
 
+test('pet home includes a privacy-safe plan task and routes it back to its calendar occurrence', async () => {
+  const deps = petDependencies()
+  deps.treatmentPlanRepository = {
+    reconcileCompletedEvents: async () => ({ ok: true, data: { completedIds: [] } }),
+    listPlans: async () => ({ ok: true, data: [{ planId: 'tpl_plan00001', title: '绝不能进入宠物任务的方案名称' }] }),
+    listOccurrences: async () => ({ ok: true, data: [{
+      occurrenceId: 'toc_tpl_plan00001_0001', planId: 'tpl_plan00001', scheduledDate: '2026-08-03',
+      actualDate: null, state: 'pending', completedEventId: null
+    }] })
+  }
+  const result = await createPetHomeController(deps).load()
+  const task = result.data.tasks.find((item) => item.sourceKind === 'treatment-plan')
+
+  assert.equal(task.taskId, 'toc_tpl_plan00001_0001')
+  assert.equal(task.title, '治疗安排')
+  assert.equal(JSON.stringify(task).includes('绝不能进入'), false)
+
+  const routes = []
+  const definition = createCompanionPageDefinition({ navigateTo: ({ url }) => routes.push(url) })
+  const page = {
+    data: { ...definition.data, tasks: [task] },
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+  definition.onRecordTask.call(page, { currentTarget: { dataset: { taskId: task.taskId } } })
+  assert.deepEqual(routes, ['/pages/treatment-calendar/treatment-calendar?occurrenceId=toc_tpl_plan00001_0001'])
+})
+
+test('pet home reconciles generated records before exposing plan tasks', async () => {
+  const occurrence = {
+    occurrenceId: 'toc_tpl_plan00001_0001', planId: 'tpl_plan00001', scheduledDate: '2026-08-03',
+    actualDate: null, state: 'pending', completedEventId: null
+  }
+  const eventId = 'evt_plan_0123456789abcdef0123456789abcdef'
+  const reconciliationCalls = []
+  const deps = petDependencies({
+    healthRepository: {
+      listHealthEvents: async () => ({ ok: true, data: [{
+        eventId, eventType: 'treatment', localDate: '2026-08-03', localTime: '10:00',
+        occurredAt: NOW, deletedAt: null, items: [{ labelSnapshot: '本机方案名' }],
+        details: { sessionLabel: '', hospital: '' }, note: ''
+      }] })
+    }
+  })
+  deps.treatmentPlanRepository = {
+    reconcileCompletedEvents: async (events) => {
+      reconciliationCalls.push(events)
+      occurrence.state = 'completed'
+      occurrence.actualDate = '2026-08-03'
+      occurrence.completedEventId = eventId
+      return { ok: true, data: { completedIds: [occurrence.occurrenceId] } }
+    },
+    listPlans: async () => ({ ok: true, data: [{ planId: 'tpl_plan00001', title: '本机方案名' }] }),
+    listOccurrences: async () => ({ ok: true, data: [occurrence] })
+  }
+
+  const result = await createPetHomeController(deps).load()
+
+  assert.equal(reconciliationCalls.length, 1)
+  assert.equal(result.data.tasks.some((item) => item.sourceKind === 'treatment-plan'), false)
+})
+
 test('pet home keeps reminder read failures visible instead of pretending there are no tasks', async () => {
   const deps = petDependencies({
     reminderRepository: {
@@ -306,6 +367,9 @@ test('pet home exposes four guided intents, task actions and a dedicated pet pro
   for (const handler of ['onPrepareTask', 'onSnoozeTask', 'onRecordTask', 'onPetProfile']) {
     assert.match(source, new RegExp(`bindtap="${handler}"`))
   }
+  assert.match(source, /wx:key="taskId"/)
+  assert.equal((source.match(/data-task-id="\{\{item\.taskId\}\}"/g) || []).length, 3)
+  assert.doesNotMatch(source, /data-reminder-id="\{\{item\.reminderId\}\}"/)
   assert.match(source, /<pet-avatar/)
   assert.equal(PET_PROFILE_ROUTE, '/pages/pet-profile/pet-profile')
 })

@@ -37,7 +37,7 @@ function calendarDayMode(selectedDate, today) {
   return selectedDate < today ? 'past' : 'future'
 }
 
-function buildMonthGrid(year, monthIndex, events = [], selectedDate = '', today = '', reminders = []) {
+function buildMonthGrid(year, monthIndex, events = [], selectedDate = '', today = '', reminders = [], unifiedItems = null) {
   if (!Number.isInteger(year) || !Number.isInteger(monthIndex) || monthIndex < 0 || monthIndex > 11) return []
 
   const firstWeekday = new Date(Date.UTC(year, monthIndex, 1)).getUTCDay()
@@ -62,6 +62,20 @@ function buildMonthGrid(year, monthIndex, events = [], selectedDate = '', today 
     reminderTypesByDate.get(reminder.localDate).add(reminder.eventType)
   }
 
+  if (Array.isArray(unifiedItems)) {
+    typesByDate.clear()
+    reminderTypesByDate.clear()
+    for (const item of normalizeUnifiedCalendarItems(unifiedItems)) {
+      if (typeof item.localDate !== 'string' || !EVENT_TYPES.includes(item.eventType)) continue
+      if (!typesByDate.has(item.localDate)) typesByDate.set(item.localDate, new Set())
+      typesByDate.get(item.localDate).add(item.eventType)
+      if (item.sourceKind !== 'health-event' && item.actionable !== false) {
+        if (!reminderTypesByDate.has(item.localDate)) reminderTypesByDate.set(item.localDate, new Set())
+        reminderTypesByDate.get(item.localDate).add(item.eventType)
+      }
+    }
+  }
+
   return Array.from({ length: 42 }, (_, index) => {
     const parts = datePartsFromUtcTimestamp(firstCellTimestamp + index * 24 * 60 * 60 * 1000)
     const localDate = formatLocalDate(parts.year, parts.monthIndex, parts.dayNumber)
@@ -79,6 +93,25 @@ function buildMonthGrid(year, monthIndex, events = [], selectedDate = '', today 
       hasReminder: reminderTypes.length > 0
     }
   })
+}
+
+function normalizeUnifiedCalendarItems(items = []) {
+  if (!Array.isArray(items)) return []
+  const seen = new Set()
+  return items.reduce((normalized, item) => {
+    if (!item || typeof item.itemId !== 'string' || !item.itemId || seen.has(item.itemId)) return normalized
+    seen.add(item.itemId)
+    normalized.push({
+      ...item,
+      sourceKind: item.sourceKind === 'reminder' ? 'manual-reminder' : item.sourceKind
+    })
+    return normalized
+  }, [])
+}
+
+function buildUnifiedDayItems(items = [], selectedDate = '') {
+  if (typeof selectedDate !== 'string') return []
+  return normalizeUnifiedCalendarItems(items).filter((item) => item.localDate === selectedDate)
 }
 
 function summarizeReminder(reminder, now = Date.now()) {
@@ -176,7 +209,9 @@ module.exports = {
   buildDayTimeline,
   buildMonthGrid,
   buildReminderTimeline,
+  buildUnifiedDayItems,
   calendarDayMode,
+  normalizeUnifiedCalendarItems,
   shiftMonth,
   summarizeEventItems,
   summarizeHealthEvent,

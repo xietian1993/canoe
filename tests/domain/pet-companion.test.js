@@ -159,6 +159,36 @@ test('each task provides only non-medical preparation prompts and stable user ac
   }
 })
 
+test('task view normalizes legacy reminders and accepts privacy-safe treatment occurrences', () => {
+  const tasks = buildPetTaskView([
+    reminder({
+      reminderId: 'rmd_manual_1234567890',
+      labelSnapshot: '用户填写的检查名称'
+    }),
+    {
+      taskId: 'toc_tpl_plan00001_0001',
+      sourceKind: 'treatment-plan',
+      sourceId: 'toc_tpl_plan00001_0001',
+      eventType: 'treatment',
+      scheduledAt: new Date(2026, 7, 3, 12).getTime(),
+      localDate: '2026-08-03',
+      localTime: '具体时间未记录',
+      status: 'active',
+      labelSnapshot: '治疗安排',
+      title: '绝不能进入宠物任务的方案名称',
+      note: '绝不能进入宠物任务的备注'
+    }
+  ], NOW)
+
+  assert.deepEqual(tasks.map((item) => [item.taskId, item.sourceKind]), [
+    ['toc_tpl_plan00001_0001', 'treatment-plan'],
+    ['rmd_manual_1234567890', 'manual-reminder']
+  ])
+  assert.equal(tasks[0].title, '治疗安排')
+  assert.equal(JSON.stringify(tasks).includes('绝不能进入'), false)
+  assert.equal(JSON.stringify(tasks).includes('用户填写'), false)
+})
+
 test('reviewed reply library stays within the planned size and safety boundaries', () => {
   assert.equal(PET_REPLY_FRAGMENTS.length, 200)
   assert.equal(new Set(PET_REPLY_FRAGMENTS.map((item) => item.id)).size, 200)

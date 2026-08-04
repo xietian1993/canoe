@@ -3,7 +3,8 @@ const assert = require('node:assert/strict')
 
 const {
   PET_STORAGE_KEYS,
-  createLocalPetRepository
+  createLocalPetRepository,
+  isValidDialogueHistory
 } = require('../../miniprogram/repositories/local-pet-repository')
 const {
   getPetRepository,
@@ -128,6 +129,18 @@ test('dialogue history compactly retains recent replies in at most twenty entrie
     untilDate: '2026-08-04'
   }])
   assert.equal((await repo.snoozeReminder('bad', '04/08/2026')).error.code, 'INVALID_SNOOZE')
+})
+
+test('snooze history accepts treatment occurrence task ids without changing its stored schema', async () => {
+  const repo = createRepository()
+  const result = await repo.snoozeReminder('toc_tpl_plan00001_0001', '2026-08-04')
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.data.snoozedReminders, [{
+    reminderId: 'toc_tpl_plan00001_0001',
+    untilDate: '2026-08-04'
+  }])
+  assert.equal(isValidDialogueHistory(result.data), true)
 })
 
 test('twenty-two replies in one seven-day window remain unique after storage compaction', async () => {

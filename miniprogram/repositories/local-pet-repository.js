@@ -15,7 +15,7 @@ const PET_STORAGE_KEYS = Object.freeze({
 })
 
 const EVENT_ID_PATTERN = /^evt_[A-Za-z0-9_-]{16,80}$/
-const REMINDER_ID_PATTERN = /^rmd_[A-Za-z0-9_-]{16,80}$/
+const TASK_ID_PATTERN = /^(?:rmd_[A-Za-z0-9_-]{16,80}|toc_[A-Za-z0-9_-]{8,160})$/
 const REPLY_ID_PATTERN = /^[A-Za-z0-9_-]{1,240}$/
 const LOCAL_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const EVENT_TYPES = new Set(['medication', 'examination', 'treatment', 'surgery', 'emotion'])
@@ -121,7 +121,7 @@ function isValidDialogueHistory(value) {
   if (!Array.isArray(value.snoozedReminders)) return false
   if (!value.snoozedReminders.every((entry) => (
     hasExactKeys(entry, ['reminderId', 'untilDate'])
-    && REMINDER_ID_PATTERN.test(entry.reminderId)
+    && TASK_ID_PATTERN.test(entry.reminderId)
     && LOCAL_DATE_PATTERN.test(entry.untilDate)
   ))) return false
   return new Set(value.snoozedReminders.map((entry) => entry.reminderId)).size === value.snoozedReminders.length
@@ -314,7 +314,7 @@ function createLocalPetRepository(options = {}) {
     },
 
     snoozeReminder(reminderId, untilDate) {
-      if (typeof reminderId !== 'string' || !REMINDER_ID_PATTERN.test(reminderId)
+      if (typeof reminderId !== 'string' || !TASK_ID_PATTERN.test(reminderId)
         || typeof untilDate !== 'string' || !LOCAL_DATE_PATTERN.test(untilDate)) {
         return Promise.resolve(failure('INVALID_SNOOZE', '暂时无法隐藏这项安排。'))
       }
