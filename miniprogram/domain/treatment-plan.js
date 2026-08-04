@@ -36,13 +36,18 @@ function hasOnlyKeys(value, fields, allowMissing = false) {
     : actual.length === expected.length && actual.every((key, index) => key === expected[index])
 }
 
+function hasExactKeys(value, fields) {
+  return hasOnlyKeys(value, fields, false)
+}
+
 function isSafeTimestamp(value) {
   return Number.isSafeInteger(value) && value >= 0
 }
 
-function createPlanId(now, randomText = 'local') {
+function createPlanId(now, randomText) {
   const safeNow = isSafeTimestamp(now) ? now : Date.now()
-  const suffix = String(randomText).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48) || 'local'
+  const source = randomText === undefined ? Math.random().toString(36).slice(2) : randomText
+  const suffix = String(source).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48) || 'local'
   return `tpl_${safeNow.toString(36)}_${suffix}`.padEnd(12, '0')
 }
 
@@ -65,6 +70,50 @@ function eventIdForOccurrence(occurrenceId) {
   return `evt_plan_${[0, 1, 2, 3].map((salt) => fnv1a(`${salt}|${occurrenceId}`)).join('')}`
 }
 
+function normalizeScheduleFields(input, schedule) {
+  const rule = input.scheduleRule
+  if (!isPlainObject(rule)) return failure('INVALID_SCHEDULE_RULE')
+  if (rule.kind === 'interval') {
+    if (!hasExactKeys(rule, ['kind', 'everyDays'])) return failure('INVALID_SCHEDULE_RULE')
+  } else if (rule.kind === 'weekdays') {
+    if (!hasExactKeys(rule, ['kind', 'weekdays'])) return failure('INVALID_SCHEDULE_RULE')
+  } else if (rule.kind === 'daily') {
+    if (!hasExactKeys(rule, ['kind'])) return failure('INVALID_SCHEDULE_RULE')
+  } else if (rule.kind === 'explicit-dates') {
+    if (!hasExactKeys(rule, ['kind', 'dates'])) return failure('INVALID_SCHEDULE_RULE')
+  } else {
+    return failure('INVALID_SCHEDULE_RULE')
+  }
+
+  if (rule.kind === 'explicit-dates') {
+    if (input.scheduleEnd !== undefined && (!hasExactKeys(input.scheduleEnd, ['kind', 'count']) || input.scheduleEnd.kind !== 'count' || input.scheduleEnd.count !== schedule.data.totalCount)) return failure('INVALID_SCHEDULE_END')
+    return {
+      ok: true,
+      data: {
+        scheduleRule: { kind: 'explicit-dates', dates: [...schedule.data.dates] },
+        scheduleEnd: { kind: 'count', count: schedule.data.totalCount }
+      }
+    }
+  }
+
+  const end = input.scheduleEnd
+  if (!isPlainObject(end)) return failure('INVALID_SCHEDULE_END')
+  if (end.kind === 'count') {
+    if (!hasExactKeys(end, ['kind', 'count'])) return failure('INVALID_SCHEDULE_END')
+  } else if (end.kind === 'end-date') {
+    if (!hasExactKeys(end, ['kind', 'endDate'])) return failure('INVALID_SCHEDULE_END')
+  } else if (end.kind === 'start-only') {
+    if (!hasExactKeys(end, ['kind'])) return failure('INVALID_SCHEDULE_END')
+  } else {
+    return failure('INVALID_SCHEDULE_END')
+  }
+
+  const scheduleRule = rule.kind === 'weekdays'
+    ? { kind: 'weekdays', weekdays: [...new Set(rule.weekdays)].sort((left, right) => left - right) }
+    : structuredClone(rule)
+  return { ok: true, data: { scheduleRule, scheduleEnd: structuredClone(end) } }
+}
+
 function normalizePlanInput(input) {
   if (!isPlainObject(input)) return failure('INVALID_PLAN_INPUT')
   const unknown = Object.keys(input).find((key) => !PLAN_INPUT_FIELDS.includes(key))
@@ -82,13 +131,10 @@ function normalizePlanInput(input) {
   })
   if (!schedule.ok) return schedule
 
+  const scheduleFields = normalizeScheduleFields(input, schedule)
+  if (!scheduleFields.ok) return scheduleFields
+
   const title = typeof input.title === 'string' && input.title.trim() ? input.title.trim() : '治疗安排'
-  const scheduleRule = input.scheduleRule.kind === 'explicit-dates'
-    ? { kind: 'explicit-dates', dates: [...schedule.data.dates] }
-    : structuredClone(input.scheduleRule)
-  const scheduleEnd = input.scheduleRule.kind === 'explicit-dates'
-    ? { kind: 'count', count: schedule.data.totalCount }
-    : structuredClone(input.scheduleEnd)
   return {
     ok: true,
     data: {
@@ -96,9 +142,9 @@ function normalizePlanInput(input) {
       treatmentType: input.treatmentType,
       title,
       planStateAtCreation: input.planStateAtCreation,
-      scheduleRule,
+      scheduleRule: scheduleFields.data.scheduleRule,
       startDate: input.startDate,
-      scheduleEnd
+      scheduleEnd: scheduleFields.data.scheduleEnd
     }
   }
 }
@@ -131,7 +177,8 @@ function isStoredTreatmentPlan(value) {
   if (!PLAN_STATUSES.includes(value.status) || value.visibility !== 'private') return false
   if (!isSafeTimestamp(value.createdAt) || !isSafeTimestamp(value.updatedAt) || value.updatedAt < value.createdAt) return false
   if (!Number.isSafeInteger(value.revision) || value.revision < 1) return false
-  return normalizePlanInput(Object.fromEntries(PLAN_INPUT_FIELDS.map((field) => [field, value[field]]))).ok
+  const normalized = normalizePlanInput(Object.fromEntries(PLAN_INPUT_FIELDS.map((field) => [field, value[field]])))
+  return normalized.ok && JSON.stringify(normalized.data.scheduleRule) === JSON.stringify(value.scheduleRule) && JSON.stringify(normalized.data.scheduleEnd) === JSON.stringify(value.scheduleEnd)
 }
 
 function createOccurrence(plan, sequence, date, context = {}) {
@@ -169,7 +216,7 @@ function isStoredTreatmentOccurrence(value) {
   if (!validateLocalDate(value.plannedDate) || !validateLocalDate(value.scheduledDate) || !OCCURRENCE_STATES.includes(value.state)) return false
   if (!isSafeTimestamp(value.createdAt) || !isSafeTimestamp(value.updatedAt) || value.updatedAt < value.createdAt || !Number.isSafeInteger(value.revision) || value.revision < 1) return false
   if (value.state === 'completed') {
-    return validateLocalDate(value.actualDate) && typeof value.completedEventId === 'string' && EVENT_ID_PATTERN.test(value.completedEventId) && COMPLETION_SOURCES.includes(value.completionSource)
+    return validateLocalDate(value.actualDate) && value.completedEventId === eventIdForOccurrence(value.occurrenceId) && COMPLETION_SOURCES.includes(value.completionSource)
   }
   return value.actualDate === null && value.completedEventId === null && value.completionSource === null
 }
@@ -188,7 +235,7 @@ function changeOccurrenceState(occurrence, state, now = Date.now(), details = {}
   if (!['pending', 'needs-review'].includes(occurrence.state)) return failure('INVALID_OCCURRENCE_TRANSITION')
   if (!isSafeTimestamp(now) || now < occurrence.createdAt) return failure('INVALID_TIMESTAMP')
   if (state === 'completed') {
-    if (!validateLocalDate(details.actualDate) || typeof details.completedEventId !== 'string' || !EVENT_ID_PATTERN.test(details.completedEventId) || !COMPLETION_SOURCES.includes(details.completionSource)) return failure('COMPLETION_DETAILS_REQUIRED')
+    if (!validateLocalDate(details.actualDate) || details.completedEventId !== eventIdForOccurrence(occurrence.occurrenceId) || !COMPLETION_SOURCES.includes(details.completionSource)) return failure('COMPLETION_DETAILS_REQUIRED')
     return { ok: true, data: { ...occurrence, state, actualDate: details.actualDate, completedEventId: details.completedEventId, completionSource: details.completionSource, updatedAt: now, revision: occurrence.revision + 1 } }
   }
   return { ok: true, data: { ...occurrence, state, actualDate: null, completedEventId: null, completionSource: null, updatedAt: now, revision: occurrence.revision + 1 } }

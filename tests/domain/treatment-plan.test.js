@@ -49,12 +49,49 @@ test('creates a private active plan and stable occurrence ids', () => {
   assert.equal(isStoredTreatmentOccurrence(first), true)
 })
 
+test('creates distinct plan ids for simultaneous plans with injected and random suffixes', () => {
+  const injectedFirst = createTreatmentPlan(planInput, { now: 1000, randomText: 'first' }).data
+  const injectedSecond = createTreatmentPlan(planInput, { now: 1000, randomText: 'second' }).data
+  const originalRandom = Math.random
+  const randomValues = [0.111111, 0.222222]
+  Math.random = () => randomValues.shift()
+  try {
+    const randomFirst = createTreatmentPlan(planInput, { now: 1000 }).data
+    const randomSecond = createTreatmentPlan(planInput, { now: 1000 }).data
+    assert.notEqual(randomFirst.planId, randomSecond.planId)
+    assert.match(randomFirst.planId, /^tpl_[A-Za-z0-9_-]{8,80}$/)
+  } finally {
+    Math.random = originalRandom
+  }
+  assert.notEqual(injectedFirst.planId, injectedSecond.planId)
+})
+
 test('rejects unknown plan fields and malformed stored plan or occurrence documents', () => {
   assert.equal(createTreatmentPlan({ ...planInput, unexpected: true }, { now: 1000 }).error.code, 'UNKNOWN_FIELD')
   assert.equal(isStoredTreatmentPlan({ ...plan(), revision: 0 }), false)
   assert.equal(isStoredTreatmentPlan({ ...plan(), extra: true }), false)
   assert.equal(isStoredTreatmentOccurrence({ ...occurrence(), scheduledDate: '2026-02-30' }), false)
   assert.equal(isStoredTreatmentOccurrence({ ...occurrence(), completionSource: 'today' }), false)
+})
+
+test('stores canonical schedules and rejects nested unknown or noncanonical stored schedule shapes', () => {
+  const weekdays = createTreatmentPlan({
+    ...planInput,
+    scheduleRule: { kind: 'weekdays', weekdays: [3, 1, 3] }
+  }, { now: 1000, planId: 'tpl_20260804_weekdays0001' }).data
+  const explicit = createTreatmentPlan({
+    ...planInput,
+    scheduleRule: { kind: 'explicit-dates', dates: ['2026-08-22', '2026-08-01', '2026-08-22'] },
+    scheduleEnd: undefined
+  }, { now: 1000, planId: 'tpl_20260804_explicit0001' }).data
+
+  assert.deepEqual(weekdays.scheduleRule.weekdays, [1, 3])
+  assert.deepEqual(explicit.scheduleRule.dates, ['2026-08-01', '2026-08-22'])
+  assert.deepEqual(explicit.scheduleEnd, { kind: 'count', count: 2 })
+  assert.equal(isStoredTreatmentPlan({ ...weekdays, scheduleRule: { ...weekdays.scheduleRule, extra: true } }), false)
+  assert.equal(isStoredTreatmentPlan({ ...weekdays, scheduleRule: { kind: 'weekdays', weekdays: [3, 1] } }), false)
+  assert.equal(isStoredTreatmentPlan({ ...explicit, scheduleEnd: { kind: 'count', count: 2, extra: true } }), false)
+  assert.equal(isStoredTreatmentPlan({ ...explicit, scheduleRule: { kind: 'explicit-dates', dates: ['2026-08-22', '2026-08-01'] } }), false)
 })
 
 test('plan update preserves terminal history and cancels only removed future occurrences', () => {
@@ -104,4 +141,19 @@ test('protects completed occurrences and only allows valid state changes', () =>
   assert.equal(rescheduleOccurrence(completed, '2026-08-23', 3000).error.code, 'OCCURRENCE_TERMINAL')
   assert.equal(changeOccurrenceState(completed, 'pending', 3000).error.code, 'INVALID_OCCURRENCE_TRANSITION')
   assert.equal(changeOccurrenceState(pending, 'completed', 2000).error.code, 'COMPLETION_DETAILS_REQUIRED')
+})
+
+test('requires a completed occurrence to reference its own deterministic event id', () => {
+  const pending = occurrence()
+  const wrongEventId = eventIdForOccurrence(occurrence({ sequence: 2 }).occurrenceId)
+  const completed = changeOccurrenceState(pending, 'completed', 2000, {
+    actualDate: '2026-08-22',
+    completedEventId: eventIdForOccurrence(pending.occurrenceId),
+    completionSource: 'today'
+  }).data
+
+  assert.equal(changeOccurrenceState(pending, 'completed', 2000, {
+    actualDate: '2026-08-22', completedEventId: wrongEventId, completionSource: 'today'
+  }).error.code, 'COMPLETION_DETAILS_REQUIRED')
+  assert.equal(isStoredTreatmentOccurrence({ ...completed, completedEventId: wrongEventId }), false)
 })
