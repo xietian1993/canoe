@@ -29,9 +29,14 @@ function isNegativeEncouragementReplyId(replyId) {
 function latestEncouragementShownAt(entries, now) {
   const unpackedEntries = []
   for (const entry of entries) {
-    if (!entry || typeof entry.replyId !== 'string' || !Number.isSafeInteger(entry.shownAt) || entry.shownAt < 0) return null
+    if (!entry || typeof entry.replyId !== 'string' || !entry.replyId || !Number.isSafeInteger(entry.shownAt) || entry.shownAt < 0) return null
     const unpacked = unpackReplyHistoryEntry(entry)
-    if (!unpacked.length || (entry.replyId.startsWith('seen_v2_') && unpacked.some((atom) => atom.replyId === entry.replyId))) return null
+    const packedTokenCount = entry.replyId.startsWith('seen_v2_')
+      ? entry.replyId.slice('seen_v2_'.length).split('_').length
+      : 0
+    if (!unpacked.length
+      || (packedTokenCount && unpacked.length !== packedTokenCount)
+      || (entry.replyId.startsWith('seen_v2_') && unpacked.some((atom) => atom.replyId === entry.replyId))) return null
     unpackedEntries.push(...unpacked)
   }
   return unpackedEntries

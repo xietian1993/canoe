@@ -121,3 +121,18 @@ test('malformed individual history entries fail closed without throwing', () => 
     }), false)
   }
 })
+
+test('mixed malformed packed history and empty ordinary reply IDs fail closed', () => {
+  const shownAt = NOW
+  const mixedPacked = `seen_v2_bad_${shownAt.toString(36)}-pe-negative-shared-1`
+  for (const entry of [
+    { replyId: mixedPacked, shownAt },
+    { replyId: '', shownAt }
+  ]) {
+    assert.equal(shouldShowNegativeEncouragement({
+      feelingId: 'sad', successfulInteractionCount: 3, sessionShown: false,
+      dialogueHistory: { entries: [entry] },
+      now: NOW + NEGATIVE_ENCOURAGEMENT_COOLDOWN_MS
+    }), false)
+  }
+})
