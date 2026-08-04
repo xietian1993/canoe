@@ -1,0 +1,136 @@
+<view class="treatment-plan-editor {{fontSizeClass}}">
+  <view class="treatment-plan-editor__header">
+    <text class="treatment-plan-editor__eyebrow">治疗日期向导 · 第 {{step}} / 4 步</text>
+    <text class="treatment-plan-editor__title">{{mode === 'edit' ? '调整这条方案' : '把已确定的安排记下来'}}</text>
+    <text class="treatment-plan-editor__safety">{{safetyCopy}}</text>
+  </view>
+
+  <view class="treatment-plan-editor__pet-row">
+    <pet-avatar nickname="小舟" size="small" expression="soft" motion="breathe" reduced-motion="{{reducedMotion}}" />
+    <view class="treatment-plan-editor__speech-anchor">
+      <pet-speech-bubble text="{{stepExplanation}}" visible="{{explanationVisible}}" side="right" reduced-motion="{{reducedMotion}}" closable="{{true}}" bind:dismiss="onDismissExplanation" />
+    </view>
+    <button class="treatment-plan-editor__explain" bindtap="onShowExplanation">请小舟解释这一页</button>
+  </view>
+
+  <view wx:if="{{viewState === 'loading'}}" class="treatment-plan-editor__state" role="status">正在准备方案向导…</view>
+  <state-panel wx:elif="{{viewState === 'error'}}" mode="error" title="方案向导暂时没有打开" description="{{inlineError}}" bind:retry="onRetry" />
+
+  <block wx:else>
+    <view wx:if="{{step === 1}}" class="treatment-plan-editor__step">
+      <text class="treatment-plan-editor__step-title">1. 选择治疗类型与当前状态</text>
+      <text class="treatment-plan-editor__label">治疗类型</text>
+      <view class="treatment-plan-editor__choice-grid">
+        <button wx:for="{{treatmentTypeOptions}}" wx:key="id" class="treatment-plan-editor__choice {{draft.treatmentType === item.id ? 'treatment-plan-editor__choice--active' : ''}}" data-type="{{item.id}}" bindtap="onTreatmentTypeSelect" aria-label="{{item.label}}：{{item.hint}}">
+          <text class="treatment-plan-editor__choice-title">{{item.label}}</text>
+          <text class="treatment-plan-editor__choice-hint">{{item.hint}}</text>
+        </button>
+      </view>
+      <text class="treatment-plan-editor__label">当前状态</text>
+      <view class="treatment-plan-editor__choice-grid">
+        <button wx:for="{{planStateOptions}}" wx:key="id" class="treatment-plan-editor__choice {{draft.planStateAtCreation === item.id ? 'treatment-plan-editor__choice--active' : ''}}" data-state="{{item.id}}" bindtap="onPlanStateSelect" aria-label="{{item.label}}：{{item.hint}}">
+          <text class="treatment-plan-editor__choice-title">{{item.label}}</text>
+          <text class="treatment-plan-editor__choice-hint">{{item.hint}}</text>
+        </button>
+      </view>
+    </view>
+
+    <view wx:elif="{{step === 2}}" class="treatment-plan-editor__step">
+      <text class="treatment-plan-editor__step-title">2. 选择周期模板或自定义规则</text>
+      <text class="treatment-plan-editor__support">这些只是录入捷径，不会根据个人信息自动选中。</text>
+      <view class="treatment-plan-editor__choice-grid">
+        <button wx:for="{{templates}}" wx:key="id" class="treatment-plan-editor__choice {{draft.templateId === item.id ? 'treatment-plan-editor__choice--active' : ''}}" data-template-id="{{item.id}}" bindtap="onTemplateSelect">
+          <text class="treatment-plan-editor__choice-title">{{item.label}}</text>
+          <text class="treatment-plan-editor__choice-hint">{{item.hint}}</text>
+        </button>
+      </view>
+      <view wx:if="{{draft.customRule}}" class="treatment-plan-editor__custom">
+        <text class="treatment-plan-editor__label">自定义规则类型</text>
+        <view class="treatment-plan-editor__chips">
+          <button wx:for="{{availableCustomRuleOptions}}" wx:key="id" class="treatment-plan-editor__chip {{draft.scheduleRule.kind === item.id ? 'treatment-plan-editor__chip--active' : ''}}" data-kind="{{item.id}}" bindtap="onCustomRuleKindSelect">{{item.label}}</button>
+        </view>
+      </view>
+      <view wx:if="{{draft.scheduleRule.kind === 'interval' && draft.customRule}}" class="treatment-plan-editor__field">
+        <text class="treatment-plan-editor__label">间隔天数</text>
+        <input class="treatment-plan-editor__input" type="number" value="{{draft.scheduleRule.everyDays}}" bindinput="onIntervalInput" aria-label="填写间隔天数" />
+      </view>
+      <view wx:if="{{draft.scheduleRule.kind === 'weekdays'}}" class="treatment-plan-editor__field">
+        <text class="treatment-plan-editor__label">每周哪些天</text>
+        <view class="treatment-plan-editor__chips">
+          <button wx:for="{{weekdayOptions}}" wx:key="id" class="treatment-plan-editor__chip {{item.selected ? 'treatment-plan-editor__chip--active' : ''}}" data-weekday="{{item.id}}" bindtap="onWeekdayToggle">{{item.label}}</button>
+        </view>
+      </view>
+    </view>
+
+    <view wx:elif="{{step === 3}}" class="treatment-plan-editor__step">
+      <text class="treatment-plan-editor__step-title">3. 填写日期、结束方式和本机名称</text>
+      <view class="treatment-plan-editor__field">
+        <text class="treatment-plan-editor__label">开始日期</text>
+        <picker mode="date" value="{{draft.startDate}}" bindchange="onStartDateChange">
+          <view class="treatment-plan-editor__picker">{{draft.startDate}}</view>
+        </picker>
+      </view>
+
+      <view wx:if="{{draft.scheduleRule.kind === 'explicit-dates'}}" class="treatment-plan-editor__field">
+        <text class="treatment-plan-editor__label">指定日期</text>
+        <textarea class="treatment-plan-editor__textarea" value="{{draft.explicitDatesText}}" maxlength="1200" placeholder="每行一个 YYYY-MM-DD，也可用逗号分开" bindinput="onExplicitDatesInput" />
+        <text class="treatment-plan-editor__support">总次数会按去重后的日期数量自动计算。</text>
+      </view>
+
+      <view wx:elif="{{draft.scheduleEnd.kind === 'start-only'}}" class="treatment-plan-editor__support-card">这个录入方式只生成开始日期一项。</view>
+
+      <view wx:else class="treatment-plan-editor__field">
+        <text class="treatment-plan-editor__label">计划次数或结束日期</text>
+        <view class="treatment-plan-editor__chips">
+          <button class="treatment-plan-editor__chip {{draft.scheduleEndMode === 'count' ? 'treatment-plan-editor__chip--active' : ''}}" data-mode="count" bindtap="onScheduleEndModeSelect">计划次数</button>
+          <button class="treatment-plan-editor__chip {{draft.scheduleEndMode === 'end-date' ? 'treatment-plan-editor__chip--active' : ''}}" data-mode="end-date" bindtap="onScheduleEndModeSelect">结束日期</button>
+          <button wx:if="{{draft.scheduleRule.kind === 'weekdays'}}" class="treatment-plan-editor__chip {{draft.scheduleEndMode === 'weeks' ? 'treatment-plan-editor__chip--active' : ''}}" data-mode="weeks" bindtap="onScheduleEndModeSelect">持续周数</button>
+        </view>
+        <input wx:if="{{draft.scheduleEndMode === 'count'}}" class="treatment-plan-editor__input" type="number" value="{{draft.scheduleCount}}" placeholder="填写计划次数" bindinput="onScheduleCountInput" />
+        <picker wx:elif="{{draft.scheduleEndMode === 'end-date'}}" mode="date" value="{{draft.endDate}}" start="{{draft.startDate}}" bindchange="onEndDateChange">
+          <view class="treatment-plan-editor__picker">{{draft.endDate || '选择结束日期'}}</view>
+        </picker>
+        <input wx:elif="{{draft.scheduleEndMode === 'weeks'}}" class="treatment-plan-editor__input" type="number" value="{{draft.durationWeeks}}" placeholder="填写持续周数" bindinput="onDurationWeeksInput" />
+      </view>
+
+      <view class="treatment-plan-editor__field">
+        <text class="treatment-plan-editor__label">方案名称（可选）</text>
+        <input class="treatment-plan-editor__input" value="{{draft.title}}" maxlength="60" placeholder="仅在当前设备上展示" bindinput="onTitleInput" />
+      </view>
+
+      <view wx:if="{{draft.planStateAtCreation !== 'not-started'}}" class="treatment-plan-editor__field treatment-plan-editor__history-field">
+        <text class="treatment-plan-editor__label">截至今天已完成几次</text>
+        <input class="treatment-plan-editor__input" type="number" value="{{draft.completedCount}}" placeholder="填写次数" bindinput="onCompletedCountInput" />
+        <text class="treatment-plan-editor__support">这个数字只用来帮你进入历史核对，不会自动把过去日期标为已完成。</text>
+      </view>
+    </view>
+
+    <view wx:elif="{{step === 4}}" class="treatment-plan-editor__step">
+      <text class="treatment-plan-editor__step-title">4. 核对完整日期预览</text>
+      <view class="treatment-plan-editor__summary">
+        <view class="treatment-plan-editor__summary-item"><text>总次数</text><text class="treatment-plan-editor__summary-value">{{preview.totalCount}}</text></view>
+        <view class="treatment-plan-editor__summary-item"><text>首次日期</text><text class="treatment-plan-editor__summary-value">{{preview.firstDate}}</text></view>
+        <view class="treatment-plan-editor__summary-item"><text>最后日期</text><text class="treatment-plan-editor__summary-value">{{preview.lastDate}}</text></view>
+      </view>
+      <text class="treatment-plan-editor__support">请逐项核对；返回修改时会重新生成预览。</text>
+      <view class="treatment-plan-editor__dates">
+        <view wx:for="{{preview.dates}}" wx:key="*this" class="treatment-plan-editor__date-row">
+          <text>第 {{(preview.page - 1) * preview.pageSize + index + 1}} 次</text>
+          <text>{{item}}</text>
+        </view>
+      </view>
+      <view wx:if="{{preview.totalPages > 1}}" class="treatment-plan-editor__pager">
+        <button disabled="{{preview.page <= 1}}" data-direction="-1" bindtap="onPreviewPage">上一页</button>
+        <text>第 {{preview.page}} / {{preview.totalPages}} 页</text>
+        <button disabled="{{preview.page >= preview.totalPages}}" data-direction="1" bindtap="onPreviewPage">下一页</button>
+      </view>
+    </view>
+
+    <text wx:if="{{inlineError}}" class="treatment-plan-editor__error" role="alert">{{inlineError}}</text>
+    <view class="treatment-plan-editor__actions">
+      <button wx:if="{{step > 1}}" class="treatment-plan-editor__secondary" disabled="{{isSaving}}" bindtap="onPrevious">返回修改</button>
+      <button wx:if="{{step < 4}}" class="treatment-plan-editor__primary" bindtap="onNext">继续</button>
+      <button wx:else class="treatment-plan-editor__primary" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSave">确认预览并保存</button>
+    </view>
+  </block>
+</view>

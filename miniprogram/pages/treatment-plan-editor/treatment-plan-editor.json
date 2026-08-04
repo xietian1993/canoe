@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "建立治疗方案",
+  "usingComponents": {
+    "pet-avatar": "/components/pet-avatar/pet-avatar",
+    "pet-speech-bubble": "/components/pet-speech-bubble/pet-speech-bubble",
+    "state-panel": "/components/state-panel/state-panel"
+  }
+}

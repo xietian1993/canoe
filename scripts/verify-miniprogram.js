@@ -33,6 +33,7 @@ const EXPECTED_PAGES = [
   'pages/treatment-record-detail/treatment-record-detail',
   'pages/treatment-reminder/treatment-reminder',
   'pages/treatment-reminder-detail/treatment-reminder-detail',
+  'pages/treatment-plan-editor/treatment-plan-editor',
   'pages/science-article/science-article'
 ]
 const EXPECTED_COMPONENTS = [
@@ -43,7 +44,8 @@ const EXPECTED_COMPONENTS = [
   'stage-path',
   'science-article-view',
   'science-reader',
-  'font-size-control'
+  'font-size-control',
+  'pet-speech-bubble'
 ]
 const LOCAL_CLEAR_PAGES = ['pages/onboarding/onboarding', 'pages/profile/profile']
 const REQUIRED_BOUNDARY_COPY = [
@@ -896,7 +898,7 @@ function scanMiniProgram(rootDir, options = {}) {
   errors.push(...projectResult.errors)
   const registeredPages = projectResult.pages
   if (JSON.stringify(registeredPages) !== JSON.stringify(EXPECTED_PAGES)) {
-    errors.push('miniprogram/app.json must register exactly the fourteen offline MVP pages')
+    errors.push('miniprogram/app.json must match the expected offline page membership and order')
   }
   const componentsDir = path.join(rootDir, 'miniprogram', 'components')
   let actualComponentNames = []
@@ -913,10 +915,10 @@ function scanMiniProgram(rootDir, options = {}) {
   const registeredComponents = registeredComponentBundles.map((component) => component.name)
   const expectedComponents = [...EXPECTED_COMPONENTS].sort()
   if (JSON.stringify(actualComponentNames) !== JSON.stringify(expectedComponents)) {
-    errors.push('Component directory inventory must contain exactly the eight release components')
+    errors.push('Component directory inventory must match expected release component membership')
   }
   if (JSON.stringify(registeredComponents) !== JSON.stringify(expectedComponents)) {
-    errors.push('Registered components must be exactly the eight release components')
+    errors.push('Registered components must match expected release component membership')
   }
   const componentResult = verifyComponents(rootDir, expectedComponents)
   errors.push(...componentResult.errors)
@@ -1019,7 +1021,7 @@ function verifyJourneyPages(rootDir) {
   const expectedPages = EXPECTED_PAGES
   const errors = [...projectResult.errors]
   if (JSON.stringify(projectResult.pages) !== JSON.stringify(expectedPages)) {
-    errors.push('miniprogram/app.json must register exactly the fourteen offline MVP pages')
+    errors.push('miniprogram/app.json must match the expected offline page membership and order')
   }
 
   const journeyFile = path.join(rootDir, 'miniprogram/pages/journey/journey.wxml')
