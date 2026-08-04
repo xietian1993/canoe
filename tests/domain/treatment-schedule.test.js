@@ -88,6 +88,38 @@ test('includes an end date exactly ten years after the start date', () => {
   assert.equal(result.data.lastDate, '2034-01-01')
 })
 
+test('allows a weekday schedule through its exact ten-year end date', () => {
+  const result = buildSchedule({
+    startDate: '2024-01-01',
+    scheduleRule: { kind: 'weekdays', weekdays: [1] },
+    scheduleEnd: { kind: 'end-date', endDate: '2034-01-01' }
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.data.lastDate, '2033-12-26')
+})
+
+test('supports a count-one schedule at the four-digit date limit', () => {
+  const result = buildSchedule({
+    startDate: '9999-01-01',
+    scheduleRule: { kind: 'daily' },
+    scheduleEnd: { kind: 'count', count: 1 }
+  })
+  assert.deepEqual(result, {
+    ok: true,
+    data: { dates: ['9999-01-01'], totalCount: 1, firstDate: '9999-01-01', lastDate: '9999-01-01' }
+  })
+})
+
+test('does not emit five-digit dates when a schedule crosses the local-date limit', () => {
+  const result = buildSchedule({
+    startDate: '9999-12-31',
+    scheduleRule: { kind: 'daily' },
+    scheduleEnd: { kind: 'count', count: 2 }
+  })
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'MAX_PLAN_SPAN_EXCEEDED')
+})
+
 test('slices a stable 90-day materialization window without renumbering', () => {
   const schedule = buildSchedule({
     startDate: '2026-01-01',

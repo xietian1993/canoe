@@ -30,6 +30,7 @@ function dateOrdinal(value) {
 function addLocalDays(value, amount) {
   if (!validateLocalDate(value) || !Number.isInteger(amount)) return null
   const date = new Date((dateOrdinal(value) + amount) * 86400000)
+  if (date.getUTCFullYear() < 0 || date.getUTCFullYear() > 9999) return null
   return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`
 }
 
@@ -70,6 +71,7 @@ function inPlanSpan(startDate, date) {
 function maxPlanEndDate(startDate) {
   const [year, month, day] = startDate.split('-').map(Number)
   const endYear = year + 10
+  if (endYear > 9999) return '9999-12-31'
   const lastDay = new Date(Date.UTC(endYear, month, 0)).getUTCDate()
   return `${endYear}-${pad(month)}-${pad(Math.min(day, lastDay))}`
 }
@@ -109,19 +111,21 @@ function buildRegularDates(startDate, rule, scheduleEnd) {
       if (state === 'span') return { error: 'MAX_PLAN_SPAN_EXCEEDED' }
       if (scheduleEnd.kind === 'count' && dates.length === scheduleEnd.count) return { dates }
       candidate = addLocalDays(candidate, step)
+      if (!candidate) return { error: 'MAX_PLAN_SPAN_EXCEEDED' }
     }
   }
 
   let candidate = startDate
   while (true) {
-    if (candidate > maxDate) return { error: 'MAX_PLAN_SPAN_EXCEEDED' }
     if (scheduleEnd.kind === 'end-date' && candidate > scheduleEnd.endDate) return { dates }
+    if (candidate > maxDate) return { error: 'MAX_PLAN_SPAN_EXCEEDED' }
     if (rule.weekdays.includes(dateWeekday(candidate))) {
       const state = addCandidate(candidate)
       if (state === 'end') return { dates }
       if (scheduleEnd.kind === 'count' && dates.length === scheduleEnd.count) return { dates }
     }
     candidate = addLocalDays(candidate, 1)
+    if (!candidate) return { error: 'MAX_PLAN_SPAN_EXCEEDED' }
   }
 }
 
