@@ -1583,6 +1583,141 @@ test('interaction work invalidated while publishing its reply does not commit se
   assert.equal(page.data.replyVisible, false)
 })
 
+test('a new visible session waits for its captured encouragement write before reading history', async () => {
+  let releaseEncouragementWrite
+  let markEncouragementWriteStarted
+  let historyReads = 0
+  let ordinarySelections = 0
+  let encouragementSelections = 0
+  let entries = []
+  const encouragementWriteStarted = new Promise((resolve) => { markEncouragementWriteStarted = resolve })
+  const { page } = interactionPage({
+    now: () => NOW,
+    selectInteractionReply: () => {
+      ordinarySelections += 1
+      return {
+        ok: true,
+        data: { replyId: `ordinary-${ordinarySelections}`, fragmentIds: ['fixture'], text: '小舟，我在这里。' }
+      }
+    },
+    selectEncouragementReply: () => {
+      encouragementSelections += 1
+      return {
+        ok: true,
+        data: { replyId: 'pe-negative-tender-1', fragmentIds: ['negative-tender-1'], text: '小舟，我陪你慢慢来。' }
+      }
+    },
+    getPetRepository: () => ({
+      getDialogueHistory: async () => {
+        historyReads += 1
+        return { ok: true, data: { entries: entries.slice(), snoozedReminders: [] } }
+      },
+      recordReply: async (replyId) => {
+        if (replyId === 'pe-negative-tender-1') {
+          markEncouragementWriteStarted()
+          await new Promise((resolve) => { releaseEncouragementWrite = resolve })
+          entries = entries.concat({ replyId, shownAt: NOW })
+        }
+        return { ok: true, data: {} }
+      }
+    })
+  })
+  Object.assign(page.data, {
+    selectedFeelingId: 'sad', baseExpression: 'concerned', expression: 'concerned'
+  })
+  page.loadPetHome = () => {}
+  page.loadSavedFeeling = () => {}
+
+  for (let index = 0; index < 2; index += 1) {
+    await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'head', itemId: null, direction: null })
+    await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+  }
+  const sessionAEncouragement = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'head', itemId: null, direction: null
+  })
+  await encouragementWriteStarted
+
+  page.onHide()
+  page.onShow()
+  const sessionBFirst = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'body', itemId: null, direction: null
+  })
+  await new Promise((resolve) => setImmediate(resolve))
+  const readsBeforeRelease = historyReads
+
+  releaseEncouragementWrite()
+  await Promise.all([sessionAEncouragement, sessionBFirst])
+  for (let index = 0; index < 2; index += 1) {
+    await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+    await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'body', itemId: null, direction: null })
+  }
+
+  assert.equal(readsBeforeRelease, 3)
+  assert.equal(encouragementSelections, 1)
+  assert.equal(page.data.reply.replyId, 'ordinary-5')
+})
+
+test('displayed pet replies queued before hide still write in selection order exactly once', async () => {
+  let releaseFirstWrite
+  let markFirstWriteStarted
+  let ordinarySelections = 0
+  const writes = []
+  const firstWriteStarted = new Promise((resolve) => { markFirstWriteStarted = resolve })
+  const { page } = interactionPage({
+    now: () => NOW,
+    selectInteractionReply: () => {
+      ordinarySelections += 1
+      return {
+        ok: true,
+        data: { replyId: `ordinary-${ordinarySelections}`, fragmentIds: ['fixture'], text: '小舟，我在这里。' }
+      }
+    },
+    selectEncouragementReply: () => ({
+      ok: true,
+      data: { replyId: 'pe-negative-tender-1', fragmentIds: ['negative-tender-1'], text: '小舟，我陪你慢慢来。' }
+    }),
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async (replyId) => {
+        writes.push(replyId)
+        if (writes.length === 1) {
+          markFirstWriteStarted()
+          await new Promise((resolve) => { releaseFirstWrite = resolve })
+        }
+        return { ok: true, data: {} }
+      }
+    })
+  })
+  Object.assign(page.data, {
+    selectedFeelingId: 'sad', baseExpression: 'concerned', expression: 'concerned'
+  })
+
+  const first = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'head', itemId: null, direction: null
+  })
+  await firstWriteStarted
+  await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+
+  const second = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'body', itemId: null, direction: null
+  })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(page.data.reply.replyId, 'ordinary-2')
+  await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+
+  const encouragement = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'scarf', itemId: null, direction: null
+  })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(page.data.reply.replyId, 'pe-negative-tender-1')
+  page.onHide()
+
+  releaseFirstWrite()
+  await Promise.all([first, second, encouragement])
+
+  assert.deepEqual(writes, ['ordinary-1', 'ordinary-2', 'pe-negative-tender-1'])
+})
+
 test('pet home derives component items, large interactive bindings, visible alternatives and a wrapping one-time hint', async () => {
   const root = path.resolve(__dirname, '../..')
   const source = fs.readFileSync(path.join(root, 'miniprogram/pages/companion/companion.wxml'), 'utf8')

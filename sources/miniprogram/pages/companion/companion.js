@@ -185,6 +185,7 @@ function petReaction(interaction) {
 }
 
 function resetEncouragementSession(page) {
+  page._petSessionHistoryBarrier = page._petReplyWritePromise || null;
   page._successfulPetInteractions = 0;
   page._negativeEncouragementShown = !1;
 }
@@ -482,6 +483,18 @@ function createCompanionPageDefinition(options = {}) {
     const revision = page._replyRevision || 0,
       ordinaryRevision = page._ordinaryReplyRevision || 0;
     const pending = (async () => {
+      const historyBarrier = interaction
+        ? page._petSessionHistoryBarrier
+        : null;
+      if (historyBarrier) {
+        try {
+          await historyBarrier;
+        } catch (error) {}
+        if (!currentReplyWork(page, revision, ordinaryRevision, interaction))
+          return null;
+        page._petSessionHistoryBarrier === historyBarrier &&
+          (page._petSessionHistoryBarrier = null);
+      }
       const repository = getPet(),
         history = await invoke(
           repository,
@@ -614,12 +627,10 @@ function createCompanionPageDefinition(options = {}) {
     let selected;
     try {
       selected = await pending;
-      if (
-        !selected ||
-        !currentReplyWork(page, revision, ordinaryRevision, interaction)
-      )
-        return;
+      if (!selected) return;
       if (!interaction && selected) {
+        if (!currentReplyWork(page, revision, ordinaryRevision, interaction))
+          return;
         return await invoke(
           selected.repository,
           "recordReply",
@@ -630,21 +641,15 @@ function createCompanionPageDefinition(options = {}) {
     } finally {
       page[guard] === pending && (page[guard] = null);
     }
-    if (
-      !selected ||
-      !currentReplyWork(page, revision, ordinaryRevision, interaction)
-    )
-      return;
+    if (!selected) return;
     const previousWrite = page._petReplyWritePromise || Promise.resolve(),
       write = previousWrite.then(() =>
-        currentReplyWork(page, revision, ordinaryRevision, interaction)
-          ? invoke(
-              selected.repository,
-              "recordReply",
-              [selected.replyId],
-              "这次回应暂时没有记录。",
-            )
-          : null,
+        invoke(
+          selected.repository,
+          "recordReply",
+          [selected.replyId],
+          "这次回应暂时没有记录。",
+        ),
       );
     page._petReplyWritePromise = write;
     try {
