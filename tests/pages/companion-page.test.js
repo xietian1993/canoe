@@ -108,6 +108,8 @@ test('companion selection updates every guidance block and saves the feeling for
   assert.equal(page.data.care.guidanceTitle, '允许今天就是还不错')
   assert.equal(page.data.care.supportTitle, '想把这份轻松保存下来')
   assert.equal(page.data.care.journeyCopy, '把今天的好收下')
+  assert.equal(page.data.baseExpression, 'happy')
+  assert.equal(page.data.expression, 'happy')
   assert.deepEqual(saves, ['okay'])
 })
 
@@ -126,6 +128,53 @@ test('companion restores the latest locally saved feeling when reopened', async 
 
   assert.equal(page.data.selectedFeelingId, 'reassured')
   assert.equal(page.data.care.pose, 'reassured')
+  assert.equal(page.data.baseExpression, 'soft')
+  assert.equal(page.data.expression, 'soft')
+})
+
+test('saved feelings restore their exact base expression when the pet home is reopened', async () => {
+  for (const [feelingId, expression] of [
+    ['afraid', 'concerned'], ['sad', 'concerned'], ['tired', 'quiet'], ['quiet', 'quiet'],
+    ['calm', 'soft'], ['reassured', 'soft'], ['stronger', 'happy'], ['okay', 'happy']
+  ]) {
+    const definition = createCompanionPageDefinition({
+      getRepository: () => ({
+        getCompanionFeeling: async () => ({ ok: true, data: { feelingId, updatedAt: 1 } })
+      })
+    })
+    const page = {
+      data: { ...definition.data },
+      setData(patch) { Object.assign(this.data, patch) }
+    }
+    await definition.loadSavedFeeling.call(page)
+    assert.equal(page.data.selectedFeelingId, feelingId)
+    assert.equal(page.data.baseExpression, expression)
+    assert.equal(page.data.expression, expression)
+  }
+})
+
+test('missing saved feeling keeps a neutral base instead of treating fallback care as a selection', async () => {
+  const definition = createCompanionPageDefinition({
+    getRepository: () => ({ getCompanionFeeling: async () => ({ ok: true, data: null }) })
+  })
+  const page = { data: { ...definition.data }, setData(patch) { Object.assign(this.data, patch) } }
+  await definition.loadSavedFeeling.call(page)
+  assert.equal(page.data.selectedFeelingId, '')
+  assert.equal(page.data.baseExpression, 'neutral')
+  assert.equal(page.data.expression, 'neutral')
+})
+
+test('task home loading never overwrites a previously restored feeling expression', () => {
+  const { definition, page } = interactionPage()
+  page.data.selectedFeelingId = 'sad'
+  page.data.baseExpression = 'concerned'
+  page.data.expression = 'concerned'
+  definition.applyPetHomeView.call(page, {
+    profile: { nickname: '小舟', reducedMotion: false }, rewards: [], tasks: [{ taskState: 'today' }],
+    reply: null, syncPending: false
+  })
+  assert.equal(page.data.baseExpression, 'concerned')
+  assert.equal(page.data.expression, 'concerned')
 })
 
 test('companion navigation supports journey, record and profile only', () => {
@@ -607,6 +656,9 @@ test('an exhausted interaction reply pool calmly resets active and queued intera
       recordReply: async () => { throw new Error('must not write without a reply') }
     })
   })
+  Object.assign(page.data, {
+    selectedFeelingId: 'sad', baseExpression: 'concerned', expression: 'concerned'
+  })
 
   const first = page.handlePetInteraction({
     interactionType: 'tap', hitZone: 'head', itemId: null, direction: null
@@ -620,8 +672,47 @@ test('an exhausted interaction reply pool calmly resets active and queued intera
     phase: 'idle', active: null, queued: null
   })
   assert.equal(page.data.motion, 'breathe')
-  assert.equal(page.data.expression, 'neutral')
+  assert.equal(page.data.expression, 'concerned')
   assert.equal(page.data.replyVisible, false)
+})
+
+test('dismissal, motion completion, and reply failure restore the selected negative base expression', async () => {
+  const { page } = interactionPage({
+    selectInteractionReply: () => ({
+      ok: true, data: { replyId: 'reply-head', fragmentIds: ['fixture'], text: '小舟，我在这里。' }
+    }),
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+  Object.assign(page.data, { selectedFeelingId: 'sad', baseExpression: 'concerned', expression: 'concerned' })
+
+  await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'body', itemId: null, direction: null })
+  assert.equal(page.data.expression, 'happy')
+  page.onDismissReply()
+  assert.equal(page.data.expression, 'concerned')
+
+  await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'head', itemId: null, direction: null })
+  await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+  assert.equal(page.data.expression, 'concerned')
+})
+
+test('an old motion completion event cannot overwrite a newer interaction', async () => {
+  const { page } = interactionPage({
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+  Object.assign(page.data, { selectedFeelingId: 'tired', baseExpression: 'quiet' })
+  await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'head', itemId: null, direction: null })
+  const oldRun = page.data.motionRun
+  page.onDismissReply()
+  await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'body', itemId: null, direction: null })
+  await page.onPetMotionEnd({ detail: { motionRun: oldRun } })
+  assert.equal(page.data.motion, 'smile')
+  assert.equal(page.data.expression, 'happy')
 })
 
 test('a throwing interaction selector resets deterministically and permits the next interaction', async () => {

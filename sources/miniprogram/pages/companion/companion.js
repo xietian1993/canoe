@@ -10,6 +10,9 @@ const {
     derivePetRewards: derivePetRewards,
     selectPetReply: selectPetReply,
   } = require("../../domain/pet-companion"),
+  {
+    deriveFeelingPresentation: deriveFeelingPresentation,
+  } = require("../../domain/pet-feeling-presentation"),
   { isAcceptedConsent: isAcceptedConsent } = require("../../domain/consent"),
   {
     getJourneyRepository: getJourneyRepository,
@@ -378,13 +381,34 @@ function createCompanionPageDefinition(options = {}) {
       return !1;
     }
   }
+  function activePetInteraction(page) {
+    const state = page._petInteractionState;
+    return Boolean(state && state.phase && "idle" !== state.phase);
+  }
+  function restorePetBase(page, patch = {}) {
+    page.setData({
+      ...patch,
+      motion: "breathe",
+      expression: page.data.baseExpression || "neutral",
+    });
+  }
+  function applyFeelingPresentation(page, feelingId, care, patch = {}) {
+    const presentation = deriveFeelingPresentation(feelingId);
+    const next = {
+      ...patch,
+      selectedFeelingId: feelingId,
+      care: care,
+      baseExpression: presentation.expression,
+    };
+    if (!activePetInteraction(page)) next.expression = presentation.expression;
+    page.setData(next);
+    return presentation;
+  }
   function resetPetInteractionWithoutReply(page) {
     page._petInteractionState = dismissPetInteraction();
-    page.setData({
+    restorePetBase(page, {
       reply: null,
       replyVisible: !1,
-      motion: "breathe",
-      expression: "neutral",
     });
   }
   async function showReply(page, intent, extras = {}) {
@@ -501,6 +525,7 @@ function createCompanionPageDefinition(options = {}) {
       replyVisible: !1,
       motion: "breathe",
       motionRun: 0,
+      baseExpression: "neutral",
       expression: "neutral",
       reducedMotion: !1,
       canGentleNod: !1,
@@ -510,7 +535,7 @@ function createCompanionPageDefinition(options = {}) {
       feelings: SUPPORTED_FEELINGS,
       tenderFeelings: SUPPORTED_FEELINGS.slice(0, 4),
       steadyFeelings: SUPPORTED_FEELINGS.slice(4),
-      selectedFeelingId: initial.id,
+      selectedFeelingId: "",
       care: initial,
       saveNotice: "",
       syncNotice: "",
@@ -571,7 +596,9 @@ function createCompanionPageDefinition(options = {}) {
           : home.reply && home.welcomeUnlocked
             ? "welcome"
             : "breathe",
-        expression: tasks.length ? "soft" : "neutral",
+        expression: activePetInteraction(this)
+          ? this.data.expression
+          : this.data.baseExpression || "neutral",
         syncNotice: home.syncPending ? "成长记录稍后会自动补齐。" : "",
         viewState: "ready",
         errorMessage: "",
@@ -596,9 +623,7 @@ function createCompanionPageDefinition(options = {}) {
         return;
       const selected = selectFeeling(result.data.feelingId);
       selected.ok &&
-        this.setData({
-          selectedFeelingId: selected.data.id,
-          care: selected.data,
+        applyFeelingPresentation(this, selected.data.id, selected.data, {
           saveNotice: "",
         });
     },
@@ -607,13 +632,20 @@ function createCompanionPageDefinition(options = {}) {
         result = selectFeeling(feelingId);
       if (!result.ok) return;
       this._feelingRevision = (this._feelingRevision || 0) + 1;
-      const quiet = ["afraid", "sad", "tired", "quiet"].includes(feelingId);
+      const presentation = applyFeelingPresentation(
+        this,
+        result.data.id,
+        result.data,
+        { saveNotice: "" },
+      );
       this.setData({
-        selectedFeelingId: result.data.id,
-        care: result.data,
-        saveNotice: "",
-        expression: quiet ? "concerned" : "happy",
-        motion: quiet ? "lower-head" : "look-up",
+        expression: presentation.expression,
+        motion:
+          "concerned" === presentation.expression
+            ? "lower-head"
+            : "quiet" === presentation.expression
+              ? "curl"
+              : "look-up",
       });
       ((
         await invoke(
@@ -754,7 +786,10 @@ function createCompanionPageDefinition(options = {}) {
     onPetInteract(event) {
       return this.handlePetInteraction(event && event.detail);
     },
-    async onPetMotionEnd() {
+    async onPetMotionEnd(event) {
+      const motionRun = event?.detail?.motionRun;
+      if (Number.isInteger(motionRun) && motionRun !== this.data.motionRun)
+        return;
       const completed = completePetMotion(this._petInteractionState);
       if (
         ((this._petInteractionState = completed),
@@ -768,10 +803,7 @@ function createCompanionPageDefinition(options = {}) {
         );
       "quiet" !== completed.phase &&
         ((this._petInteractionState = dismissPetInteraction()),
-        this.setData({
-          motion: "breathe",
-          expression: "neutral",
-        }));
+        restorePetBase(this));
     },
     onStrokePet() {
       return this.handlePetInteraction({
@@ -801,10 +833,8 @@ function createCompanionPageDefinition(options = {}) {
     },
     onDismissReply() {
       ((this._petInteractionState = dismissPetInteraction()),
-        this.setData({
+        restorePetBase(this, {
           replyVisible: !1,
-          motion: "breathe",
-          expression: "neutral",
         }));
     },
     onNavSelect(event) {
