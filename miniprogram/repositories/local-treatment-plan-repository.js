@@ -235,7 +235,7 @@ function createLocalTreatmentPlanRepository(options = {}) {
     return success(sliceScheduleWindow(schedule.data, fromDate, toDate))
   }
 
-  function materializePlan(plan, occurrences, today, fromDate, toDate, includeInferredHistory = false) {
+  function materializePlan(plan, occurrences, today, fromDate, toDate, includeInferredHistory = false, options = {}) {
     const schedule = buildSchedule(plan)
     if (!schedule.ok) return failure('STORAGE_READ_FAILED', '本机治疗方案规则异常，请重新加载。')
     const future = plan.status === 'active'
@@ -260,11 +260,12 @@ function createLocalTreatmentPlanRepository(options = {}) {
       const cancelled = changeOccurrenceState(item, 'cancelled', current)
       return cancelled.ok ? cancelled.data : item
     })
+    const replaceableCancelledIds = new Set(options.replaceableCancelledOccurrenceIds || [])
     const existingByPlannedDate = new Map(repaired
-      .filter((item) => item.planId === plan.planId && !['cancelled', 'skipped'].includes(item.state))
+      .filter((item) => item.planId === plan.planId && !replaceableCancelledIds.has(item.occurrenceId))
       .map((item) => [item.plannedDate, item]))
     const existingByScheduledDate = new Map(repaired
-      .filter((item) => item.planId === plan.planId && !['cancelled', 'skipped'].includes(item.state))
+      .filter((item) => item.planId === plan.planId && !replaceableCancelledIds.has(item.occurrenceId))
       .map((item) => [item.scheduledDate, item]))
     const usedSequences = new Set(repaired.filter((item) => item.planId === plan.planId).map((item) => item.sequence))
     let nextSequence = Math.max(0, ...usedSequences) + 1
@@ -519,7 +520,19 @@ function createLocalTreatmentPlanRepository(options = {}) {
       nextPlans[planIndex] = updatedPlan
       const replacements = new Map([...preview.data.preserved, ...preview.data.cancelled].map((item) => [item.occurrenceId, item]))
       let nextOccurrences = state.data.occurrences.map((item) => replacements.get(item.occurrenceId) || item)
-      const materialized = materializePlan(updatedPlan, nextOccurrences, today, today, addLocalDays(today, 89), false)
+      const addedDates = new Set(preview.data.added.map((item) => item.scheduledDate))
+      const replaceableCancelledOccurrenceIds = preview.data.cancelled
+        .filter((item) => item.scheduledDate !== item.plannedDate && addedDates.has(item.plannedDate))
+        .map((item) => item.occurrenceId)
+      const materialized = materializePlan(
+        updatedPlan,
+        nextOccurrences,
+        today,
+        today,
+        addLocalDays(today, 89),
+        false,
+        { replaceableCancelledOccurrenceIds }
+      )
       if (!materialized.ok) return Promise.resolve(materialized)
       nextOccurrences = materialized.data.occurrences
       const recovery = recoveryRecord('edit', updatedPlan, nextOccurrences, current)

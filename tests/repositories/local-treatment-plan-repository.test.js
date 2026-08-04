@@ -247,6 +247,60 @@ test('rule change replaces a moved row with one actionable occurrence on its pla
   })).data
   assert.deepEqual(all.filter((item) => item.state === 'pending').map((item) => item.scheduledDate), ['2026-08-04'])
   assert.deepEqual(all.filter((item) => item.state === 'cancelled').map((item) => item.scheduledDate), ['2026-08-10'])
+  assert.deepEqual(all.map((item) => ({ id: item.occurrenceId, sequence: item.sequence, state: item.state })), [
+    { id: `toc_${plan.planId}_0002`, sequence: 2, state: 'pending' },
+    { id: original.occurrenceId, sequence: 1, state: 'cancelled' }
+  ])
+  const repeated = (await repo.listOccurrences({
+    planId: plan.planId, today: '2026-08-03', includeInactive: true
+  })).data
+  assert.deepEqual(repeated, all)
+})
+
+test('a skipped logical occurrence remains terminal across repeated materialization', async () => {
+  const { repo } = readyRepository()
+  const plan = (await repo.createPlan(validPlanInput({
+    scheduleEnd: { kind: 'count', count: 1 }
+  }), { today: '2026-08-04' })).data.plan
+  const original = (await repo.listOccurrences({
+    planId: plan.planId, today: '2026-08-04', includeInactive: true
+  })).data[0]
+  const skipped = await repo.setOccurrenceState(original.occurrenceId, 'skipped', original.revision)
+  assert.equal(skipped.ok, true)
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const all = (await repo.listOccurrences({
+      planId: plan.planId, today: '2026-08-04', includeInactive: true
+    })).data
+    assert.deepEqual(all.map((item) => ({
+      occurrenceId: item.occurrenceId, sequence: item.sequence, state: item.state, scheduledDate: item.scheduledDate
+    })), [{
+      occurrenceId: original.occurrenceId, sequence: 1, state: 'skipped', scheduledDate: '2026-08-04'
+    }])
+  }
+})
+
+test('a user-cancelled logical occurrence remains terminal across repeated materialization', async () => {
+  const { repo } = readyRepository()
+  const plan = (await repo.createPlan(validPlanInput({
+    scheduleEnd: { kind: 'count', count: 1 }
+  }), { today: '2026-08-04' })).data.plan
+  const original = (await repo.listOccurrences({
+    planId: plan.planId, today: '2026-08-04', includeInactive: true
+  })).data[0]
+  const cancelled = await repo.setOccurrenceState(original.occurrenceId, 'cancelled', original.revision)
+  assert.equal(cancelled.ok, true)
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const all = (await repo.listOccurrences({
+      planId: plan.planId, today: '2026-08-04', includeInactive: true
+    })).data
+    assert.deepEqual(all.map((item) => ({
+      occurrenceId: item.occurrenceId, sequence: item.sequence, state: item.state, scheduledDate: item.scheduledDate
+    })), [{
+      occurrenceId: original.occurrenceId, sequence: 1, state: 'cancelled', scheduledDate: '2026-08-04'
+    }])
+  }
 })
 
 test('partial update repair converges to the same moved-row transition as normal save', async () => {
@@ -282,6 +336,14 @@ test('partial update repair converges to the same moved-row transition as normal
   })).data
   assert.deepEqual(all.filter((item) => item.state === 'pending').map((item) => item.scheduledDate), ['2026-08-04'])
   assert.deepEqual(all.filter((item) => item.state === 'cancelled').map((item) => item.scheduledDate), ['2026-08-10'])
+  assert.deepEqual(all.map((item) => ({ id: item.occurrenceId, sequence: item.sequence, state: item.state })), [
+    { id: `toc_${plan.planId}_0002`, sequence: 2, state: 'pending' },
+    { id: original.occurrenceId, sequence: 1, state: 'cancelled' }
+  ])
+  const repeated = (await repo.listOccurrences({
+    planId: plan.planId, today: '2026-08-03', includeInactive: true
+  })).data
+  assert.deepEqual(repeated, all)
   assert.equal(flaky.get(TREATMENT_PLAN_STORAGE_KEYS.recovery), undefined)
 })
 
