@@ -1,0 +1,76 @@
+<view class="treatment-plan-list {{fontSizeClass}}">
+  <image class="treatment-plan-list__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
+
+  <view wx:if="{{viewState === 'loading'}}" class="treatment-plan-list__loading" role="status">正在读取治疗方案…</view>
+
+  <view wx:elif="{{viewState === 'error'}}" class="treatment-plan-list__state" role="alert">
+    <text class="treatment-plan-list__state-title">方案暂时没有打开</text>
+    <text class="treatment-plan-list__state-copy">{{inlineError}}</text>
+    <button class="treatment-plan-list__primary" bindtap="onRetry">重新加载</button>
+  </view>
+
+  <block wx:else>
+    <view class="treatment-plan-list__header">
+      <text class="treatment-plan-list__eyebrow">放化疗与辅助治疗 · 本机记录</text>
+      <text class="treatment-plan-list__title">并行治疗方案</text>
+      <text class="treatment-plan-list__lead">每条方案的日期、进度和状态独立保存，同一天的不同方案不会合并。</text>
+      <button class="treatment-plan-list__primary" bindtap="onAddPlan">新建一条治疗方案</button>
+    </view>
+
+    <view wx:if="{{cards.length === 0}}" class="treatment-plan-list__state" role="status">
+      <text class="treatment-plan-list__state-title">还没有正在管理的方案</text>
+      <text class="treatment-plan-list__state-copy">可以按医院已经确定的安排建立；不确定时可稍后再填。</text>
+    </view>
+
+    <view wx:for="{{cards}}" wx:key="planId" class="treatment-plan-list__card">
+      <view class="treatment-plan-list__card-heading">
+        <view class="treatment-plan-list__card-copy">
+          <text class="treatment-plan-list__type">{{item.typeLabel}}</text>
+          <text class="treatment-plan-list__card-title">{{item.title}}</text>
+        </view>
+        <text class="treatment-plan-list__status treatment-plan-list__status--{{item.status}}">状态：{{item.statusLabel}}</text>
+      </view>
+      <view class="treatment-plan-list__facts">
+        <text class="treatment-plan-list__fact">{{item.nextDateLabel}}</text>
+        <text class="treatment-plan-list__fact">进度：{{item.progressLabel}}</text>
+      </view>
+      <view class="treatment-plan-list__actions">
+        <button class="treatment-plan-list__action" data-plan-id="{{item.planId}}" bindtap="onViewCalendar">查看日历</button>
+        <button wx:if="{{item.canEdit}}" class="treatment-plan-list__action" data-plan-id="{{item.planId}}" bindtap="onEditPlan">调整未来安排</button>
+        <button wx:if="{{item.canPause}}" class="treatment-plan-list__action" data-plan-id="{{item.planId}}" data-status="paused" bindtap="onRequestStatusChange">暂停</button>
+        <button wx:if="{{item.canResume}}" class="treatment-plan-list__action" data-plan-id="{{item.planId}}" data-status="active" bindtap="onRequestStatusChange">恢复</button>
+        <button wx:if="{{item.canArchive}}" class="treatment-plan-list__action treatment-plan-list__action--archive" data-plan-id="{{item.planId}}" data-status="archived" bindtap="onRequestStatusChange">归档</button>
+      </view>
+      <text class="treatment-plan-list__edit-note">调整未来安排时，会先显示保留、新增和取消的日期数，确认后才保存。</text>
+    </view>
+
+    <text wx:if="{{inlineError}}" class="treatment-plan-list__error" role="alert">{{inlineError}}</text>
+  </block>
+
+  <view wx:if="{{confirmationVisible && pendingMutation}}" class="treatment-plan-list__dialog-mask">
+    <view class="treatment-plan-list__dialog" role="dialog" aria-label="确认方案状态更改">
+      <text class="treatment-plan-list__dialog-title">确认改为“{{pendingMutation.nextStatusLabel}}”？</text>
+      <text class="treatment-plan-list__dialog-copy">这项更改会影响 {{pendingMutation.affectedCount}} 个未来待核对日期，已完成、跳过或取消的历史会继续保留。</text>
+      <scroll-view wx:if="{{pendingMutation.affectedDates.length > 0}}" class="treatment-plan-list__date-preview" scroll-y="{{true}}">
+        <text wx:for="{{pendingMutation.affectedDates}}" wx:key="*this" class="treatment-plan-list__date">{{item}}</text>
+      </scroll-view>
+      <view wx:if="{{pendingMutation.nextStatus === 'active'}}" class="treatment-plan-list__resume-options" aria-role="radiogroup" aria-label="恢复方式">
+        <button class="treatment-plan-list__resume-option {{resumeMode === 'keep' ? 'treatment-plan-list__resume-option--selected' : ''}}" data-resume-mode="keep" bindtap="onResumeModeSelect" aria-role="radio" aria-checked="{{resumeMode === 'keep'}}">
+          <text class="treatment-plan-list__resume-title">沿用原日期</text>
+          <text class="treatment-plan-list__resume-copy">确认后直接恢复，不改变已有日期</text>
+          <text wx:if="{{resumeMode === 'keep'}}" class="treatment-plan-list__selected">已选</text>
+        </button>
+        <button class="treatment-plan-list__resume-option {{resumeMode === 'edit' ? 'treatment-plan-list__resume-option--selected' : ''}}" data-resume-mode="edit" bindtap="onResumeModeSelect" aria-role="radio" aria-checked="{{resumeMode === 'edit'}}">
+          <text class="treatment-plan-list__resume-title">先调整未来安排</text>
+          <text class="treatment-plan-list__resume-copy">进入日期预览，保存后回到此页再恢复</text>
+          <text wx:if="{{resumeMode === 'edit'}}" class="treatment-plan-list__selected">已选</text>
+        </button>
+      </view>
+      <text wx:if="{{inlineError}}" class="treatment-plan-list__error" role="alert">{{inlineError}}</text>
+      <view class="treatment-plan-list__dialog-actions">
+        <button class="treatment-plan-list__secondary" disabled="{{isMutating}}" bindtap="onCancelMutation">返回核对</button>
+        <button class="treatment-plan-list__primary" loading="{{isMutating}}" disabled="{{isMutating}}" bindtap="onConfirmMutation">确认更改</button>
+      </view>
+    </view>
+  </view>
+</view>

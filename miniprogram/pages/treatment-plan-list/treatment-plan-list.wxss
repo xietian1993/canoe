@@ -1,0 +1,46 @@
+.treatment-plan-list { position: relative; min-height: 100vh; box-sizing: border-box; overflow: hidden; padding: 54rpx 32rpx calc(70rpx + env(safe-area-inset-bottom)); background: linear-gradient(180deg, #f4f0f8 0%, #fffaf3 48%, #eef2e9 100%); }
+.treatment-plan-list__botanical { position: absolute; top: -72rpx; right: -92rpx; width: 280rpx; height: 280rpx; opacity: .3; pointer-events: none; }
+.treatment-plan-list__header, .treatment-plan-list__card, .treatment-plan-list__state, .treatment-plan-list__loading, .treatment-plan-list__error { position: relative; z-index: 1; }
+.treatment-plan-list__eyebrow, .treatment-plan-list__title, .treatment-plan-list__lead, .treatment-plan-list__type, .treatment-plan-list__card-title, .treatment-plan-list__status, .treatment-plan-list__fact, .treatment-plan-list__edit-note, .treatment-plan-list__state-title, .treatment-plan-list__state-copy, .treatment-plan-list__dialog-title, .treatment-plan-list__dialog-copy, .treatment-plan-list__date, .treatment-plan-list__resume-title, .treatment-plan-list__resume-copy, .treatment-plan-list__selected, .treatment-plan-list__error { display: block; }
+.treatment-plan-list__eyebrow { color: #7c6d91; font-size: var(--font-22); letter-spacing: 2rpx; }
+.treatment-plan-list__title { margin-top: 12rpx; color: var(--ink); font-family: Georgia, "Songti SC", serif; font-size: var(--font-48); font-weight: 650; line-height: 1.28; }
+.treatment-plan-list__lead { margin-top: 16rpx; color: var(--muted-ink); font-size: var(--font-25); line-height: 1.7; }
+.treatment-plan-list__primary, .treatment-plan-list__secondary, .treatment-plan-list__action { min-height: var(--touch-target); box-sizing: border-box; padding: 17rpx 22rpx; border-radius: 24rpx; font-size: var(--font-24); font-weight: 600; line-height: 1.45; }
+.treatment-plan-list__primary { margin-top: 24rpx; background: #776990; color: #fff; }
+.treatment-plan-list__secondary { border: 1rpx solid #cec4d8; background: #fff; color: #685b78; }
+.treatment-plan-list__card, .treatment-plan-list__state { margin-top: 28rpx; padding: 28rpx; border: 1rpx solid #ddd3e2; border-radius: var(--radius-card); background: rgba(255,253,249,.92); box-shadow: 0 14rpx 34rpx rgba(80,67,90,.07); }
+.treatment-plan-list__state { text-align: center; }
+.treatment-plan-list__loading { padding-top: 180rpx; color: var(--muted-ink); font-size: var(--font-27); text-align: center; }
+.treatment-plan-list__state-title { color: var(--ink); font-size: var(--font-31); font-weight: 650; line-height: 1.5; }
+.treatment-plan-list__state-copy { margin-top: 12rpx; color: var(--muted-ink); font-size: var(--font-24); line-height: 1.65; }
+.treatment-plan-list__card-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16rpx; }
+.treatment-plan-list__card-copy { flex: 1 1 280rpx; min-width: 0; }
+.treatment-plan-list__type { color: #78658c; font-size: var(--font-22); font-weight: 650; }
+.treatment-plan-list__card-title { margin-top: 7rpx; overflow-wrap: anywhere; color: var(--ink); font-size: var(--font-31); font-weight: 650; line-height: 1.45; }
+.treatment-plan-list__status { flex: 0 1 auto; padding: 9rpx 14rpx; border-radius: 999rpx; background: #e9efe5; color: #51684c; font-size: var(--font-21); line-height: 1.4; }
+.treatment-plan-list__status--paused { background: #f4eadc; color: #87623d; }
+.treatment-plan-list__facts { display: flex; flex-wrap: wrap; gap: 12rpx 24rpx; margin-top: 20rpx; }
+.treatment-plan-list__fact { flex: 1 1 240rpx; color: var(--muted-ink); font-size: var(--font-24); line-height: 1.55; }
+.treatment-plan-list__actions, .treatment-plan-list__dialog-actions { display: flex; flex-wrap: wrap; gap: 14rpx; margin-top: 22rpx; }
+.treatment-plan-list__action { flex: 1 1 220rpx; margin: 0; border: 1rpx solid #d7cce0; background: #f8f5fb; color: #675979; }
+.treatment-plan-list__action--archive { border-color: #e1cec6; background: #fff7f1; color: #8d5d50; }
+.treatment-plan-list__edit-note { margin-top: 18rpx; color: #87788d; font-size: var(--font-20); line-height: 1.6; }
+.treatment-plan-list__error { margin-top: 18rpx; color: #a34e42; font-size: var(--font-23); line-height: 1.6; }
+.treatment-plan-list__dialog-mask { position: fixed; z-index: 20; inset: 0; display: flex; align-items: flex-end; box-sizing: border-box; padding-top: 80rpx; background: rgba(53,45,42,.4); }
+.treatment-plan-list__dialog { width: 100%; max-height: calc(100vh - 80rpx); box-sizing: border-box; overflow-y: auto; padding: 34rpx 30rpx calc(32rpx + env(safe-area-inset-bottom)); border-radius: 36rpx 36rpx 0 0; background: #fffdf8; }
+.treatment-plan-list__dialog-title { color: var(--ink); font-size: var(--font-34); font-weight: 650; line-height: 1.45; }
+.treatment-plan-list__dialog-copy { margin-top: 14rpx; color: var(--muted-ink); font-size: var(--font-24); line-height: 1.7; }
+.treatment-plan-list__date-preview { max-height: 260rpx; margin-top: 18rpx; padding: 14rpx 18rpx; box-sizing: border-box; border-radius: 20rpx; background: #f4f0f7; }
+.treatment-plan-list__date { padding: 8rpx 0; color: #665a71; font-size: var(--font-23); line-height: 1.45; }
+.treatment-plan-list__resume-options { display: flex; flex-wrap: wrap; gap: 14rpx; margin-top: 18rpx; }
+.treatment-plan-list__resume-option { position: relative; flex: 1 1 260rpx; min-height: var(--touch-target); box-sizing: border-box; margin: 0; padding: 18rpx 20rpx; border: 2rpx solid #d9d0e1; border-radius: 22rpx; background: #fff; text-align: left; line-height: normal; }
+.treatment-plan-list__resume-option--selected { border-color: #776990; background: #f1edf7; }
+.treatment-plan-list__resume-title { color: var(--ink); font-size: var(--font-25); font-weight: 650; line-height: 1.45; }
+.treatment-plan-list__resume-copy { margin-top: 7rpx; color: var(--muted-ink); font-size: var(--font-20); line-height: 1.55; }
+.treatment-plan-list__selected { margin-top: 10rpx; color: #68587c; font-size: var(--font-20); font-weight: 650; }
+.treatment-plan-list__dialog-actions .treatment-plan-list__primary, .treatment-plan-list__dialog-actions .treatment-plan-list__secondary { flex: 1 1 240rpx; margin: 0; }
+@media (max-width: 360px) {
+  .treatment-plan-list { padding-right: 24rpx; padding-left: 24rpx; }
+  .treatment-plan-list__actions, .treatment-plan-list__dialog-actions { flex-direction: column; }
+  .treatment-plan-list__action, .treatment-plan-list__dialog-actions .treatment-plan-list__primary, .treatment-plan-list__dialog-actions .treatment-plan-list__secondary { width: 100%; flex-basis: auto; }
+}

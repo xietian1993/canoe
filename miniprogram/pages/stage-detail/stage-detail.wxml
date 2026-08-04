@@ -1,10 +1,33 @@
-<view wx:if="{{viewState === 'success'}}" class="stage-detail {{fontSizeClass}}">
+<view wx:if="{{viewState === 'ready'}}" class="stage-detail {{fontSizeClass}}">
   <image class="stage-detail__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
   <view class="stage-detail__header">
     <text class="stage-detail__eyebrow">乳腺健康记录 · 第 {{stage.order}} 站</text>
     <text class="stage-detail__title">{{stage.label}}</text>
     <text class="stage-detail__summary">{{stage.summary}}</text>
   </view>
+
+  <view wx:if="{{showTreatmentPlanEntry}}" class="stage-detail__plan-entry">
+    <text class="stage-detail__section-title">记下已确定的治疗安排</text>
+    <text class="stage-detail__body">可以同时建立多条独立方案，分别调整、暂停或归档，日期不会合并。</text>
+    <text class="stage-detail__plan-safety">{{safetyCopy}}</text>
+    <text wx:if="{{planCountLabel}}" class="stage-detail__plan-count" role="status">{{planCountLabel}}</text>
+    <text wx:if="{{planLoadWarning}}" class="stage-detail__plan-warning" role="alert">{{planLoadWarning}}</text>
+    <view class="stage-detail__plan-actions">
+      <button class="stage-detail__plan-primary" bindtap="onOpenTreatmentTypeSheet">选择治疗类型</button>
+      <button wx:if="{{planCount > 0}}" class="stage-detail__plan-secondary" bindtap="onOpenPlanList">管理治疗方案</button>
+    </view>
+  </view>
+
+  <view wx:if="{{nextTreatmentType}}" class="stage-detail__queue-offer">
+    <text class="stage-detail__section-title">下一条：{{nextTreatmentTypeLabel}}</text>
+    <text class="stage-detail__body">上一条方案已保存。可以继续建立下一条独立方案，也可以稍后再处理。</text>
+    <view class="stage-detail__plan-actions">
+      <button class="stage-detail__plan-primary" bindtap="onContinueTreatmentPlanQueue">继续建立{{nextTreatmentTypeLabel}}方案</button>
+      <button class="stage-detail__plan-secondary" bindtap="onSkipRemainingTreatmentPlans">稍后再说</button>
+    </view>
+  </view>
+
+  <text wx:if="{{inlinePlanError}}" class="stage-detail__plan-warning" role="alert">{{inlinePlanError}}</text>
 
   <view class="stage-detail__explanation">
     <text class="stage-detail__section-title">平台阶段说明</text>
@@ -30,5 +53,26 @@
       <text class="stage-detail__science-footer">约 {{item.readingMinutes}} 分钟 · {{item.sourceLabel}}</text>
     </button>
     <text class="stage-detail__disclaimer">{{scienceDisclaimer}}</text>
+  </view>
+
+  <view wx:if="{{treatmentTypeSheetVisible}}" class="stage-detail__sheet-mask">
+    <view class="stage-detail__sheet" aria-role="group" aria-label="治疗类型">
+      <text class="stage-detail__sheet-title">选择要分别记录的类型</text>
+      <text class="stage-detail__sheet-copy">可以多选，保存一条后再继续下一条。这些选项只用于记录，不代表治疗建议。</text>
+      <view class="stage-detail__type-list">
+        <button wx:for="{{treatmentTypeOptions}}" wx:key="id" class="stage-detail__type-option {{item.selected ? 'stage-detail__type-option--selected' : ''}}" data-treatment-type="{{item.id}}" bindtap="onTreatmentTypeToggle" aria-role="checkbox" aria-checked="{{item.selected}}" aria-label="{{item.label}}">
+          <view class="stage-detail__type-copy">
+            <text class="stage-detail__type-title">{{item.label}}</text>
+            <text class="stage-detail__type-hint">{{item.hint}}</text>
+          </view>
+          <text wx:if="{{item.selected}}" class="stage-detail__selected">已选</text>
+        </button>
+      </view>
+      <text wx:if="{{inlinePlanError}}" class="stage-detail__plan-warning" role="alert">{{inlinePlanError}}</text>
+      <view class="stage-detail__sheet-actions">
+        <button class="stage-detail__plan-primary" bindtap="onStartSelectedTreatmentPlans">依次建立所选方案</button>
+        <button class="stage-detail__plan-secondary" bindtap="onSkipTreatmentPlanSetup">暂时跳过</button>
+      </view>
+    </view>
   </view>
 </view>
