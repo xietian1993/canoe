@@ -1,5 +1,6 @@
 const { EVENT_TYPES } = require('./health-event')
 const { REMINDER_TYPES } = require('./treatment-reminder')
+const { isDeterministicTreatmentEventForOccurrence } = require('./treatment-plan')
 
 const TYPE_LABELS = Object.freeze({
   medication: '用药安排',
@@ -105,15 +106,16 @@ function reminderItem(reminder, now) {
   }
 }
 
-function occurrenceItem(occurrence, plan, now, healthEventIds) {
+function occurrenceItem(occurrence, plan, now, healthEventsById) {
   if (!occurrence || !plan || typeof occurrence.occurrenceId !== 'string' || !isLocalDate(occurrence.scheduledDate)) return null
-  if (occurrence.state === 'completed' && typeof occurrence.completedEventId === 'string' && healthEventIds.has(occurrence.completedEventId)) return null
+  const completedEvent = healthEventsById.get(occurrence.completedEventId)
+  const hasExactCompletedEvent = isDeterministicTreatmentEventForOccurrence(occurrence, completedEvent)
+  if (hasExactCompletedEvent) return null
   const localDate = occurrence.state === 'completed' && isLocalDate(occurrence.actualDate)
     ? occurrence.actualDate
     : occurrence.scheduledDate
   const missingRecord = occurrence.state === 'completed'
-    && typeof occurrence.completedEventId === 'string'
-    && !healthEventIds.has(occurrence.completedEventId)
+    && !hasExactCompletedEvent
   const state = missingRecord
     ? 'missing-record'
     : occurrence.state === 'pending' ? temporalState(localDate, now) : occurrence.state
@@ -143,9 +145,11 @@ function buildCalendarItems({ events = [], reminders = [], occurrences = [], pla
   const planById = new Map(Array.isArray(plans)
     ? plans.filter((plan) => plan && typeof plan.planId === 'string').map((plan) => [plan.planId, plan])
     : [])
-  const healthEventIds = new Set(activeEvents.map((item) => item.sourceId))
+  const healthEventsById = new Map(Array.isArray(events)
+    ? events.filter((event) => event && typeof event.eventId === 'string').map((event) => [event.eventId, event])
+    : [])
   const treatmentItems = Array.isArray(occurrences)
-    ? occurrences.map((occurrence) => occurrenceItem(occurrence, planById.get(occurrence?.planId), now, healthEventIds)).filter(Boolean)
+    ? occurrences.map((occurrence) => occurrenceItem(occurrence, planById.get(occurrence?.planId), now, healthEventsById)).filter(Boolean)
     : []
   return [...treatmentItems, ...activeReminders, ...activeEvents]
     .sort((left, right) => left.sortTimestamp - right.sortTimestamp || left.itemId.localeCompare(right.itemId))

@@ -68,8 +68,7 @@ function presentPlanCard(plan, occurrences = [], today = currentLocalDate()) {
     .filter((item) => ['pending', 'needs-review'].includes(item.state) && item.scheduledDate >= today)
     .sort((left, right) => left.scheduledDate.localeCompare(right.scheduledDate) || left.sequence - right.sequence)[0]
   const historyReviewCount = relevant.filter((item) => isHistoryReviewableOccurrence(item, {
-    today,
-    includePending: plan.planStateAtCreation !== 'not-started'
+    today
   })).length
   return {
     planId: plan.planId,

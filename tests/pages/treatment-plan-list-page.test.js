@@ -244,6 +244,9 @@ test('card counts reviewable logical history by planned date even after it is re
   assert.equal(presentPlanCard(plan, occurrences.map((item) => ({ ...item, state: 'skipped' })), TODAY).hasHistoryReview, false)
   assert.equal(presentPlanCard({ ...plan, planStateAtCreation: 'not-started' }, [
     { ...occurrences[1], state: 'pending' }
+  ], TODAY).historyReviewCount, 1)
+  assert.equal(presentPlanCard({ ...plan, planStateAtCreation: 'not-started' }, [
+    { ...occurrences[1], plannedDate: '2026-08-05', scheduledDate: '2026-08-05', state: 'pending' }
   ], TODAY).historyReviewCount, 0)
 })
 

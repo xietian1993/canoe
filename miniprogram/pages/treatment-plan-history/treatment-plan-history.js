@@ -64,8 +64,7 @@ function buildHistoryReviewRows(occurrences, selectedIds = [], options = {}) {
     .filter((occurrence) => (
       typeof occurrence?.occurrenceId === 'string'
       && isHistoryReviewableOccurrence(occurrence, {
-        today: options.today,
-        includePending: Boolean(options.includePending)
+        today: options.today
       })
     ))
     .sort((left, right) => left.plannedDate.localeCompare(right.plannedDate) || left.sequence - right.sequence)
@@ -190,8 +189,7 @@ function createTreatmentPlanHistoryController(options = {}) {
     )
     if (!occurrences.ok) return { planCompleted: false, statusError: occurrences.error }
     const unresolved = occurrences.data.some((item) => isHistoryReviewableOccurrence(item, {
-      today,
-      includePending: loadedPlan.planStateAtCreation !== 'not-started'
+      today
     }))
     if (unresolved) return { planCompleted: false, statusError: null }
     const latest = await invoke(repository, 'getPlan', [loadedPlan.planId], '暂时没能读取方案最新状态。')
@@ -231,8 +229,7 @@ function createTreatmentPlanHistoryController(options = {}) {
         .filter((item) => item.state === 'completed' && validateLocalDate(item.actualDate))
         .map((item) => ({ occurrenceId: item.occurrenceId, actualDate: item.actualDate }))
       loadedRows = buildHistoryReviewRows(occurrenceResult.data, [], {
-        today,
-        includePending: loadedPlan.planStateAtCreation !== 'not-started'
+        today
       })
       const completion = loadedRows.length === 0
         ? await refreshPlanCompletion(today)

@@ -215,6 +215,24 @@ test('repairs a completed occurrence whose deterministic health record was delet
   assert.equal(deps.planCalls.completeOccurrence.length, 0)
 })
 
+test('completed occurrence repair refuses an active deterministic record with the wrong type or actual date', async () => {
+  const eventId = eventIdForOccurrence(OCCURRENCE_ID)
+  for (const eventPatch of [{ eventType: 'medication' }, { localDate: '2026-08-03' }]) {
+    const deps = dependencies({
+      existingEventRecord: { eventId, eventType: 'treatment', localDate: '2026-08-04', deletedAt: null, ...eventPatch },
+      initialOccurrenceOverrides: {
+        state: 'completed', actualDate: '2026-08-04', completedEventId: eventId, completionSource: 'today'
+      }
+    })
+    const result = await completeTreatmentOccurrence({
+      occurrenceId: OCCURRENCE_ID, actualDate: '2026-08-04', completionSource: 'today'
+    }, deps)
+    assert.equal(result.ok, false)
+    assert.equal(result.error.code, 'EVENT_CONFLICT')
+    assert.equal(deps.planCalls.completeOccurrence.length, 0)
+  }
+})
+
 test('backfill keeps successful rows and reports failed dates for retry', async () => {
   const result = await backfillTreatmentOccurrences({
     entries: [

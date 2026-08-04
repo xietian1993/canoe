@@ -3,7 +3,7 @@ const { isAcceptedConsent } = require('../../domain/consent')
 const { STAGES } = require('../../domain/stages')
 const { buildPetTaskView, selectPetReply } = require('../../domain/pet-companion')
 const { buildCalendarItems, buildPetScheduleItems } = require('../../domain/calendar-item-view')
-const { eventIdForOccurrence } = require('../../domain/treatment-plan')
+const { isDeterministicTreatmentEventForOccurrence } = require('../../domain/treatment-plan')
 const {
   buildDayTimeline,
   buildMonthGrid,
@@ -361,13 +361,9 @@ function createTreatmentCalendarPageDefinition(options = {}) {
   }
 
   function convergedCompletion(page, occurrenceId, eventId) {
-    if (eventId !== eventIdForOccurrence(occurrenceId)) return false
     const occurrence = page.data.occurrences.find((item) => item.occurrenceId === occurrenceId)
-    const event = page.data.events.find((item) => item.eventId === eventId && item.deletedAt === null)
-    return Boolean(occurrence
-      && occurrence.state === 'completed'
-      && occurrence.completedEventId === eventId
-      && event)
+    const event = page.data.events.find((item) => item.eventId === eventId)
+    return isDeterministicTreatmentEventForOccurrence(occurrence, event)
   }
 
   return {
@@ -501,6 +497,9 @@ function createTreatmentCalendarPageDefinition(options = {}) {
       const selectedDate = event?.currentTarget?.dataset?.date
       if (!isValidLocalDate(selectedDate)) return
       const selectedParts = parts(selectedDate)
+      if (selectedParts.year !== this.data.year || selectedParts.monthIndex !== this.data.monthIndex) {
+        return this.loadCalendar(selectedDate)
+      }
       renderMonth(this, selectedParts.year, selectedParts.monthIndex, selectedDate)
     },
 

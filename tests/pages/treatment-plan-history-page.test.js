@@ -165,6 +165,20 @@ test('past generated dates begin uncompleted and unselected while today uses onl
   assert.equal(repository.stored.size, 4)
 })
 
+test('not-started plans expose pending logical dates through today without selecting them or including future dates', async () => {
+  const repository = repositoryFor(plan({ planStateAtCreation: 'not-started' }), [
+    occurrence(1, '2026-08-03', 'pending'),
+    occurrence(2, TODAY, 'pending'),
+    occurrence(3, '2026-08-05', 'pending')
+  ])
+  const result = await createTreatmentPlanHistoryController({ repository, today: () => TODAY })
+    .load(PLAN_ID, TODAY)
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.data.rows.map((row) => row.occurrenceId), [OCCURRENCE_1, OCCURRENCE_2])
+  assert.ok(result.data.rows.every((row) => row.selected === false && row.decision === 'undecided'))
+})
+
 test('a pending date kept for later remains reachable from management after the local day rolls over', async () => {
   const repository = realRepository()
   let currentDay = TODAY

@@ -159,8 +159,8 @@ test('confirming one occurrence disables duplicate taps and requests feedback af
   const eventId = eventIdForOccurrence('toc_tpl_plan00001_0001')
   page.loadCalendar = async () => {
     page.setData({
-      events: [{ eventId, deletedAt: null }],
-      occurrences: [{ occurrenceId: 'toc_tpl_plan00001_0001', state: 'completed', completedEventId: eventId }]
+      events: [{ eventId, eventType: 'treatment', localDate: '2026-08-10', deletedAt: null }],
+      occurrences: [{ occurrenceId: 'toc_tpl_plan00001_0001', state: 'completed', actualDate: '2026-08-10', completedEventId: eventId }]
     })
     return { ok: true, data: { planDataState: 'ready' } }
   }
@@ -197,7 +197,10 @@ test('a partially saved completion shows feedback only when successful reload co
     occurrences: [{ occurrenceId, scheduledDate: '2026-08-10', state: 'pending' }]
   })
   converged.loadCalendar = async () => {
-    converged.setData({ events: [{ eventId, deletedAt: null }], occurrences: [{ occurrenceId, state: 'completed', completedEventId: eventId }] })
+    converged.setData({
+      events: [{ eventId, eventType: 'treatment', localDate: '2026-08-10', deletedAt: null }],
+      occurrences: [{ occurrenceId, state: 'completed', actualDate: '2026-08-10', completedEventId: eventId }]
+    })
     return { ok: true, data: { planDataState: 'ready' } }
   }
   await definition.onConfirmOccurrence.call(converged, {
@@ -215,6 +218,32 @@ test('a partially saved completion shows feedback only when successful reload co
   })
   assert.equal(pending.data.petFollow, null)
   assert.match(pending.data.actionError, /已经保存|继续修复/)
+})
+
+test('completion feedback rejects an edited deterministic event with the wrong type or actual date', async () => {
+  const occurrenceId = 'toc_tpl_plan00001_0001'
+  const eventId = eventIdForOccurrence(occurrenceId)
+  for (const eventPatch of [{ eventType: 'medication' }, { localDate: '2026-08-09' }]) {
+    const definition = createTreatmentCalendarPageDefinition({
+      completeTreatmentOccurrence: async () => ({ ok: true, data: { eventId, eventSaved: true, occurrenceCompleted: true } }),
+      now: () => new Date(2026, 7, 10, 9).getTime()
+    })
+    const page = pageFor(definition, {
+      selectedDate: '2026-08-10', today: '2026-08-10',
+      occurrences: [{ occurrenceId, scheduledDate: '2026-08-10', state: 'pending' }]
+    })
+    page.loadCalendar = async () => {
+      page.setData({
+        events: [{ eventId, eventType: 'treatment', localDate: '2026-08-10', deletedAt: null, ...eventPatch }],
+        occurrences: [{ occurrenceId, state: 'completed', actualDate: '2026-08-10', completedEventId: eventId }]
+      })
+      return { ok: true, data: { planDataState: 'ready' } }
+    }
+
+    await definition.onConfirmOccurrence.call(page, { currentTarget: { dataset: { occurrenceId } } })
+    assert.equal(page.data.petFollow, null)
+    assert.match(page.data.actionError, /保存|修复/)
+  }
 })
 
 test('past and needs-review occurrences route to history instead of being completed with today', async () => {
@@ -420,6 +449,99 @@ test('future days can be selected and expose future day mode', () => {
   definition.onDaySelect.call(page, { currentTarget: { dataset: { date: '2026-08-03' } } })
   assert.equal(page.data.selectedDate, '2026-08-03')
   assert.equal(page.data.dayMode, 'future')
+})
+
+test('adjacent-month day selection reloads bounded data for that month while same-month selection stays local', async () => {
+  const definition = createTreatmentCalendarPageDefinition({ now: () => new Date(2026, 11, 15, 9).getTime() })
+  const page = pageFor(definition, {
+    year: 2026, monthIndex: 11, selectedDate: '2026-12-15', today: '2026-12-15', events: [], reminders: [], items: []
+  })
+  const loaded = []
+  page.loadCalendar = async (date) => { loaded.push(date); page.setData({ selectedDate: date, year: Number(date.slice(0, 4)), monthIndex: Number(date.slice(5, 7)) - 1 }) }
+
+  definition.onDaySelect.call(page, { currentTarget: { dataset: { date: '2026-12-20' } } })
+  await definition.onDaySelect.call(page, { currentTarget: { dataset: { date: '2027-01-01' } } })
+
+  assert.deepEqual(loaded, ['2027-01-01'])
+  assert.equal(page.data.selectedDate, '2027-01-01')
+})
+
+test('adjacent-month bounded load displays a long-plan occurrence in the target month', async () => {
+  const occurrenceQueries = []
+  const plan = { planId: 'tpl_longplan01', title: '长期方案', status: 'active' }
+  const occurrence = {
+    occurrenceId: 'toc_tpl_longplan01_0400', planId: plan.planId, sequence: 400,
+    plannedDate: '2027-01-31', scheduledDate: '2027-01-31', actualDate: null,
+    state: 'pending', completedEventId: null, completionSource: null, revision: 1
+  }
+  const definition = createTreatmentCalendarPageDefinition({
+    getJourneyRepository: completeJourneyRepository,
+    getHealthEventRepository: () => ({
+      migrateLegacyJourneyRecords: async () => ({ ok: true, data: { migrated: 0 } }),
+      listHealthEvents: async () => ({ ok: true, data: [] })
+    }),
+    getTreatmentReminderRepository: emptyReminderRepository,
+    getTreatmentPlanRepository: () => ({
+      reconcileCompletedEvents: async () => ({ ok: true, data: { completedIds: [] } }),
+      listPlans: async () => ({ ok: true, data: [plan] }),
+      listOccurrences: async (options) => {
+        occurrenceQueries.push(options)
+        return { ok: true, data: [occurrence] }
+      }
+    }),
+    getPetRepository: () => null,
+    now: () => new Date(2026, 11, 15, 9).getTime()
+  })
+  const page = pageFor(definition, { year: 2026, monthIndex: 11, selectedDate: '2026-12-15', today: '2026-12-15' })
+  page.loadCalendar = definition.loadCalendar
+
+  await definition.onDaySelect.call(page, { currentTarget: { dataset: { date: '2027-01-01' } } })
+
+  assert.equal(occurrenceQueries.length, 1)
+  assert.equal(occurrenceQueries[0].fromDate, '2026-12-28')
+  assert.equal(occurrenceQueries[0].toDate, '2027-02-07')
+  assert.ok(page.data.items.some((item) => item.sourceId === occurrence.occurrenceId))
+  assert.ok(page.data.days.find((day) => day.localDate === '2027-01-31').eventTypes.includes('treatment'))
+})
+
+test('stale adjacent-month response cannot replace the latest anchor', async () => {
+  const occurrenceResolvers = []
+  const occurrenceQueries = []
+  const plan = { planId: 'tpl_longplan01', title: '长期方案', status: 'active' }
+  const repository = {
+    reconcileCompletedEvents: async () => ({ ok: true, data: { completedIds: [] } }),
+    listPlans: async () => ({ ok: true, data: [plan] }),
+    listOccurrences: (options) => {
+      occurrenceQueries.push(options)
+      return new Promise((resolve) => occurrenceResolvers.push({ options, resolve }))
+    }
+  }
+  const definition = createTreatmentCalendarPageDefinition({
+    getJourneyRepository: completeJourneyRepository,
+    getHealthEventRepository: () => ({
+      migrateLegacyJourneyRecords: async () => ({ ok: true, data: { migrated: 0 } }),
+      listHealthEvents: async () => ({ ok: true, data: [] })
+    }),
+    getTreatmentReminderRepository: emptyReminderRepository,
+    getTreatmentPlanRepository: () => repository,
+    getPetRepository: () => null,
+    now: () => new Date(2026, 11, 15, 9).getTime()
+  })
+  const page = pageFor(definition, { year: 2026, monthIndex: 11, selectedDate: '2026-12-15', today: '2026-12-15' })
+  page.loadCalendar = definition.loadCalendar
+
+  const january = definition.onDaySelect.call(page, { currentTarget: { dataset: { date: '2027-01-01' } } })
+  const november = definition.onDaySelect.call(page, { currentTarget: { dataset: { date: '2026-11-30' } } })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(occurrenceResolvers.length, 2)
+  occurrenceResolvers[1].resolve({ ok: true, data: [] })
+  await november
+  occurrenceResolvers[0].resolve({ ok: true, data: [] })
+  await january
+
+  assert.equal(occurrenceQueries[0].fromDate, '2026-12-28')
+  assert.equal(occurrenceQueries[0].toDate, '2027-02-07')
+  assert.equal(page.data.selectedDate, '2026-11-30')
 })
 
 test('stale page loads cannot replace the latest response', async () => {

@@ -261,9 +261,20 @@ function isHistoryReviewableOccurrence(occurrence, options = {}) {
   const today = validateLocalDate(options.today) ? options.today : null
   if (occurrence.state === 'needs-review') return !today || occurrence.plannedDate <= today
   return occurrence.state === 'pending'
-    && options.includePending === true
     && Boolean(today)
     && occurrence.plannedDate <= today
+}
+
+function isDeterministicTreatmentEventForOccurrence(occurrence, event) {
+  if (!occurrence || occurrence.state !== 'completed' || !validateLocalDate(occurrence.actualDate)) return false
+  const deterministicId = eventIdForOccurrence(occurrence.occurrenceId)
+  return typeof deterministicId === 'string'
+    && occurrence.completedEventId === deterministicId
+    && Boolean(event)
+    && event.deletedAt === null
+    && event.eventType === 'treatment'
+    && event.eventId === deterministicId
+    && event.localDate === occurrence.actualDate
 }
 
 function compareDuplicateOccurrencePriority(left, right) {
@@ -340,6 +351,7 @@ module.exports = {
   createTreatmentPlan,
   eventIdForOccurrence,
   isHistoryReviewableOccurrence,
+  isDeterministicTreatmentEventForOccurrence,
   isStoredTreatmentOccurrence,
   isStoredTreatmentPlan,
   occurrenceIdFor,

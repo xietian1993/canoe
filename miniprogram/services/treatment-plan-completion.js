@@ -1,4 +1,4 @@
-const { eventIdForOccurrence } = require('../domain/treatment-plan')
+const { eventIdForOccurrence, isDeterministicTreatmentEventForOccurrence } = require('../domain/treatment-plan')
 const { validateLocalDate } = require('../domain/treatment-schedule')
 
 const COMPLETION_SOURCES = new Set(['today', 'history-backfill'])
@@ -187,6 +187,9 @@ async function completeTreatmentOccurrence(input, dependencies = {}) {
     const eventInput = buildTreatmentHealthEvent(planResult.data, occurrence.actualDate, now)
     const ensured = await ensureCompletedEvent(healthEvents, eventId, eventInput, now)
     if (!ensured?.ok) return ensured || failure('HEALTH_EVENT_WRITE_FAILED', '治疗记录没有修复成功，请再试一次。')
+    if (!isDeterministicTreatmentEventForOccurrence(occurrence, ensured.data.event)) {
+      return failure('EVENT_CONFLICT', '对应安排已有无法安全复用的记录，请返回日历查看。')
+    }
     const pet = repository(dependencies, ['pet', 'petRepository'])
     const petResult = ensured.data.created && pet && typeof pet.registerPetRecord === 'function'
       ? await pet.registerPetRecord(eventId)
