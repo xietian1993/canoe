@@ -347,6 +347,67 @@ test('partial update repair converges to the same moved-row transition as normal
   assert.equal(flaky.get(TREATMENT_PLAN_STORAGE_KEYS.recovery), undefined)
 })
 
+test('repair preserves later user cancellations inside and beyond its rolling snapshot', async () => {
+  const flaky = createFlakyOccurrenceStorage({
+    'canoe:v1:consent': { accepted: true, version: 'v1', updatedAt: 1 }
+  })
+  const repo = repositoryWith(flaky.storage)
+  const plan = (await repo.createPlan(longDailyPlan(), { today: '2026-08-04' })).data.plan
+  const first = (await repo.getOccurrence(`toc_${plan.planId}_0001`)).data
+  flaky.failNextOccurrenceWrite()
+
+  const partial = await repo.updatePlan(plan.planId, {
+    ...longDailyPlan(),
+    title: '医院治疗安排（已核对）'
+  }, plan.revision, { today: '2026-08-04' })
+  assert.equal(partial.error.code, 'PLAN_UPDATE_PARTIAL')
+  assert.equal(flaky.get(TREATMENT_PLAN_STORAGE_KEYS.recovery).occurrences.length, 90)
+
+  const cancelledFirst = await repo.setOccurrenceState(first.occurrenceId, 'cancelled', first.revision)
+  assert.equal(cancelledFirst.ok, true)
+  const rolled = await repo.listOccurrences({
+    planId: plan.planId,
+    today: '2026-08-04',
+    fromDate: '2027-01-01',
+    toDate: '2027-01-01',
+    includeInactive: true
+  })
+  const sequence151 = rolled.data.find((item) => item.sequence === 151)
+  assert.equal(sequence151.occurrenceId, `toc_${plan.planId}_0151`)
+  const cancelled151 = await repo.setOccurrenceState(sequence151.occurrenceId, 'cancelled', sequence151.revision)
+  assert.equal(cancelled151.ok, true)
+
+  const repaired = await repo.repairPlanWrite(partial.data.recovery)
+  assert.equal(repaired.ok, true)
+  assert.deepEqual(repaired.data.occurrences
+    .filter((item) => item.state === 'cancelled')
+    .map((item) => item.sequence), [1, 151])
+
+  const afterRepair = flaky.get(TREATMENT_PLAN_STORAGE_KEYS.occurrences)
+  const repeatedRepair = await repo.repairPlanWrite(partial.data.recovery)
+  assert.equal(repeatedRepair.error.code, 'NOT_FOUND')
+  assert.deepEqual(flaky.get(TREATMENT_PLAN_STORAGE_KEYS.occurrences), afterRepair)
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const listed = await repo.listOccurrences({
+      planId: plan.planId,
+      today: '2026-08-04',
+      fromDate: '2027-01-01',
+      toDate: '2027-01-01',
+      includeInactive: true
+    })
+    assert.deepEqual(listed.data.map((item) => ({
+      occurrenceId: item.occurrenceId,
+      sequence: item.sequence,
+      state: item.state
+    })), [{
+      occurrenceId: `toc_${plan.planId}_0151`,
+      sequence: 151,
+      state: 'cancelled'
+    }])
+  }
+})
+
 test('durable edit recovery safely converges after a status-only plan mutation', async () => {
   const flaky = createFlakyOccurrenceStorage({
     'canoe:v1:consent': { accepted: true, version: 'v1', updatedAt: 1 }

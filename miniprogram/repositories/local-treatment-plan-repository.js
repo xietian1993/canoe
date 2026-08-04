@@ -70,6 +70,10 @@ function isCelebrationMap(value) {
   ))
 }
 
+function isTerminalOccurrence(occurrence) {
+  return ['completed', 'skipped', 'cancelled'].includes(occurrence.state)
+}
+
 const RECOVERY_FIELDS = Object.freeze([
   'schemaVersion', 'kind', 'planId', 'expectedRevision', 'plan', 'occurrences', 'createdAt'
 ])
@@ -443,11 +447,11 @@ function createLocalTreatmentPlanRepository(options = {}) {
       const reconciled = record.occurrences.map((intended) => {
         const current = currentById.get(intended.occurrenceId)
         if (!current) return intended
-        if (['completed', 'skipped'].includes(current.state) || current.revision >= intended.revision) return current
+        if (isTerminalOccurrence(current) || current.revision >= intended.revision) return current
         return intended
       })
       for (const current of currentById.values()) {
-        if (!intendedIds.has(current.occurrenceId) && ['completed', 'skipped'].includes(current.state)) reconciled.push(current)
+        if (!intendedIds.has(current.occurrenceId) && isTerminalOccurrence(current)) reconciled.push(current)
       }
       const nextOccurrences = state.data.occurrences
         .filter((item) => item.planId !== record.planId)
