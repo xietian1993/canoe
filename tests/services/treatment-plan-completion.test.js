@@ -1,0 +1,191 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+
+const {
+  completeTreatmentOccurrence,
+  backfillTreatmentOccurrences,
+  reconcileTreatmentCompletions
+} = require('../../miniprogram/services/treatment-plan-completion')
+const { eventIdForOccurrence } = require('../../miniprogram/domain/treatment-plan')
+
+const NOW = new Date(2026, 7, 4, 8, 15).getTime()
+const OCCURRENCE_ID = 'toc_tpl_plan00001_0001'
+const PLAN = {
+  planId: 'tpl_plan00001',
+  title: '用户输入的方案名称',
+  stageId: 'radio-chemo-adjuvant'
+}
+
+function occurrence(occurrenceId = OCCURRENCE_ID, overrides = {}) {
+  return {
+    occurrenceId,
+    planId: PLAN.planId,
+    scheduledDate: '2026-08-04',
+    state: 'pending',
+    revision: 1,
+    ...overrides
+  }
+}
+
+function success(data) {
+  return { ok: true, data }
+}
+
+function failure(code) {
+  return { ok: false, error: { code } }
+}
+
+function dependencies(options = {}) {
+  const healthCalls = []
+  const planCalls = { completeOccurrence: [] }
+  const savedEvents = new Map()
+  const occurrences = new Map([
+    [OCCURRENCE_ID, occurrence()],
+    ['toc_tpl_plan00001_0002', occurrence('toc_tpl_plan00001_0002', { scheduledDate: '2026-07-22' })]
+  ])
+  if (options.existingEvent) {
+    savedEvents.set(options.existingEvent, {
+      eventId: options.existingEvent,
+      eventType: 'treatment',
+      localDate: '2026-08-04'
+    })
+  }
+
+  const result = {
+    treatmentPlans: {
+      async getOccurrence(occurrenceId) {
+        return occurrences.has(occurrenceId) ? success(occurrences.get(occurrenceId)) : failure('NOT_FOUND')
+      },
+      async getPlan(planId) {
+        return planId === PLAN.planId ? success(PLAN) : failure('NOT_FOUND')
+      },
+      async completeOccurrence(occurrenceId, actualDate, eventId, completionSource, revision) {
+        planCalls.completeOccurrence.push({ occurrenceId, actualDate, eventId, completionSource, revision })
+        if (options.failOccurrenceWrite || (options.failIds || []).includes(occurrenceId)) return failure('STORAGE_WRITE_FAILED')
+        const current = occurrences.get(occurrenceId)
+        occurrences.set(occurrenceId, {
+          ...current,
+          state: 'completed',
+          actualDate,
+          completedEventId: eventId,
+          completionSource,
+          revision: revision + 1
+        })
+        return success(occurrences.get(occurrenceId))
+      }
+    },
+    healthEvents: {
+      async getHealthEvent(eventId) {
+        return savedEvents.has(eventId) ? success(savedEvents.get(eventId)) : failure('NOT_FOUND')
+      },
+      async createHealthEvent(input, createOptions) {
+        healthCalls.push({ input, options: createOptions })
+        const existing = savedEvents.get(createOptions.eventId)
+        if (existing) return success(existing)
+        const event = { ...input, eventId: createOptions.eventId }
+        savedEvents.set(event.eventId, event)
+        return success(event)
+      }
+    },
+    pet: {
+      async registerPetRecord() {
+        return options.failPetWrite ? failure('STORAGE_WRITE_FAILED') : success({})
+      }
+    },
+    now: () => NOW,
+    healthCalls,
+    planCalls,
+    savedEvents
+  }
+  return result
+}
+
+test('writes one deterministic treatment event before completing the occurrence', async () => {
+  const deps = dependencies()
+  const result = await completeTreatmentOccurrence({
+    occurrenceId: OCCURRENCE_ID,
+    actualDate: '2026-08-04',
+    completionSource: 'today'
+  }, deps)
+
+  assert.equal(result.ok, true)
+  assert.equal(deps.healthCalls[0].options.eventId, eventIdForOccurrence(OCCURRENCE_ID))
+  assert.equal(deps.healthCalls[0].input.eventType, 'treatment')
+  assert.equal(deps.healthCalls[0].input.items[0].labelSnapshot, PLAN.title)
+  assert.equal(deps.healthCalls[0].input.localTime, '08:15')
+  assert.equal(deps.planCalls.completeOccurrence[0].eventId, deps.healthCalls[0].options.eventId)
+})
+
+test('returns eventSaved when occurrence update fails and retry creates no duplicate', async () => {
+  const input = { occurrenceId: OCCURRENCE_ID, actualDate: '2026-08-04', completionSource: 'today' }
+  const firstDeps = dependencies({ failOccurrenceWrite: true })
+  const first = await completeTreatmentOccurrence(input, firstDeps)
+  assert.equal(first.ok, false)
+  assert.equal(first.data.eventSaved, true)
+
+  const retryDeps = dependencies({ existingEvent: first.data.eventId })
+  const second = await completeTreatmentOccurrence(input, retryDeps)
+  assert.equal(second.ok, true)
+  assert.equal(firstDeps.healthCalls.length + retryDeps.healthCalls.length, 1)
+})
+
+test('backfill keeps successful rows and reports failed dates for retry', async () => {
+  const result = await backfillTreatmentOccurrences({
+    entries: [
+      { occurrenceId: OCCURRENCE_ID, actualDate: '2026-07-01' },
+      { occurrenceId: 'toc_tpl_plan00001_0002', actualDate: '2026-07-22' }
+    ]
+  }, dependencies({ failIds: ['toc_tpl_plan00001_0002'] }))
+
+  assert.deepEqual(result.data.completedIds, [OCCURRENCE_ID])
+  assert.deepEqual(result.data.failedIds, ['toc_tpl_plan00001_0002'])
+  assert.deepEqual(result.data.failedDates, ['2026-07-22'])
+})
+
+test('keeps a pet growth persistence failure non-blocking after the health event is saved', async () => {
+  const result = await completeTreatmentOccurrence({
+    occurrenceId: OCCURRENCE_ID,
+    actualDate: '2026-08-04',
+    completionSource: 'today'
+  }, dependencies({ failPetWrite: true }))
+
+  assert.equal(result.ok, true)
+  assert.equal(result.data.eventSaved, true)
+  assert.equal(result.data.petRegistered, false)
+})
+
+test('uses local noon for a historical treatment record', async () => {
+  const deps = dependencies()
+  const result = await completeTreatmentOccurrence({
+    occurrenceId: OCCURRENCE_ID,
+    actualDate: '2026-08-03',
+    completionSource: 'history-backfill'
+  }, deps)
+
+  assert.equal(result.ok, true)
+  assert.equal(deps.healthCalls[0].input.localTime, '12:00')
+})
+
+test('reconciliation passes only active deterministic treatment records to the plan repository', async () => {
+  const reconciled = []
+  const result = await reconcileTreatmentCompletions({
+    healthEvents: {
+      async listHealthEvents() {
+        return success([
+          { eventId: eventIdForOccurrence(OCCURRENCE_ID), eventType: 'treatment', localDate: '2026-08-04', deletedAt: null },
+          { eventId: 'evt_20260804_a123456789', eventType: 'treatment', localDate: '2026-08-04', deletedAt: null },
+          { eventId: eventIdForOccurrence('toc_tpl_plan00001_0002'), eventType: 'treatment', localDate: '2026-08-04', deletedAt: NOW }
+        ])
+      }
+    },
+    treatmentPlans: {
+      async reconcileCompletedEvents(events) {
+        reconciled.push(...events)
+        return success({ completedIds: [OCCURRENCE_ID] })
+      }
+    }
+  })
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(reconciled.map((event) => event.eventId), [eventIdForOccurrence(OCCURRENCE_ID)])
+})
