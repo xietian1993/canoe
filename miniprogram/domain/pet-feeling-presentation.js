@@ -50,7 +50,7 @@ function latestEncouragementShownAt(entries, now) {
   const unpackedEntries = unpackCompleteReplyHistoryEntries(entries)
   if (!unpackedEntries) return null
   return unpackedEntries
-    .filter((entry) => isNegativeEncouragementReplyId(entry.replyId) && entry.shownAt <= now)
+    .filter((entry) => isNegativeEncouragementReplyId(entry.replyId))
     .reduce((latest, entry) => Math.max(latest, entry.shownAt), -1)
 }
 

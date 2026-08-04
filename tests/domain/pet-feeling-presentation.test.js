@@ -92,6 +92,16 @@ test('encouragement becomes eligible exactly six hours after its last history en
   }), true)
 })
 
+test('a future encouragement timestamp stays inside cooldown after clock rollback', () => {
+  assert.equal(shouldShowNegativeEncouragement({
+    feelingId: 'sad', successfulInteractionCount: 3, sessionShown: false,
+    dialogueHistory: {
+      entries: [{ replyId: 'pe-negative-shared-1', shownAt: NOW + 1 }]
+    },
+    now: NOW
+  }), false)
+})
+
 test('packed history entries participate in the six-hour encouragement cooldown', () => {
   const shownAt = NOW - 60 * 60 * 1000
   const packed = `seen_v2_${shownAt.toString(36)}-pe-negative-shared-2`

@@ -45,6 +45,12 @@ const {
   CALENDAR_ROUTE = "/pages/treatment-calendar/treatment-calendar",
   RECORD_ROUTE = "/pages/treatment-record/treatment-record",
   PET_PROFILE_ROUTE = "/pages/pet-profile/pet-profile",
+  PET_HOME_INTERACTION_TYPES = new Set([
+    "tap",
+    "long-press",
+    "stroke",
+    "item",
+  ]),
   PET_REACTIONS = {
     "tap:head": {
       motion: "gentle-nod",
@@ -334,14 +340,7 @@ function createPetHomeController(options = {}) {
             now: currentTime,
           },
         );
-        replyResult.ok &&
-          ((reply = replyResult.data),
-          await invoke(
-            petRepository,
-            "recordReply",
-            [reply.replyId],
-            "这次回应暂时没有记录。",
-          ));
+        replyResult.ok && (reply = replyResult.data);
       }
       return {
         ok: !0,
@@ -419,8 +418,21 @@ function createCompanionPageDefinition(options = {}) {
     const state = page._petInteractionState;
     return Boolean(state && state.phase && "idle" !== state.phase);
   }
+  function applyPetPose(page, patch) {
+    if (patch.motion && "breathe" !== patch.motion) {
+      const motionRun = nextPetMotionRun(page);
+      page._petMotionRun = motionRun;
+      page.setData({
+        ...patch,
+        motionRun: motionRun,
+      });
+      return;
+    }
+    page._petMotionRun = null;
+    page.setData(patch);
+  }
   function restorePetBase(page, patch = {}) {
-    page.setData({
+    applyPetPose(page, {
       ...patch,
       motion: "breathe",
       expression: page.data.baseExpression || "neutral",
@@ -458,7 +470,6 @@ function createCompanionPageDefinition(options = {}) {
   }
   function resetPetInteractionWithoutReply(page) {
     page._petInteractionState = dismissPetInteraction();
-    page._petMotionRun = null;
     restorePetBase(page, {
       reply: null,
       replyVisible: !1,
@@ -719,34 +730,42 @@ function createCompanionPageDefinition(options = {}) {
           viewState: "loading",
           errorMessage: "",
         }));
+      const petRepository = getPet();
       const result = await createPetHomeController({
         journeyRepository: getJourney(),
         healthRepository: getHealth(),
         reminderRepository: getReminders(),
-        petRepository: getPet(),
+        petRepository: petRepository,
         now: now,
       }).load({
         includeWelcome: !this._welcomed,
       });
-      token === this._loadToken &&
-        (result.ok
-          ? result.data.redirectToOnboarding
-            ? reLaunch({
-                url: "/pages/onboarding/onboarding",
-              })
-            : (result.data.reply && (this._welcomed = !0),
-              this.applyPetHomeView(result.data))
-          : this.setData({
-              viewState: "error",
-              errorMessage: result.error.message,
-            }));
+      if (token !== this._loadToken) return;
+      if (!result.ok)
+        return void this.setData({
+          viewState: "error",
+          errorMessage: result.error.message,
+        });
+      if (result.data.redirectToOnboarding)
+        return void reLaunch({
+          url: "/pages/onboarding/onboarding",
+        });
+      result.data.reply && (this._welcomed = !0);
+      this.applyPetHomeView(result.data);
+      if (result.data.reply)
+        await invoke(
+          petRepository,
+          "recordReply",
+          [result.data.reply.replyId],
+          "这次回应暂时没有记录。",
+        );
     },
     applyPetHomeView(home) {
       const rewards = Array.isArray(home.rewards) ? home.rewards : [],
         tasks = Array.isArray(home.tasks) ? home.tasks : [],
         profile = home.profile || {},
         keepInteraction = activePetInteraction(this);
-      this.setData({
+      const patch = {
         ...home,
         nickname: profile.nickname || this.data.nickname,
         reducedMotion: Boolean(profile.reducedMotion),
@@ -769,7 +788,8 @@ function createCompanionPageDefinition(options = {}) {
         syncNotice: home.syncPending ? "成长记录稍后会自动补齐。" : "",
         viewState: "ready",
         errorMessage: "",
-      });
+      };
+      keepInteraction ? this.setData(patch) : applyPetPose(this, patch);
     },
     onRetry() {
       this.loadPetHome();
@@ -805,7 +825,7 @@ function createCompanionPageDefinition(options = {}) {
         result.data,
         { saveNotice: "" },
       );
-      this.setData({
+      applyPetPose(this, {
         expression: presentation.expression,
         motion:
           "concerned" === presentation.expression
@@ -835,7 +855,7 @@ function createCompanionPageDefinition(options = {}) {
       if ("record-event" !== intent) {
         if ("share-feeling" !== intent)
           return "today-plan" === intent
-            ? (this.setData({
+            ? (applyPetPose(this, {
                 showFeelings: !1,
                 motion: "look-task",
                 expression: "soft",
@@ -843,7 +863,7 @@ function createCompanionPageDefinition(options = {}) {
               void (await showReply(this, intent, this.data.tasks[0] || {})))
             : void (
                 "quiet" === intent &&
-                (this.setData({
+                (applyPetPose(this, {
                   showFeelings: !1,
                   motion: "curl",
                   expression: "quiet",
@@ -852,7 +872,7 @@ function createCompanionPageDefinition(options = {}) {
                   feelingId: "quiet",
                 }))
               );
-        this.setData({
+        applyPetPose(this, {
           showFeelings: !0,
           motion: "listen",
           expression: "soft",
@@ -865,7 +885,7 @@ function createCompanionPageDefinition(options = {}) {
     onPrepareTask(event) {
       const reminderId = event?.currentTarget?.dataset?.reminderId;
       this.data.tasks.some((item) => item.reminderId === reminderId) &&
-        this.setData({
+        applyPetPose(this, {
           expandedTaskId:
             this.data.expandedTaskId === reminderId ? "" : reminderId,
           motion: "look-task",
@@ -906,7 +926,7 @@ function createCompanionPageDefinition(options = {}) {
                 history.data.snoozedReminders,
               )
             : this.data.tasks.filter((item) => item.reminderId !== reminderId);
-      this.setData({
+      applyPetPose(this, {
         tasks: tasks,
         expandedTaskId: "",
         saveNotice: "已收好，明天再看。",
@@ -927,7 +947,11 @@ function createCompanionPageDefinition(options = {}) {
     },
     handlePetInteraction(value) {
       const normalized = normalizePetInteraction(value);
-      if (!normalized) return;
+      if (
+        !normalized ||
+        !PET_HOME_INTERACTION_TYPES.has(normalized.interactionType)
+      )
+        return;
       if (
         "item" === normalized.interactionType &&
         !this.data.unlockedItems.includes(normalized.itemId)
@@ -954,11 +978,9 @@ function createCompanionPageDefinition(options = {}) {
     },
     async onPetMotionEnd(event) {
       const motionRun = event?.detail?.motionRun;
+      if (!Number.isSafeInteger(this._petMotionRun)) return;
       if (Number.isInteger(motionRun)) {
-        const expectedRun = Number.isSafeInteger(this._petMotionRun)
-          ? this._petMotionRun
-          : this.data.motionRun;
-        if (motionRun !== expectedRun) return;
+        if (motionRun !== this._petMotionRun) return;
       }
       const completed = completePetMotion(this._petInteractionState);
       if (
@@ -981,8 +1003,11 @@ function createCompanionPageDefinition(options = {}) {
           return;
         return showPetInteractionReply(this, current.active, promotedRun);
       }
-      "quiet" !== completed.phase &&
-        ((this._petInteractionState = dismissPetInteraction()),
+      if ("quiet" === completed.phase) {
+        this._petMotionRun = null;
+        return;
+      }
+      ((this._petInteractionState = dismissPetInteraction()),
         restorePetBase(this));
     },
     onStrokePet() {
