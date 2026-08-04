@@ -810,6 +810,120 @@ test('queued interactions restart the same finite motion with a new run token', 
   assert.equal(page._petInteractionState.phase, 'idle')
 })
 
+test('queued promotion declares its new run before an old run can complete it and starts once', async () => {
+  let resolveFirstHistory
+  let historyReads = 0
+  let promotion
+  let duplicateCompletion
+  let phaseAfterDuplicate
+  const selected = []
+  const firstHistory = new Promise((resolve) => { resolveFirstHistory = resolve })
+  const { page } = interactionPage({
+    selectInteractionReply: (context) => {
+      selected.push(`${context.interactionType}:${context.hitZone}`)
+      return {
+        ok: true,
+        data: { replyId: `queued-run-${selected.length}`, fragmentIds: ['fixture'], text: '小舟，我在这里。' }
+      }
+    },
+    getPetRepository: () => ({
+      getDialogueHistory: () => {
+        historyReads += 1
+        return historyReads === 1
+          ? firstHistory
+          : Promise.resolve({ ok: true, data: { entries: [], snoozedReminders: [] } })
+      },
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+  page.setData = function setData(patch) {
+    Object.assign(this.data, patch)
+    if (patch.motionRun === 1 && !promotion) {
+      promotion = this.onPetMotionEnd({ detail: { motionRun: 1 } })
+      duplicateCompletion = this.onPetMotionEnd({ detail: { motionRun: 1 } })
+      phaseAfterDuplicate = this._petInteractionState.phase
+    }
+  }
+
+  const first = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'head', itemId: null, direction: null
+  })
+  page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'body', itemId: null, direction: null
+  })
+  resolveFirstHistory({ ok: true, data: { entries: [], snoozedReminders: [] } })
+  await first
+  await Promise.all([promotion, duplicateCompletion])
+
+  assert.equal(phaseAfterDuplicate, 'reacting')
+  assert.deepEqual(selected, ['tap:head', 'tap:body'])
+  assert.equal(page.data.motionRun, 2)
+  assert.equal(page._petInteractionState.phase, 'reacting')
+  assert.equal(page._petInteractionState.active.hitZone, 'body')
+})
+
+async function assertQueuedPromotionCancellation(lifecycleMethod) {
+  let resolveFirstHistory
+  let historyReads = 0
+  let promotion
+  let writes = 0
+  const firstHistory = new Promise((resolve) => { resolveFirstHistory = resolve })
+  const { page } = interactionPage({
+    selectInteractionReply: (context) => ({
+      ok: true,
+      data: { replyId: `cancel-${context.hitZone}`, fragmentIds: ['fixture'], text: '小舟，我在这里。' }
+    }),
+    getPetRepository: () => ({
+      getDialogueHistory: () => {
+        historyReads += 1
+        return historyReads === 1
+          ? firstHistory
+          : Promise.resolve({ ok: true, data: { entries: [], snoozedReminders: [] } })
+      },
+      recordReply: async () => { writes += 1; return { ok: true, data: {} } }
+    })
+  })
+  Object.assign(page.data, {
+    selectedFeelingId: 'sad', baseExpression: 'concerned', expression: 'concerned'
+  })
+  page.setData = function setData(patch) {
+    Object.assign(this.data, patch)
+    if (patch.motionRun === 1 && !promotion) {
+      promotion = this.onPetMotionEnd({ detail: { motionRun: 1 } })
+      this[lifecycleMethod]()
+    }
+  }
+
+  const first = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'head', itemId: null, direction: null
+  })
+  page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'body', itemId: null, direction: null
+  })
+  resolveFirstHistory({ ok: true, data: { entries: [], snoozedReminders: [] } })
+  await first
+  await promotion
+
+  assert.equal(page._petInteractionState.phase, 'idle')
+  assert.equal(page.data.reply, null)
+  assert.equal(page.data.replyVisible, false)
+  assert.equal(page.data.motion, 'breathe')
+  assert.equal(page.data.expression, 'concerned')
+  assert.equal(writes, 0)
+}
+
+test('dismiss during queued promotion prevents its awaited continuation from reviving the reply', async () => {
+  await assertQueuedPromotionCancellation('onDismissReply')
+})
+
+test('hide during queued promotion prevents its awaited continuation from reviving the reply', async () => {
+  await assertQueuedPromotionCancellation('onHide')
+})
+
+test('unload during queued promotion prevents its awaited continuation from reviving the reply', async () => {
+  await assertQueuedPromotionCancellation('onUnload')
+})
+
 test('reduced motion drains queued same-motion interactions once per run token', async () => {
   const selected = []
   const { page } = interactionPage({
@@ -1014,6 +1128,59 @@ test('a throwing interaction selector resets deterministically and permits the n
   assert.equal(page.data.motion, 'smile')
   assert.equal(page.data.replyVisible, true)
   assert.equal(writes, 1)
+})
+
+async function assertPendingOrdinaryCannotOverwritePet(ordinaryHistoryResult) {
+  let resolveOrdinaryHistory
+  let historyReads = 0
+  const writes = []
+  const ordinaryHistory = new Promise((resolve) => { resolveOrdinaryHistory = resolve })
+  const { page } = interactionPage({
+    selectInteractionReply: () => ({
+      ok: true,
+      data: { replyId: 'pet-wins', fragmentIds: ['fixture'], text: '小舟，宠物回应。' }
+    }),
+    getPetRepository: () => ({
+      getDialogueHistory: () => {
+        historyReads += 1
+        return historyReads === 1
+          ? ordinaryHistory
+          : Promise.resolve({ ok: true, data: { entries: [], snoozedReminders: [] } })
+      },
+      recordReply: async (replyId) => { writes.push(replyId); return { ok: true, data: {} } }
+    })
+  })
+  Object.assign(page.data, {
+    selectedFeelingId: 'sad', baseExpression: 'concerned', expression: 'concerned'
+  })
+
+  const ordinary = page.onIntentSelect({ currentTarget: { dataset: { intent: 'today-plan' } } })
+  await page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'body', itemId: null, direction: null
+  })
+  const petReply = page.data.reply
+  resolveOrdinaryHistory(ordinaryHistoryResult)
+  await ordinary
+
+  assert.equal(page._petInteractionState.phase, 'reacting')
+  assert.equal(page.data.reply, petReply)
+  assert.equal(page.data.reply.replyId, 'pet-wins')
+  assert.equal(page.data.replyVisible, true)
+  assert.equal(page.data.motion, 'smile')
+  assert.equal(page.data.expression, 'happy')
+  assert.deepEqual(writes, ['pet-wins'])
+}
+
+test('a pending ordinary read failure cannot hide a newer completed pet interaction', async () => {
+  await assertPendingOrdinaryCannotOverwritePet({
+    ok: false, error: { code: 'STORAGE_READ_FAILED', message: 'read failed' }
+  })
+})
+
+test('a pending ordinary reply success cannot overwrite or record after a pet interaction takes ownership', async () => {
+  await assertPendingOrdinaryCannotOverwritePet({
+    ok: true, data: { entries: [], snoozedReminders: [] }
+  })
 })
 
 test('pet interaction still runs while an ordinary reply history write is pending', async () => {

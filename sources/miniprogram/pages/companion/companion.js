@@ -407,6 +407,16 @@ function createCompanionPageDefinition(options = {}) {
   function currentReplyRevision(page, revision) {
     return revision === (page._replyRevision || 0);
   }
+  function currentReplyWork(page, revision, ordinaryRevision, interaction) {
+    return (
+      currentReplyRevision(page, revision) &&
+      (interaction || ordinaryRevision === (page._ordinaryReplyRevision || 0))
+    );
+  }
+  function invalidateOrdinaryReplies(page) {
+    page._ordinaryReplyRevision = (page._ordinaryReplyRevision || 0) + 1;
+    page._replyPromise = null;
+  }
   function invalidatePendingReplies(page) {
     page._replyRevision = (page._replyRevision || 0) + 1;
     page._replyPromise = null;
@@ -436,7 +446,8 @@ function createCompanionPageDefinition(options = {}) {
     const interaction = extras.interaction,
       guard = interaction ? "_petInteractionPromise" : "_replyPromise";
     if (page[guard]) return page[guard];
-    const revision = page._replyRevision || 0;
+    const revision = page._replyRevision || 0,
+      ordinaryRevision = page._ordinaryReplyRevision || 0;
     const pending = (async () => {
       const repository = getPet(),
         history = await invoke(
@@ -445,7 +456,8 @@ function createCompanionPageDefinition(options = {}) {
           [],
           "暂时没能读取陪伴记录。",
         );
-      if (!currentReplyRevision(page, revision)) return null;
+      if (!currentReplyWork(page, revision, ordinaryRevision, interaction))
+        return null;
       if (!history.ok) {
         resetReplyWithoutSelection(page, interaction);
         return null;
@@ -483,7 +495,8 @@ function createCompanionPageDefinition(options = {}) {
             return null;
           }
         })();
-      if (!currentReplyRevision(page, revision)) return null;
+      if (!currentReplyWork(page, revision, ordinaryRevision, interaction))
+        return null;
       if (!result || !result.ok) {
         resetReplyWithoutSelection(page, interaction);
         return null;
@@ -500,7 +513,8 @@ function createCompanionPageDefinition(options = {}) {
             }
           : {}),
       });
-      if (!currentReplyRevision(page, revision)) return null;
+      if (!currentReplyWork(page, revision, ordinaryRevision, interaction))
+        return null;
       return {
         repository: repository,
         replyId: result.data.replyId,
@@ -510,7 +524,11 @@ function createCompanionPageDefinition(options = {}) {
     let selected;
     try {
       selected = await pending;
-      if (!selected || !currentReplyRevision(page, revision)) return;
+      if (
+        !selected ||
+        !currentReplyWork(page, revision, ordinaryRevision, interaction)
+      )
+        return;
       if (!interaction && selected) {
         return await invoke(
           selected.repository,
@@ -522,10 +540,14 @@ function createCompanionPageDefinition(options = {}) {
     } finally {
       page[guard] === pending && (page[guard] = null);
     }
-    if (!selected || !currentReplyRevision(page, revision)) return;
+    if (
+      !selected ||
+      !currentReplyWork(page, revision, ordinaryRevision, interaction)
+    )
+      return;
     const previousWrite = page._petReplyWritePromise || Promise.resolve(),
       write = previousWrite.then(() =>
-        currentReplyRevision(page, revision)
+        currentReplyWork(page, revision, ordinaryRevision, interaction)
           ? invoke(
               selected.repository,
               "recordReply",
@@ -542,12 +564,14 @@ function createCompanionPageDefinition(options = {}) {
         (page._petReplyWritePromise = null);
     }
   }
-  function showPetInteractionReply(page, interaction) {
-    const motionRun = nextPetMotionRun(page);
-    page._petMotionRun = motionRun;
+  function showPetInteractionReply(page, interaction, motionRun) {
+    const declaredRun = Number.isSafeInteger(motionRun)
+      ? motionRun
+      : nextPetMotionRun(page);
+    page._petMotionRun = declaredRun;
     return showReply(page, null, {
       interaction: interaction,
-      motionRun: motionRun,
+      motionRun: declaredRun,
     });
   }
   return {
@@ -818,6 +842,7 @@ function createCompanionPageDefinition(options = {}) {
         interactionId(current.active) === interactionId(normalized)
       )
         return this._petInteractionPromise;
+      invalidateOrdinaryReplies(this);
       const waitingForMotion =
         "reacting" === current.phase && Boolean(current.active);
       return (
@@ -842,11 +867,23 @@ function createCompanionPageDefinition(options = {}) {
       if (
         ((this._petInteractionState = completed),
         "reacting" === completed.phase && completed.active)
-      )
-        return (
-          this._petInteractionPromise && (await this._petInteractionPromise),
-          showPetInteractionReply(this, completed.active)
-        );
+      ) {
+        const revision = this._replyRevision || 0,
+          activeId = interactionId(completed.active),
+          promotedRun = nextPetMotionRun(this),
+          pending = this._petInteractionPromise;
+        this._petMotionRun = promotedRun;
+        pending && (await pending);
+        const current = this._petInteractionState;
+        if (
+          !currentReplyRevision(this, revision) ||
+          "reacting" !== current?.phase ||
+          interactionId(current.active) !== activeId ||
+          this._petMotionRun !== promotedRun
+        )
+          return;
+        return showPetInteractionReply(this, current.active, promotedRun);
+      }
       "quiet" !== completed.phase &&
         ((this._petInteractionState = dismissPetInteraction()),
         restorePetBase(this));
