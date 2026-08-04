@@ -187,6 +187,7 @@ test('rejects a reused deterministic event that is inactive, incompatible, malfo
     { eventId, eventType: 'treatment', localDate: '2026-08-04', deletedAt: NOW },
     { eventId, eventType: 'medication', localDate: '2026-08-04', deletedAt: null },
     { eventId, eventType: 'treatment', localDate: 'invalid', deletedAt: null },
+    { eventId, eventType: 'treatment', localDate: '2026-08-03', deletedAt: null },
     { eventId, eventType: 'treatment', localDate: '2026-08-05', deletedAt: null }
   ]
 
@@ -225,6 +226,23 @@ test('rejects an unsafe deterministic event returned by a racing create operatio
   const eventId = eventIdForOccurrence(OCCURRENCE_ID)
   const deps = dependencies({
     createdEventRecord: { eventId, eventType: 'medication', localDate: '2026-08-04', deletedAt: null }
+  })
+  const result = await completeTreatmentOccurrence({
+    occurrenceId: OCCURRENCE_ID,
+    actualDate: '2026-08-04',
+    completionSource: 'today'
+  }, deps)
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'EVENT_CONFLICT')
+  assert.equal(deps.planCalls.completeOccurrence.length, 0)
+  assert.equal(deps.petRegistrationCount, 0)
+})
+
+test('rejects a date-mismatched deterministic event returned by a racing create operation', async () => {
+  const eventId = eventIdForOccurrence(OCCURRENCE_ID)
+  const deps = dependencies({
+    createdEventRecord: { eventId, eventType: 'treatment', localDate: '2026-08-03', deletedAt: null }
   })
   const result = await completeTreatmentOccurrence({
     occurrenceId: OCCURRENCE_ID,

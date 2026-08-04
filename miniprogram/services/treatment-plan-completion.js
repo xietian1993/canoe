@@ -84,18 +84,19 @@ function buildTreatmentHealthEvent(plan, actualDate, now) {
   }
 }
 
-function isReusableTreatmentEvent(event, now) {
+function isReusableTreatmentEvent(event, actualDate, now) {
   return Boolean(event)
     && event.deletedAt === null
     && event.eventType === 'treatment'
     && validateLocalDate(event.localDate)
+    && event.localDate === actualDate
     && event.localDate <= localDateFor(now)
 }
 
 async function findOrCreateEvent(healthEvents, eventId, eventInput, now) {
   const existing = await healthEvents.getHealthEvent(eventId)
   if (existing && existing.ok) {
-    return isReusableTreatmentEvent(existing.data, now)
+    return isReusableTreatmentEvent(existing.data, eventInput.localDate, now)
       ? success({ event: existing.data, created: false })
       : failure('EVENT_CONFLICT', '对应安排已有无法安全复用的记录，请返回日历查看。')
   }
@@ -103,7 +104,7 @@ async function findOrCreateEvent(healthEvents, eventId, eventInput, now) {
 
   const created = await healthEvents.createHealthEvent(eventInput, { eventId })
   if (created && created.ok) {
-    return isReusableTreatmentEvent(created.data, now)
+    return isReusableTreatmentEvent(created.data, eventInput.localDate, now)
       ? success({ event: created.data, created: true })
       : failure('EVENT_CONFLICT', '对应安排已有无法安全复用的记录，请返回日历查看。')
   }
