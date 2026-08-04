@@ -324,6 +324,26 @@ test('clearing local demo data removes profile consent and records', async () =>
   assert.deepEqual((await repo.listJourneyRecords()).data, [])
 })
 
+test('all-local clear removes and verifies every treatment-plan durable key', async () => {
+  const treatmentPlanKeys = [
+    'canoe:v1:treatment-plans',
+    'canoe:v1:treatment-occurrences',
+    'canoe:v1:treatment-celebrations',
+    'canoe:v1:treatment-plan-recovery',
+    'canoe:v1:treatment-plan-entry-queue'
+  ]
+  const values = new Map(treatmentPlanKeys.map((key) => [key, { present: true }]))
+  const storage = {
+    get(key) { return values.get(key) },
+    set(key, value) { values.set(key, value) },
+    remove(key) { values.delete(key) }
+  }
+  const repo = createLocalJourneyRepository({ storage })
+
+  assert.deepEqual(await repo.clearLocalDemoData(), { ok: true, data: null })
+  for (const key of treatmentPlanKeys) assert.equal(values.has(key), false, key)
+})
+
 test('clear attempts every key and fails calmly when one removal is partial', async () => {
   const values = new Map([
     ['canoe:v1:profile', { stageId: 'surgery-recovery' }],
@@ -367,7 +387,12 @@ test('clear attempts every key and fails calmly when one removal is partial', as
     'canoe:device:treatment-reminder-calendar-meta',
     'canoe:v1:pet-profile',
     'canoe:v1:pet-progress',
-    'canoe:v1:pet-dialogue-history'
+    'canoe:v1:pet-dialogue-history',
+    'canoe:v1:treatment-plans',
+    'canoe:v1:treatment-occurrences',
+    'canoe:v1:treatment-celebrations',
+    'canoe:v1:treatment-plan-recovery',
+    'canoe:v1:treatment-plan-entry-queue'
   ])
   assert.equal(result.ok, false)
   assert.equal(result.error.code, 'STORAGE_WRITE_FAILED')
@@ -421,7 +446,12 @@ test('clear verifies every key absent and reports residual values or read errors
     'canoe:device:treatment-reminder-calendar-meta',
     'canoe:v1:pet-profile',
     'canoe:v1:pet-progress',
-    'canoe:v1:pet-dialogue-history'
+    'canoe:v1:pet-dialogue-history',
+    'canoe:v1:treatment-plans',
+    'canoe:v1:treatment-occurrences',
+    'canoe:v1:treatment-celebrations',
+    'canoe:v1:treatment-plan-recovery',
+    'canoe:v1:treatment-plan-entry-queue'
   ])
 })
 

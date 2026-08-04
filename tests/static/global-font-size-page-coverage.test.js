@@ -5,19 +5,21 @@ const path = require('node:path')
 
 const MINIPROGRAM_ROOT = path.resolve(__dirname, '../../miniprogram')
 
-function filesUnder(directory, extension) {
-  return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-    const fullPath = path.join(directory, entry.name)
-    if (entry.isDirectory()) return filesUnder(fullPath, extension)
-    return entry.name.endsWith(extension) ? [fullPath] : []
-  })
-}
-
 test('every registered page receives the global font-size preference and root class', () => {
-  const pageScripts = filesUnder(MINIPROGRAM_ROOT, '.js')
-    .filter((filePath) => fs.readFileSync(filePath, 'utf8').includes("typeof Page === 'function'"))
+  const appConfig = JSON.parse(fs.readFileSync(path.join(MINIPROGRAM_ROOT, 'app.json'), 'utf8'))
+  const registeredPages = appConfig.pages.concat(
+    (appConfig.subPackages || []).flatMap((subpackage) => (
+      subpackage.pages.map((page) => `${subpackage.root}/${page}`)
+    ))
+  )
+  const pageScripts = registeredPages.map((page) => path.join(MINIPROGRAM_ROOT, `${page}.js`))
 
   assert.ok(pageScripts.length > 0)
+  for (const treatmentPlanPage of [
+    'pages/treatment-plan-editor/treatment-plan-editor',
+    'pages/treatment-plan-list/treatment-plan-list',
+    'pages/treatment-plan-history/treatment-plan-history'
+  ]) assert.equal(registeredPages.includes(treatmentPlanPage), true, treatmentPlanPage)
   pageScripts.forEach((scriptPath) => {
     const script = fs.readFileSync(scriptPath, 'utf8')
     const templatePath = scriptPath.replace(/\.js$/, '.wxml')

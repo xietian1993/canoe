@@ -38,6 +38,8 @@ test('shared local clear confirmation uses the calm explicit local-only contract
   assert.match(modalOptions.content, /电子宠物的名字、成长和陪伴记录/)
   assert.match(modalOptions.content, /旧版本留下的本机名单/)
   assert.match(modalOptions.content, /治疗日历/)
+  assert.match(modalOptions.content, /治疗方案和周期日历/)
+  assert.match(modalOptions.content, /完成反馈状态/)
   assert.match(modalOptions.content, /未来安排/)
   assert.match(modalOptions.content, /手机系统日历中的事项不会自动删除/)
   assert.match(modalOptions.content, /迁移和同步状态/)

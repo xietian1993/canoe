@@ -16,7 +16,7 @@ const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
 const EDIT_STAGE_ROUTE = `${ONBOARDING_ROUTE}?mode=edit-stage`
 const PRIVACY_ROUTE = '/pages/privacy/privacy'
 const CALENDAR_ROUTE = '/pages/treatment-calendar/treatment-calendar'
-const RELEASE_VERSION = '1.1.0'
+const RELEASE_VERSION = '1.2.0'
 
 function failure(message) {
   return { ok: false, error: { message } }

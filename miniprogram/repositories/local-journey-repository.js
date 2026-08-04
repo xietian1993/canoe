@@ -30,7 +30,12 @@ const STORAGE_KEYS = Object.freeze({
   treatmentReminderDeviceMeta: 'canoe:device:treatment-reminder-calendar-meta',
   petProfile: 'canoe:v1:pet-profile',
   petProgress: 'canoe:v1:pet-progress',
-  petDialogueHistory: 'canoe:v1:pet-dialogue-history'
+  petDialogueHistory: 'canoe:v1:pet-dialogue-history',
+  treatmentPlans: 'canoe:v1:treatment-plans',
+  treatmentOccurrences: 'canoe:v1:treatment-occurrences',
+  treatmentCelebrations: 'canoe:v1:treatment-celebrations',
+  treatmentPlanRecovery: 'canoe:v1:treatment-plan-recovery',
+  treatmentPlanEntryQueue: 'canoe:v1:treatment-plan-entry-queue'
 })
 
 function success(data) {

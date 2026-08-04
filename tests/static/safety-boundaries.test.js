@@ -643,6 +643,8 @@ test('verifier CLI prints deterministic handoff counts and pass result', () => {
   assert.equal(assetCounts.length, 1, 'expected exactly one deterministic assets handoff count')
   assert.equal(Number(assetCounts[0][1]), verifyVisualAssets(projectRoot).assets.length)
   assert.match(run.stdout, /^package_bytes=\d+$/m)
+  assert.match(run.stdout, /^main_package_bytes=\d+$/m)
+  assert.match(run.stdout, /^total_package_bytes=\d+$/m)
   assert.match(run.stdout, /^science_stages=8$/m)
   assert.match(run.stdout, /^science_articles=61$/m)
   assert.match(run.stdout, /^science_sources=30$/m)

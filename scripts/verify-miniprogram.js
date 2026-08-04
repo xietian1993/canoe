@@ -892,7 +892,9 @@ function scanMiniProgram(rootDir, options = {}) {
       legacyLanguageCopy: [],
       assets: [],
       prototypeAssets: prototypeResult.assets,
-      packageBytes: 0
+      packageBytes: 0,
+      mainPackageBytes: 0,
+      totalPackageBytes: 0
     }
   }
 
@@ -986,6 +988,8 @@ function scanMiniProgram(rootDir, options = {}) {
     assets: assetResult.assets,
     prototypeAssets: prototypeResult.assets,
     packageBytes: packageResult.totalBytes,
+    mainPackageBytes: packageResult.packageBytes.main,
+    totalPackageBytes: packageResult.totalBytes,
     scienceStages: scienceResult.stageCount,
     scienceArticles: scienceResult.articleCount,
     scienceSources: scienceResult.sourceCount
@@ -1273,6 +1277,8 @@ if (require.main === module) {
   console.log(`components=${result.registeredComponents.length}`)
   console.log(`assets=${result.assets.length}`)
   console.log(`package_bytes=${result.packageBytes}`)
+  console.log(`main_package_bytes=${result.mainPackageBytes}`)
+  console.log(`total_package_bytes=${result.totalPackageBytes}`)
   console.log(`science_stages=${result.scienceStages}`)
   console.log(`science_articles=${result.scienceArticles}`)
   console.log(`science_sources=${result.scienceSources}`)
