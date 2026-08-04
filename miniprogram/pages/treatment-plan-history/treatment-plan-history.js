@@ -1,5 +1,6 @@
 const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { validateLocalDate } = require('../../domain/treatment-schedule')
+const { isHistoryReviewableOccurrence } = require('../../domain/treatment-plan')
 const { getTreatmentPlanRepository } = require('../../repositories/treatment-plan-repository')
 const { getHealthEventRepository } = require('../../repositories/health-event-repository')
 const { getPetRepository } = require('../../repositories/pet-repository')
@@ -57,19 +58,16 @@ function selectedIdSet(selectedIds) {
   return new Set(Array.isArray(selectedIds) ? selectedIds : [])
 }
 
-function isReviewableOccurrence(occurrence, options) {
-  if (!occurrence || typeof occurrence.occurrenceId !== 'string') return false
-  const today = validateLocalDate(options.today) ? options.today : null
-  if (occurrence.state === 'needs-review') return !today || occurrence.plannedDate <= today
-  return Boolean(options.includeTodayPending)
-    && occurrence.state === 'pending'
-    && occurrence.plannedDate === today
-}
-
 function buildHistoryReviewRows(occurrences, selectedIds = [], options = {}) {
   const selected = selectedIdSet(selectedIds)
   return (Array.isArray(occurrences) ? occurrences : [])
-    .filter((occurrence) => isReviewableOccurrence(occurrence, options))
+    .filter((occurrence) => (
+      typeof occurrence?.occurrenceId === 'string'
+      && isHistoryReviewableOccurrence(occurrence, {
+        today: options.today,
+        includePending: Boolean(options.includePending)
+      })
+    ))
     .sort((left, right) => left.plannedDate.localeCompare(right.plannedDate) || left.sequence - right.sequence)
     .map((occurrence) => {
       const isSelected = selected.has(occurrence.occurrenceId)
@@ -191,9 +189,10 @@ function createTreatmentPlanHistoryController(options = {}) {
       '暂时没能确认方案是否全部核对完成。'
     )
     if (!occurrences.ok) return { planCompleted: false, statusError: occurrences.error }
-    const unresolved = occurrences.data.some((item) => (
-      ['pending', 'needs-review'].includes(item.state) && item.plannedDate <= today
-    ))
+    const unresolved = occurrences.data.some((item) => isHistoryReviewableOccurrence(item, {
+      today,
+      includePending: loadedPlan.planStateAtCreation !== 'not-started'
+    }))
     if (unresolved) return { planCompleted: false, statusError: null }
     const latest = await invoke(repository, 'getPlan', [loadedPlan.planId], '暂时没能读取方案最新状态。')
     if (!latest.ok) return { planCompleted: false, statusError: latest.error }
@@ -233,7 +232,7 @@ function createTreatmentPlanHistoryController(options = {}) {
         .map((item) => ({ occurrenceId: item.occurrenceId, actualDate: item.actualDate }))
       loadedRows = buildHistoryReviewRows(occurrenceResult.data, [], {
         today,
-        includeTodayPending: loadedPlan.planStateAtCreation !== 'not-started'
+        includePending: loadedPlan.planStateAtCreation !== 'not-started'
       })
       const completion = loadedRows.length === 0
         ? await refreshPlanCompletion(today)

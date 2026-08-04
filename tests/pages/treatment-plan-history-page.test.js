@@ -11,6 +11,12 @@ const {
   updateHistoryActualDate,
   updateHistoryDecision
 } = require('../../miniprogram/pages/treatment-plan-history/treatment-plan-history')
+const {
+  createTreatmentPlanListController
+} = require('../../miniprogram/pages/treatment-plan-list/treatment-plan-list')
+const {
+  createLocalTreatmentPlanRepository
+} = require('../../miniprogram/repositories/local-treatment-plan-repository')
 
 const PAGE_ROOT = path.resolve(__dirname, '../../miniprogram/pages/treatment-plan-history/treatment-plan-history')
 const wxml = fs.readFileSync(`${PAGE_ROOT}.wxml`, 'utf8')
@@ -120,6 +126,20 @@ function pageFor(definition) {
   }
 }
 
+function realRepository() {
+  const values = new Map([['canoe:v1:consent', { accepted: true, version: 'v1', updatedAt: 1 }]])
+  let tick = new Date(`${TODAY}T09:00:00`).getTime()
+  return createLocalTreatmentPlanRepository({
+    storage: {
+      get: (key) => values.get(key),
+      set: (key, value) => values.set(key, value),
+      remove: (key) => values.delete(key)
+    },
+    now: () => tick++,
+    randomText: () => 'rollover01'
+  })
+}
+
 test('past generated dates begin uncompleted and unselected while today uses only its existing occurrence', async () => {
   const repository = repositoryFor(plan(), [
     occurrence(1, '2026-07-01'),
@@ -139,6 +159,50 @@ test('past generated dates begin uncompleted and unselected while today uses onl
   assert.ok(result.data.rows.every((row) => row.decisionLabel === '尚未选择处理方式'))
   assert.equal(result.data.selectedCount, 0)
   assert.equal(repository.stored.size, 4)
+})
+
+test('a pending date kept for later remains reachable from management after the local day rolls over', async () => {
+  const repository = realRepository()
+  let currentDay = TODAY
+  const created = await repository.createPlan({
+    stageId: 'radio-chemo-adjuvant',
+    treatmentType: 'chemotherapy',
+    title: '跨日待补记方案',
+    planStateAtCreation: 'in-progress',
+    startDate: TODAY,
+    scheduleRule: { kind: 'interval', everyDays: 7 },
+    scheduleEnd: { kind: 'count', count: 2 }
+  }, { today: currentDay })
+  assert.equal(created.ok, true)
+
+  const firstHistory = createTreatmentPlanHistoryController({ repository, today: () => currentDay })
+  const firstLoad = await firstHistory.load(created.data.plan.planId, currentDay)
+  assert.equal(firstLoad.ok, true)
+  assert.equal(firstLoad.data.rows.length, 1)
+  const keptOccurrenceId = firstLoad.data.rows[0].occurrenceId
+  const keptRows = updateHistoryDecision(firstLoad.data.rows, keptOccurrenceId, 'needs-review')
+  const kept = await firstHistory.submit(keptRows)
+  assert.equal(kept.ok, true)
+  assert.equal((await repository.getOccurrence(keptOccurrenceId)).data.state, 'pending')
+
+  currentDay = '2026-08-05'
+  const management = await createTreatmentPlanListController({ repository, today: () => currentDay }).load()
+  assert.equal(management.ok, true)
+  assert.equal(management.data.cards[0].historyReviewCount, 1)
+
+  const nextHistory = await createTreatmentPlanHistoryController({ repository, today: () => currentDay })
+    .load(created.data.plan.planId, currentDay)
+  assert.equal(nextHistory.ok, true)
+  assert.deepEqual(nextHistory.data.rows.map((row) => row.occurrenceId), [keptOccurrenceId])
+  assert.equal(nextHistory.data.rows[0].selected, false)
+  assert.equal(nextHistory.data.rows[0].decision, 'undecided')
+
+  currentDay = '2026-08-06'
+  const laterManagement = await createTreatmentPlanListController({ repository, today: () => currentDay }).load()
+  const laterHistory = await createTreatmentPlanHistoryController({ repository, today: () => currentDay })
+    .load(created.data.plan.planId, currentDay)
+  assert.equal(laterManagement.data.cards[0].historyReviewCount, 1)
+  assert.deepEqual(laterHistory.data.rows.map((row) => row.occurrenceId), [keptOccurrenceId])
 })
 
 test('bulk selection is explicit and editing one actual date changes only that review row', () => {

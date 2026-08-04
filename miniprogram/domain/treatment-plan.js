@@ -256,6 +256,16 @@ function changePlanStatus(plan, status, now = Date.now()) {
   return { ok: true, data: { ...plan, status, updatedAt: now, revision: plan.revision + 1 } }
 }
 
+function isHistoryReviewableOccurrence(occurrence, options = {}) {
+  if (!occurrence || !validateLocalDate(occurrence.plannedDate)) return false
+  const today = validateLocalDate(options.today) ? options.today : null
+  if (occurrence.state === 'needs-review') return !today || occurrence.plannedDate <= today
+  return occurrence.state === 'pending'
+    && options.includePending === true
+    && Boolean(today)
+    && occurrence.plannedDate <= today
+}
+
 function compareDuplicateOccurrencePriority(left, right) {
   const leftPriority = [
     left.scheduledDate !== left.plannedDate ? 1 : 0,
@@ -329,6 +339,7 @@ module.exports = {
   createOccurrence,
   createTreatmentPlan,
   eventIdForOccurrence,
+  isHistoryReviewableOccurrence,
   isStoredTreatmentOccurrence,
   isStoredTreatmentPlan,
   occurrenceIdFor,

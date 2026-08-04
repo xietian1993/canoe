@@ -1,6 +1,6 @@
 const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { validateLocalDate, buildSchedule } = require('../../domain/treatment-schedule')
-const { changePlanStatus } = require('../../domain/treatment-plan')
+const { changePlanStatus, isHistoryReviewableOccurrence } = require('../../domain/treatment-plan')
 const { TREATMENT_TYPE_OPTIONS } = require('../../data/treatment-plan-templates')
 const { getTreatmentPlanRepository } = require('../../repositories/treatment-plan-repository')
 
@@ -67,11 +67,10 @@ function presentPlanCard(plan, occurrences = [], today = currentLocalDate()) {
   const next = relevant
     .filter((item) => ['pending', 'needs-review'].includes(item.state) && item.scheduledDate >= today)
     .sort((left, right) => left.scheduledDate.localeCompare(right.scheduledDate) || left.sequence - right.sequence)[0]
-  const historyReviewCount = relevant.filter((item) => (
-    (item.state === 'needs-review' || (item.state === 'pending' && plan.planStateAtCreation !== 'not-started'))
-    && validateLocalDate(item.plannedDate)
-    && item.plannedDate <= today
-  )).length
+  const historyReviewCount = relevant.filter((item) => isHistoryReviewableOccurrence(item, {
+    today,
+    includePending: plan.planStateAtCreation !== 'not-started'
+  })).length
   return {
     planId: plan.planId,
     revision: plan.revision,
