@@ -316,6 +316,58 @@ test('current completion renders before acknowledgement and cannot replay after 
   assert.equal(marks.length, 1)
 })
 
+test('changed-rule pending instances prevent a false final celebration after the nominal count is completed', async () => {
+  const occurrenceId = 'toc_tpl_plan00001_0003'
+  const eventId = eventIdForOccurrence(occurrenceId)
+  const marks = []
+  let listOptions
+  const treatmentPlanRepository = {
+    listOccurrences: async (options) => {
+      listOptions = options
+      return { ok: true, data: [
+        { occurrenceId: 'toc_tpl_plan00001_0001', planId: 'tpl_plan00001', state: 'completed', completionSource: 'today' },
+        { occurrenceId: 'toc_tpl_plan00001_0002', planId: 'tpl_plan00001', state: 'completed', completionSource: 'today' },
+        { occurrenceId, planId: 'tpl_plan00001', state: 'completed', completionSource: 'today' },
+        { occurrenceId: 'toc_tpl_plan00001_0004', planId: 'tpl_plan00001', state: 'pending', scheduledDate: '2026-08-11', completionSource: null }
+      ] }
+    },
+    getCelebrationState: async () => ({ ok: true, data: ['first', 'half'] }),
+    markCelebrated: async (planId, key) => {
+      marks.push({ planId, key })
+      return { ok: true, data: ['first', 'half', key] }
+    }
+  }
+  const definition = createTreatmentCalendarPageDefinition({
+    getTreatmentPlanRepository: () => treatmentPlanRepository,
+    completeTreatmentOccurrence: async () => ({ ok: true, data: { eventId, eventSaved: true, occurrenceCompleted: true } }),
+    now: () => new Date(2026, 7, 10, 9).getTime()
+  })
+  const page = pageFor(definition, {
+    selectedDate: '2026-08-10', today: '2026-08-10',
+    plans: [{
+      planId: 'tpl_plan00001', status: 'active', startDate: '2026-08-08',
+      scheduleRule: { kind: 'daily' }, scheduleEnd: { kind: 'count', count: 3 }
+    }],
+    occurrences: [{ occurrenceId, planId: 'tpl_plan00001', scheduledDate: '2026-08-10', state: 'pending' }],
+    petFollow: { nickname: '小舟', reducedMotion: false }
+  })
+  page.loadCalendar = async () => {
+    page.setData({
+      plans: page.data.plans,
+      events: [{ eventId, eventType: 'treatment', localDate: '2026-08-10', deletedAt: null }],
+      occurrences: [{ occurrenceId, planId: 'tpl_plan00001', state: 'completed', actualDate: '2026-08-10', completedEventId: eventId, completionSource: 'today' }]
+    })
+    return { ok: true, data: { planDataState: 'ready' } }
+  }
+
+  await definition.onConfirmOccurrence.call(page, { currentTarget: { dataset: { occurrenceId } } })
+
+  assert.deepEqual(listOptions, { planId: 'tpl_plan00001', includeInactive: true, today: '2026-08-10' })
+  assert.equal(page.data.celebration.kind, 'ordinary')
+  assert.equal(page.data.celebration.key, `occurrence:${occurrenceId}`)
+  assert.deepEqual(marks, [{ planId: 'tpl_plan00001', key: `occurrence:${occurrenceId}` }])
+})
+
 test('dismissal while celebration state is loading cannot revive feedback or its animation', async () => {
   const occurrenceId = 'toc_tpl_plan00001_0001'
   const eventId = eventIdForOccurrence(occurrenceId)
@@ -900,6 +952,7 @@ test('calendar renders one mouth-anchored pet bubble with a behind-pet celebrati
   const root = path.resolve(__dirname, '../../miniprogram/pages/treatment-calendar/treatment-calendar')
   const markup = fs.readFileSync(`${root}.wxml`, 'utf8')
   const style = fs.readFileSync(`${root}.wxss`, 'utf8')
+  const bubbleStyle = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/components/pet-speech-bubble/pet-speech-bubble.wxss'), 'utf8')
   const avatar = markup.match(/<pet-avatar\s+[^>]*nickname="\{\{petFollow\.nickname\}\}"[^>]*\/>/)
 
   assert.ok(avatar, 'calendar feedback must render its pet avatar')
@@ -919,7 +972,11 @@ test('calendar renders one mouth-anchored pet bubble with a behind-pet celebrati
   assert.match(markup, /calendar-page__celebration--reduced/)
   assert.match(style, /\.calendar-page__celebration[^}]*pointer-events:\s*none/s)
   assert.match(style, /\.calendar-page__celebration--reduced[^}]*animation:\s*none/s)
+  assert.match(style, /\.font-size--large \.calendar-page__pet-follow[^}]*min-height:/s)
   assert.match(style, /\.font-size--extra-large \.calendar-page__pet-follow[^}]*min-height:/s)
-  assert.match(style, /@media \(max-width: 340px\)[\s\S]*\.calendar-page__speech-anchor/s)
+  assert.match(style, /@media \(max-width: 340px\)[\s\S]*\.calendar-page__pet-follow[^}]*min-height:[^}]*[\s\S]*\.calendar-page__speech-anchor/s)
+  const largeHeight = Number(style.match(/\.font-size--large \.calendar-page__pet-follow[^}]*min-height:\s*(\d+)rpx/s)[1])
+  const scrollHeight = Number(bubbleStyle.match(/\.pet-speech-bubble__scroll[^}]*max-height:\s*(\d+)rpx/s)[1])
+  assert.ok(largeHeight >= 18 + scrollHeight + 24 + 18 + 12 + 88)
   assert.doesNotMatch(style, /scale\(\.4\)/)
 })

@@ -62,8 +62,12 @@ function isOccurrenceArray(value) {
 }
 
 function isCelebrationKeyForPlan(planId, key) {
-  return isTreatmentCelebrationKey(key)
-    && (!key.startsWith('occurrence:') || key.startsWith(`occurrence:toc_${planId}_`))
+  if (!isTreatmentCelebrationKey(key)) return false
+  if (!key.startsWith('occurrence:')) return true
+  const occurrenceId = key.slice('occurrence:'.length)
+  const planPrefix = `toc_${planId}_`
+  const sequenceText = occurrenceId.slice(planPrefix.length)
+  return occurrenceId.startsWith(planPrefix) && /^[0-9]*[1-9][0-9]*$/.test(sequenceText)
 }
 
 function isCelebrationMap(value) {

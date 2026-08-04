@@ -62,6 +62,10 @@ function occurrenceIdFor(planId, sequence) {
   return `toc_${planId}_${String(sequence).padStart(4, '0')}`
 }
 
+function isTreatmentOccurrenceId(value) {
+  return typeof value === 'string' && OCCURRENCE_ID_PATTERN.test(value)
+}
+
 function fnv1a(value) {
   let hash = 2166136261
   for (const character of value) {
@@ -72,7 +76,7 @@ function fnv1a(value) {
 }
 
 function eventIdForOccurrence(occurrenceId) {
-  if (typeof occurrenceId !== 'string' || !OCCURRENCE_ID_PATTERN.test(occurrenceId)) return null
+  if (!isTreatmentOccurrenceId(occurrenceId)) return null
   return `evt_plan_${[0, 1, 2, 3].map((salt) => fnv1a(`${salt}|${occurrenceId}`)).join('')}`
 }
 
@@ -354,6 +358,7 @@ module.exports = {
   isDeterministicTreatmentEventForOccurrence,
   isStoredTreatmentOccurrence,
   isStoredTreatmentPlan,
+  isTreatmentOccurrenceId,
   occurrenceIdFor,
   previewPlanUpdate,
   rescheduleOccurrence

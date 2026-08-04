@@ -144,7 +144,8 @@
 .calendar-page__occurrence-choice--selected { border-color: #8ca182; background: #edf3e9; color: #4f6848; font-weight: 600; }
 .calendar-page__date-picker { box-sizing: border-box; min-height: 88rpx; margin-top: 16rpx; padding: 20rpx; border: 1rpx solid #d5ccc0; border-radius: 20rpx; background: #fffdf9; color: #655a52; font-size: var(--font-22); line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
 .calendar-page__choice-confirm { width: 100%; min-height: 88rpx; margin: 22rpx 0 0; border-radius: 24rpx; background: #768f6e; color: #fff; font-size: var(--font-24); font-weight: 600; }
+.font-size--large .calendar-page__pet-follow { min-height: 500rpx; }
 .font-size--extra-large .calendar-page__pet-follow { min-height: 530rpx; }
 @media (max-width: 360px) { .calendar-page__plan-actions button { width: 100%; } .calendar-page__ledger-heading { align-items: flex-start; flex-direction: column; gap: 10rpx; } }
-@media (max-width: 340px) { .calendar-page__speech-anchor { --pet-speech-bubble-width: 320rpx; left: 18rpx; max-width: calc(100% - 36rpx); } }
+@media (max-width: 340px) { .calendar-page__pet-follow { min-height: 530rpx; } .calendar-page__speech-anchor { --pet-speech-bubble-width: 320rpx; left: 18rpx; max-width: calc(100% - 36rpx); } }
 .calendar-page__nav { position: fixed; z-index: 10; left: 0; right: 0; bottom: 0; }

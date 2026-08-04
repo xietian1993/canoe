@@ -398,12 +398,14 @@ function createTreatmentCalendarPageDefinition(options = {}) {
       page.setData({ actionNotice: '治疗记录已经保存，这次反馈状态暂时没有读取，因此没有重复播放动画。' })
       return null
     }
-    const completedCount = occurrencesResult.data.filter((item) => item.state === 'completed').length
+    const effectiveOccurrences = occurrencesResult.data.filter((item) => item.planId === plan.planId)
+    const completedCount = effectiveOccurrences.filter((item) => item.state === 'completed').length
+    const remainingCount = effectiveOccurrences.filter((item) => ['pending', 'needs-review'].includes(item.state)).length
     const selected = selectTreatmentCelebration({
       occurrenceId,
-      completedCount,
+      completedCount: Math.min(completedCount, schedule.data.totalCount),
       totalCount: schedule.data.totalCount,
-      remainingCount: schedule.data.totalCount - completedCount,
+      remainingCount,
       endedBy: 'completed',
       isCompletionAction: true,
       isHistoryBackfill: false,

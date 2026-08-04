@@ -1,7 +1,10 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 
-const { selectTreatmentCelebration } = require('../../miniprogram/domain/treatment-celebration')
+const {
+  isTreatmentCelebrationKey,
+  selectTreatmentCelebration
+} = require('../../miniprogram/domain/treatment-celebration')
 
 test('selects first, half and final once without celebrating skipped endings', () => {
   assert.equal(selectTreatmentCelebration({ completedCount: 1, totalCount: 6, isCompletionAction: true, seen: [] }).kind, 'first')
@@ -43,4 +46,12 @@ test('keys ordinary acknowledgement by occurrence while milestones remain per pl
     isCompletionAction: true,
     seen: ['first']
   }), { kind: 'half', key: 'half' })
+})
+
+test('accepts every canonical occurrence id in an acknowledgement key and nothing extra', () => {
+  assert.equal(isTreatmentCelebrationKey('occurrence:toc_tpl_Upper-Case_0001'), true)
+  assert.equal(isTreatmentCelebrationKey('occurrence:toc_tpl_A_b-12345678_42'), true)
+  assert.equal(isTreatmentCelebrationKey('occurrence:toc_tpl_Upper-Case_0001:extra'), false)
+  assert.equal(isTreatmentCelebrationKey('occurrence:toc_tpl_Upper-Case_0000'), false)
+  assert.equal(isTreatmentCelebrationKey('occurrence:toc_tpl_short_0001'), false)
 })

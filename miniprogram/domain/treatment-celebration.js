@@ -1,3 +1,5 @@
+const { isTreatmentOccurrenceId } = require('./treatment-plan')
+
 const MILESTONES = Object.freeze(['ordinary', 'first', 'half', 'final', 'static-summary'])
 
 function celebrationKey(kind, context) {
@@ -29,8 +31,11 @@ function selectTreatmentCelebration(context) {
 }
 
 function isTreatmentCelebrationKey(value) {
-  return MILESTONES.includes(value)
-    || (typeof value === 'string' && /^occurrence:toc_[a-z0-9_]{8,160}$/.test(value))
+  if (MILESTONES.includes(value)) return true
+  const prefix = 'occurrence:'
+  return typeof value === 'string'
+    && value.startsWith(prefix)
+    && isTreatmentOccurrenceId(value.slice(prefix.length))
 }
 
 module.exports = { MILESTONES, celebrationKey, isTreatmentCelebrationKey, selectTreatmentCelebration }

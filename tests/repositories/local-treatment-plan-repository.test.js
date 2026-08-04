@@ -5,6 +5,7 @@ const {
   TREATMENT_PLAN_STORAGE_KEYS,
   createLocalTreatmentPlanRepository
 } = require('../../miniprogram/repositories/local-treatment-plan-repository')
+const { createTreatmentPlan } = require('../../miniprogram/domain/treatment-plan')
 
 const NOW = Date.UTC(2026, 7, 4, 8, 0)
 
@@ -515,6 +516,22 @@ test('stores acknowledged celebrations per plan and validates malformed local do
 
   const malformed = readyRepository({ [TREATMENT_PLAN_STORAGE_KEYS.plans]: [{ schemaVersion: 1, unexpected: true }] })
   assert.equal((await malformed.repo.listPlans()).error.code, 'STORAGE_READ_FAILED')
+})
+
+test('roundtrips occurrence acknowledgements for canonical mixed-case and hyphen ids', async () => {
+  const plan = createTreatmentPlan(validPlanInput(), {
+    now: NOW,
+    planId: 'tpl_Upper-Case'
+  }).data
+  const { repo } = readyRepository({
+    [TREATMENT_PLAN_STORAGE_KEYS.plans]: [plan]
+  })
+  const key = 'occurrence:toc_tpl_Upper-Case_0001'
+  const shortSequenceKey = 'occurrence:toc_tpl_Upper-Case_42'
+
+  assert.deepEqual((await repo.markCelebrated(plan.planId, key)).data, [key])
+  assert.deepEqual((await repo.markCelebrated(plan.planId, shortSequenceKey)).data, [key, shortSequenceKey])
+  assert.deepEqual((await repo.getCelebrationState(plan.planId)).data, [key, shortSequenceKey])
 })
 
 test('rejects a durable recovery document with unknown fields', async () => {

@@ -40,6 +40,7 @@
       <view wx:if="{{replyVisible && reply}}" class="companion__speech-anchor">
         <pet-speech-bubble text="{{reply.text}}" visible="{{true}}" side="right" reduced-motion="{{reducedMotion}}" closable="{{true}}" bind:dismiss="onDismissReply" />
       </view>
+      <view wx:if="{{replyVisible && reply}}" class="companion__speech-reserve" aria-hidden="true"></view>
       <view wx:if="{{gestureHintVisible}}" class="companion__gesture-hint" role="status">
         <text>可以轻点头、身体或围巾，也可以轻轻滑动或长按陪伴。</text>
         <button bindtap="onDismissGestureHint">知道了</button>
