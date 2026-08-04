@@ -14,6 +14,7 @@ const STATE_LABELS = Object.freeze({
   today: '今天',
   future: '接下来',
   'needs-review': '待补记',
+  'missing-record': '记录待修复',
   completed: '已记录',
   skipped: '已跳过',
   cancelled: '已取消'
@@ -110,12 +111,19 @@ function occurrenceItem(occurrence, plan, now, healthEventIds) {
   const localDate = occurrence.state === 'completed' && isLocalDate(occurrence.actualDate)
     ? occurrence.actualDate
     : occurrence.scheduledDate
-  const state = occurrence.state === 'pending' ? temporalState(localDate, now) : occurrence.state
+  const missingRecord = occurrence.state === 'completed'
+    && typeof occurrence.completedEventId === 'string'
+    && !healthEventIds.has(occurrence.completedEventId)
+  const state = missingRecord
+    ? 'missing-record'
+    : occurrence.state === 'pending' ? temporalState(localDate, now) : occurrence.state
   if (!Object.hasOwn(STATE_LABELS, state)) return null
   return {
     itemId: occurrence.occurrenceId,
     sourceKind: 'treatment-plan',
     sourceId: occurrence.occurrenceId,
+    planId: plan.planId,
+    planStatus: plan.status,
     eventType: 'treatment',
     localDate,
     localTime: '具体时间未记录',
@@ -123,7 +131,7 @@ function occurrenceItem(occurrence, plan, now, healthEventIds) {
     stateLabel: STATE_LABELS[state],
     title: typeof plan.title === 'string' && plan.title.trim() ? plan.title : TYPE_LABELS.treatment,
     detailLines: [TYPE_LABELS.treatment],
-    actionable: ['overdue', 'today', 'future', 'needs-review'].includes(state),
+    actionable: ['overdue', 'today', 'future', 'needs-review', 'missing-record'].includes(state),
     sortTimestamp: dateOnlyTimestamp(localDate)
   }
 }
@@ -147,7 +155,10 @@ function buildPetScheduleItems(calendarItems) {
   if (!Array.isArray(calendarItems)) return []
   const allowedStates = new Set(['overdue', 'today', 'future', 'needs-review'])
   return calendarItems
-    .filter((item) => item && ['reminder', 'treatment-plan'].includes(item.sourceKind) && allowedStates.has(item.state))
+    .filter((item) => item
+      && ['reminder', 'treatment-plan'].includes(item.sourceKind)
+      && allowedStates.has(item.state)
+      && (item.sourceKind !== 'treatment-plan' || item.planStatus === 'active'))
     .map((item) => {
       const state = item.state === 'needs-review' ? 'overdue' : item.state
       return {
@@ -158,6 +169,7 @@ function buildPetScheduleItems(calendarItems) {
         localDate: item.localDate,
         localTime: item.localTime,
         state,
+        taskState: state,
         stateLabel: STATE_LABELS[state],
         labelSnapshot: TYPE_LABELS[item.eventType],
         sortTimestamp: item.sortTimestamp

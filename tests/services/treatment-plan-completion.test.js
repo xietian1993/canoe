@@ -88,8 +88,9 @@ function dependencies(options = {}) {
       }
     },
     healthEvents: {
-      async getHealthEvent(eventId) {
-        return savedEvents.has(eventId) ? success(savedEvents.get(eventId)) : failure('NOT_FOUND')
+      async getHealthEvent(eventId, getOptions = {}) {
+        const found = savedEvents.get(eventId)
+        return found ? success(found) : failure('NOT_FOUND')
       },
       async createHealthEvent(input, createOptions) {
         healthCalls.push({ input, options: createOptions })
@@ -98,6 +99,14 @@ function dependencies(options = {}) {
         const event = options.createdEventRecord || { ...input, eventId: createOptions.eventId, deletedAt: null }
         savedEvents.set(event.eventId, event)
         return success(event)
+      },
+      async restoreHealthEvent(eventId, input) {
+        const existing = savedEvents.get(eventId)
+        if (!existing || existing.deletedAt === null) return failure('NOT_FOUND')
+        const restored = { ...existing, ...input, eventId, deletedAt: null, revision: existing.revision + 1 }
+        savedEvents.set(eventId, restored)
+        healthCalls.push({ input, options: { eventId, restored: true } })
+        return success(restored)
       }
     },
     pet: {
@@ -147,6 +156,7 @@ test('returns eventSaved when occurrence update fails and retry creates no dupli
 test('an already completed occurrence is idempotent only for its deterministic event and exact actual date', async () => {
   const eventId = eventIdForOccurrence(OCCURRENCE_ID)
   const exact = dependencies({
+    existingEvent: eventId,
     initialOccurrenceOverrides: {
       state: 'completed',
       actualDate: '2026-08-04',
@@ -181,6 +191,28 @@ test('an already completed occurrence is idempotent only for its deterministic e
   assert.equal(mismatched.healthCalls.length, 0)
   assert.equal(mismatched.planCalls.completeOccurrence.length, 0)
   assert.equal(mismatched.petRegistrationCount, 0)
+})
+
+test('repairs a completed occurrence whose deterministic health record was deleted without rewriting occurrence history', async () => {
+  const eventId = eventIdForOccurrence(OCCURRENCE_ID)
+  const deps = dependencies({
+    existingEventRecord: {
+      eventId, eventType: 'treatment', localDate: '2026-08-04', deletedAt: NOW,
+      revision: 2
+    },
+    initialOccurrenceOverrides: {
+      state: 'completed', actualDate: '2026-08-04', completedEventId: eventId, completionSource: 'today'
+    }
+  })
+
+  const result = await completeTreatmentOccurrence({
+    occurrenceId: OCCURRENCE_ID, actualDate: '2026-08-04', completionSource: 'today'
+  }, deps)
+
+  assert.equal(result.ok, true)
+  assert.equal(result.data.eventId, eventId)
+  assert.equal(deps.savedEvents.get(eventId).deletedAt, null)
+  assert.equal(deps.planCalls.completeOccurrence.length, 0)
 })
 
 test('backfill keeps successful rows and reports failed dates for retry', async () => {

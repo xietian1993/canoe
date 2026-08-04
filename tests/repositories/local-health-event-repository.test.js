@@ -35,6 +35,16 @@ function validMedicationInput() {
   }
 }
 
+function validTreatmentInput() {
+  const occurredAt = new Date(2026, 7, 2, 12).getTime()
+  return {
+    eventType: 'treatment', occurredAt, localDate: '2026-08-02', localTime: '12:00',
+    timezoneOffset: new Date(occurredAt).getTimezoneOffset(), stageId: 'radio-chemo-adjuvant',
+    items: [{ catalogItemId: null, labelSnapshot: '本机方案', source: 'custom' }],
+    details: { sessionLabel: '', hospital: '' }, note: '', inputMethod: 'manual', attachments: []
+  }
+}
+
 function storedV2Event(overrides = {}) {
   return {
     schemaVersion: 2,
@@ -106,6 +116,20 @@ test('an explicit operation event id deduplicates the same payload and rejects c
   assert.equal(conflict.error.code, 'OPERATION_CONFLICT')
   assert.equal((await repo.listHealthEvents()).data.length, 1)
   assert.equal((await repo.getHealthEvent(eventId)).data.note, '')
+})
+
+test('restores only a deleted deterministic plan event without changing its id or duplicating storage', async () => {
+  const repo = readyRepository()
+  const eventId = 'evt_plan_0123456789abcdef0123456789abcdef'
+  const created = (await repo.createHealthEvent(validTreatmentInput(), { eventId })).data
+  const deleted = (await repo.softDeleteHealthEvent(eventId, created.revision)).data
+  const restored = await repo.restoreHealthEvent(eventId, validTreatmentInput(), deleted.revision)
+
+  assert.equal(restored.ok, true)
+  assert.equal(restored.data.eventId, eventId)
+  assert.equal(restored.data.deletedAt, null)
+  assert.equal(restored.data.revision, deleted.revision + 1)
+  assert.equal((await repo.listHealthEvents({ includeDeleted: true })).data.length, 1)
 })
 
 test('mutations require accepted consent and reads return defensive copies', async () => {

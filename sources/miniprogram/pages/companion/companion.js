@@ -301,10 +301,15 @@ function createPetHomeController(options = {}) {
         occurrences = [],
         taskWarning = "";
       if (treatmentPlanRepository) {
-        const reconciliation = await reconcileCompletions({
-          healthEvents: { listHealthEvents: async () => events },
-          treatmentPlans: treatmentPlanRepository,
-        });
+        let reconciliation;
+        try {
+          reconciliation = await reconcileCompletions({
+            healthEvents: { listHealthEvents: async () => events },
+            treatmentPlans: treatmentPlanRepository,
+          });
+        } catch (error) {
+          reconciliation = null;
+        }
         if (!reconciliation?.ok)
           taskWarning =
             reconciliation?.error?.message ||
@@ -397,6 +402,7 @@ function createPetHomeController(options = {}) {
           localDate: item.localDate,
           localTime: item.localTime,
           status: "active",
+          taskState: item.taskState,
           labelSnapshot: item.labelSnapshot,
         })),
         tasks = buildPetTaskView(

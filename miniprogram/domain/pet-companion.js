@@ -97,6 +97,9 @@ function normalizeTaskInput(value) {
       : value.sourceKind
   const scheduledAt = Number.isSafeInteger(value.scheduledAt) ? value.scheduledAt : value.sortTimestamp
   const status = value.status || (['overdue', 'today', 'future', 'needs-review'].includes(value.state) ? 'active' : value.state)
+  const taskState = PET_TASK_STATES.has(value.taskState)
+    ? value.taskState
+    : PET_TASK_STATES.has(value.state) ? value.state : null
   if (typeof taskId !== 'string' || !taskId
     || !['manual-reminder', 'treatment-plan'].includes(sourceKind)
     || !SUPPORTED_EVENT_TYPES.has(value.eventType)
@@ -113,6 +116,7 @@ function normalizeTaskInput(value) {
     localDate: value.localDate,
     localTime: value.localTime,
     status,
+    taskState,
     labelSnapshot: sourceKind === 'treatment-plan' ? '治疗安排' : EVENT_TYPE_LABELS[value.eventType]
   }
 }
@@ -157,9 +161,12 @@ function buildPetTaskView(reminders, now = Date.now(), snoozedReminders = []) {
     .slice()
     .sort((left, right) => left.scheduledAt - right.scheduledAt || left.taskId.localeCompare(right.taskId))
 
-  const overdue = usable.filter((reminder) => reminder.scheduledAt <= now)
-  const todayReminders = usable.filter((reminder) => reminder.scheduledAt > now && reminder.localDate === today)
-  const future = usable.filter((reminder) => reminder.localDate > today)
+  const stateFor = (task) => task.sourceKind === 'treatment-plan' && task.taskState
+    ? task.taskState
+    : task.scheduledAt <= now ? 'overdue' : task.localDate === today ? 'today' : task.localDate > today ? 'future' : null
+  const overdue = usable.filter((task) => stateFor(task) === 'overdue')
+  const todayReminders = usable.filter((task) => stateFor(task) === 'today')
+  const future = usable.filter((task) => stateFor(task) === 'future')
 
   return [
     ...overdue.map((task) => createTask(task, 'overdue')),

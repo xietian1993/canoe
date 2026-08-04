@@ -347,6 +347,42 @@ function createLocalHealthEventRepository(options = {}) {
       return Promise.resolve(success(cloneValue(found)))
     },
 
+    restoreHealthEvent(eventId, input, expectedRevision) {
+      const consent = requireConsent()
+      if (!consent.ok) return Promise.resolve(consent)
+      if (typeof eventId !== 'string' || !/^evt_plan_[a-f0-9]{32}$/.test(eventId)) {
+        return Promise.resolve(failure('INVALID_EVENT_ID', '只能修复治疗方案生成的记录。'))
+      }
+      const eventsResult = readEvents()
+      if (!eventsResult.ok) return Promise.resolve(eventsResult)
+      const index = eventsResult.data.findIndex((event) => event.eventId === eventId)
+      if (index < 0) return Promise.resolve(failure('NOT_FOUND', '没有找到这条记录。'))
+      const existing = eventsResult.data[index]
+      if (existing.deletedAt === null) return Promise.resolve(success(cloneValue(existing)))
+      if (Number.isSafeInteger(expectedRevision) && existing.revision !== expectedRevision) {
+        return Promise.resolve(failure('REVISION_CONFLICT', '记录已经发生变化，请重新打开后再修复。'))
+      }
+      const current = timestamp()
+      if (current === null) return Promise.resolve(failure('INVALID_TIMESTAMP', '当前时间不可用，请稍后再试。'))
+      const created = createHealthEvent(input, { now: current, eventId })
+      if (!created.ok) return Promise.resolve(created)
+      if (existing.eventType !== 'treatment' || existing.localDate !== created.data.localDate) {
+        return Promise.resolve(failure('EVENT_ID_CONFLICT', '对应安排的原记录无法安全修复。'))
+      }
+      const restored = {
+        ...created.data,
+        createdAt: existing.createdAt,
+        updatedAt: current,
+        revision: existing.revision + 1
+      }
+      const nextEvents = eventsResult.data.slice()
+      nextEvents[index] = restored
+      const metaResult = readSyncMeta()
+      if (!metaResult.ok) return Promise.resolve(metaResult)
+      const persisted = persistEventsAndMeta(nextEvents, { ...metaResult.data, [eventId]: localOnlyMeta(eventId) })
+      return Promise.resolve(persisted.ok ? success(cloneValue(restored)) : persisted)
+    },
+
     listHealthEvents(options = {}) {
       const eventsResult = readEvents()
       if (!eventsResult.ok) return Promise.resolve(eventsResult)

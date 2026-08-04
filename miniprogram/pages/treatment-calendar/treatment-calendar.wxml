@@ -32,7 +32,7 @@
         <button class="calendar-page__month-button" bindtap="onPreviousMonth" aria-label="上一个月"><view class="calendar-page__arrow calendar-page__arrow--left"></view></button>
         <view class="calendar-page__month-center">
           <text class="calendar-page__month">{{monthLabel}}</text>
-          <button class="calendar-page__today" bindtap="onToday">回到今天</button>
+          <button class="calendar-page__today" bindtap="onToday" aria-label="回到今天">回到今天</button>
         </view>
         <button class="calendar-page__month-button" disabled="{{!canNext}}" bindtap="onNextMonth" aria-label="下一个月"><view class="calendar-page__arrow calendar-page__arrow--right"></view></button>
       </view>
@@ -92,9 +92,11 @@
             <text class="calendar-page__event-label">{{item.title}}</text>
             <text wx:for="{{item.detailLines}}" wx:for-item="detail" wx:key="*this" class="calendar-page__event-detail">{{detail}}</text>
             <view wx:if="{{item.sourceKind === 'treatment-plan' && item.actionable}}" class="calendar-page__plan-actions">
-              <button wx:if="{{item.localDate <= today}}" disabled="{{pendingOccurrenceId === item.sourceId}}" data-occurrence-id="{{item.sourceId}}" bindtap="onConfirmOccurrence">{{pendingOccurrenceId === item.sourceId ? '正在保存…' : '确认已完成'}}</button>
-              <button disabled="{{pendingOccurrenceId === item.sourceId}}" data-occurrence-id="{{item.sourceId}}" bindtap="onAdjustOccurrence">调整日期</button>
-              <button disabled="{{pendingOccurrenceId === item.sourceId}}" data-occurrence-id="{{item.sourceId}}" bindtap="onOccurrenceNotDone">今天未进行</button>
+              <button wx:if="{{item.state === 'today'}}" disabled="{{pendingOccurrenceId === item.sourceId}}" data-occurrence-id="{{item.sourceId}}" bindtap="onConfirmOccurrence" aria-label="确认今天已完成{{item.title}}">{{pendingOccurrenceId === item.sourceId ? '正在保存…' : '确认已完成'}}</button>
+              <button wx:elif="{{item.state === 'overdue' || item.state === 'needs-review'}}" disabled="{{pendingOccurrenceId === item.sourceId}}" data-occurrence-id="{{item.sourceId}}" bindtap="onReviewOccurrence" aria-label="核对实际日期{{item.title}}">核对实际日期</button>
+              <button wx:elif="{{item.state === 'missing-record'}}" disabled="{{pendingOccurrenceId === item.sourceId}}" data-occurrence-id="{{item.sourceId}}" bindtap="onRepairOccurrence" aria-label="修复缺失记录{{item.title}}">修复缺失记录</button>
+              <button wx:if="{{item.state !== 'missing-record'}}" disabled="{{pendingOccurrenceId === item.sourceId}}" data-occurrence-id="{{item.sourceId}}" bindtap="onAdjustOccurrence" aria-label="调整治疗日期{{item.title}}">调整日期</button>
+              <button wx:if="{{item.state === 'today'}}" disabled="{{pendingOccurrenceId === item.sourceId}}" data-occurrence-id="{{item.sourceId}}" bindtap="onOccurrenceNotDone" aria-label="标记今天未进行{{item.title}}">今天未进行</button>
             </view>
           </view>
         </view>
@@ -120,13 +122,13 @@
     <view class="calendar-page__choice" catchtap="onChoiceStay">
       <text class="calendar-page__choice-eyebrow">今天既可以回顾，也可以先做安排</text>
       <text class="calendar-page__choice-title">你想记下哪一件事？</text>
-      <button class="calendar-page__choice-button calendar-page__choice-button--record" bindtap="onAddRecord">
+      <button class="calendar-page__choice-button calendar-page__choice-button--record" bindtap="onAddRecord" aria-label="记录已经发生的事">
         <text>记录已经发生的事</text><text>用药、检查、治疗、手术或情绪</text>
       </button>
-      <button class="calendar-page__choice-button calendar-page__choice-button--reminder" bindtap="onAddReminder">
+      <button class="calendar-page__choice-button calendar-page__choice-button--reminder" bindtap="onAddReminder" aria-label="安排稍后的提醒">
         <text>安排稍后的提醒</text><text>保存后可主动添加到手机日历</text>
       </button>
-      <button class="calendar-page__choice-cancel" bindtap="onCloseAddChoice">暂时不记</button>
+      <button class="calendar-page__choice-cancel" bindtap="onCloseAddChoice" aria-label="暂时不记并关闭">暂时不记</button>
     </view>
   </view>
 
@@ -134,15 +136,17 @@
     <view class="calendar-page__choice" catchtap="onChoiceStay" role="dialog" aria-label="选择这次治疗安排如何处理">
       <text class="calendar-page__choice-eyebrow">只记录你的实际选择，不作治疗判断</text>
       <text class="calendar-page__choice-title">这次安排如何处理？</text>
-      <button class="calendar-page__occurrence-choice {{occurrenceAction.choice === 'reschedule' ? 'calendar-page__occurrence-choice--selected' : ''}}" data-choice="reschedule" bindtap="onOccurrenceChoice" aria-checked="{{occurrenceAction.choice === 'reschedule'}}">调整到其他日期</button>
-      <button class="calendar-page__occurrence-choice {{occurrenceAction.choice === 'skipped' ? 'calendar-page__occurrence-choice--selected' : ''}}" data-choice="skipped" bindtap="onOccurrenceChoice" aria-checked="{{occurrenceAction.choice === 'skipped'}}">跳过这一次</button>
-      <button class="calendar-page__occurrence-choice {{occurrenceAction.choice === 'cancelled' ? 'calendar-page__occurrence-choice--selected' : ''}}" data-choice="cancelled" bindtap="onOccurrenceChoice" aria-checked="{{occurrenceAction.choice === 'cancelled'}}">取消这一次</button>
-      <picker wx:if="{{occurrenceAction.choice === 'reschedule'}}" mode="date" value="{{occurrenceAction.nextDate}}" start="{{today}}" bindchange="onOccurrenceDateChange">
+      <view role="radiogroup" aria-label="治疗安排处理方式">
+      <button class="calendar-page__occurrence-choice {{occurrenceAction.choice === 'reschedule' ? 'calendar-page__occurrence-choice--selected' : ''}}" data-choice="reschedule" bindtap="onOccurrenceChoice" role="radio" aria-label="调整到其他日期" aria-checked="{{occurrenceAction.choice === 'reschedule'}}">调整到其他日期</button>
+      <button class="calendar-page__occurrence-choice {{occurrenceAction.choice === 'skipped' ? 'calendar-page__occurrence-choice--selected' : ''}}" data-choice="skipped" bindtap="onOccurrenceChoice" role="radio" aria-label="跳过这一次" aria-checked="{{occurrenceAction.choice === 'skipped'}}">跳过这一次</button>
+      <button class="calendar-page__occurrence-choice {{occurrenceAction.choice === 'cancelled' ? 'calendar-page__occurrence-choice--selected' : ''}}" data-choice="cancelled" bindtap="onOccurrenceChoice" role="radio" aria-label="取消这一次" aria-checked="{{occurrenceAction.choice === 'cancelled'}}">取消这一次</button>
+      </view>
+      <picker wx:if="{{occurrenceAction.choice === 'reschedule'}}" mode="date" value="{{occurrenceAction.nextDate}}" start="{{today}}" bindchange="onOccurrenceDateChange" aria-label="选择新的治疗日期">
         <view class="calendar-page__date-picker">新日期：{{occurrenceAction.nextDate}}</view>
       </picker>
       <text wx:if="{{actionError}}" class="calendar-page__action-message calendar-page__action-message--error" role="alert">{{actionError}}</text>
-      <button class="calendar-page__choice-confirm" disabled="{{pendingOccurrenceId}}" bindtap="onConfirmOccurrenceAction">确认这个选择</button>
-      <button class="calendar-page__choice-cancel" disabled="{{pendingOccurrenceId}}" bindtap="onCloseOccurrenceAction">返回</button>
+      <button class="calendar-page__choice-confirm" disabled="{{pendingOccurrenceId}}" bindtap="onConfirmOccurrenceAction" aria-label="确认治疗安排处理方式">确认这个选择</button>
+      <button class="calendar-page__choice-cancel" disabled="{{pendingOccurrenceId}}" bindtap="onCloseOccurrenceAction" aria-label="返回日历">返回</button>
     </view>
   </view>
 

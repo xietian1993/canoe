@@ -3,6 +3,7 @@ const { isAcceptedConsent } = require('../../domain/consent')
 const { STAGES } = require('../../domain/stages')
 const { buildPetTaskView, selectPetReply } = require('../../domain/pet-companion')
 const { buildCalendarItems, buildPetScheduleItems } = require('../../domain/calendar-item-view')
+const { eventIdForOccurrence } = require('../../domain/treatment-plan')
 const {
   buildDayTimeline,
   buildMonthGrid,
@@ -30,6 +31,7 @@ const REMINDER_ROUTE = '/pages/treatment-reminder/treatment-reminder'
 const REMINDER_DETAIL_ROUTE = '/pages/treatment-reminder-detail/treatment-reminder-detail'
 const JOURNEY_ROUTE = '/pages/journey/journey'
 const PROFILE_ROUTE = '/pages/profile/profile'
+const PLAN_HISTORY_ROUTE = '/pages/treatment-plan-history/treatment-plan-history'
 
 const LEGEND_ITEMS = Object.freeze([
   Object.freeze({ id: 'medication', label: '用药' }),
@@ -65,6 +67,14 @@ function daysInMonth(year, monthIndex) {
 
 function monthLabel(year, monthIndex) {
   return `${year}年${monthIndex + 1}月`
+}
+
+function monthGridBounds(year, monthIndex) {
+  const first = new Date(year, monthIndex, 1)
+  const offset = (first.getDay() + 6) % 7
+  const from = new Date(year, monthIndex, 1 - offset)
+  const to = new Date(year, monthIndex, 42 - offset)
+  return { fromDate: localDate(from.getTime()), toDate: localDate(to.getTime()) }
 }
 
 function ledgerCopy(dayMode) {
@@ -137,13 +147,20 @@ function createTreatmentCalendarController(options = {}) {
       let plans = []
       let occurrences = []
       let planWarning = ''
+      let planDataState = treatmentPlanRepository ? 'ready' : 'unavailable'
       if (treatmentPlanRepository) {
-        const reconciliation = await reconcileCompletions({
-          healthEvents: { listHealthEvents: async () => eventsResult },
-          treatmentPlans: treatmentPlanRepository
-        })
+        let reconciliation
+        try {
+          reconciliation = await reconcileCompletions({
+            healthEvents: { listHealthEvents: async () => eventsResult },
+            treatmentPlans: treatmentPlanRepository
+          })
+        } catch (error) {
+          reconciliation = null
+        }
         if (!reconciliation || !reconciliation.ok) {
           planWarning = reconciliation?.error?.message || '治疗方案暂时没有同步，现有记录与手工安排仍可查看。'
+          planDataState = 'degraded'
         } else {
           const plansResult = await invoke(
             treatmentPlanRepository,
@@ -153,14 +170,19 @@ function createTreatmentCalendarController(options = {}) {
           )
           if (!plansResult.ok) {
             planWarning = plansResult.error.message
+            planDataState = 'degraded'
           } else {
+            const bounds = monthGridBounds(selectedParts.year, selectedParts.monthIndex)
             const occurrencesResult = await invoke(
               treatmentPlanRepository,
               'listOccurrences',
-              [{ today, includeInactive: true }],
+              [{ ...bounds, today, includeInactive: true }],
               '治疗安排暂时没有读取到，现有记录与手工安排仍可查看。'
             )
-            if (!occurrencesResult.ok) planWarning = occurrencesResult.error.message
+            if (!occurrencesResult.ok) {
+              planWarning = occurrencesResult.error.message
+              planDataState = 'degraded'
+            }
             else {
               plans = plansResult.data
               occurrences = occurrencesResult.data
@@ -193,10 +215,12 @@ function createTreatmentCalendarController(options = {}) {
             localDate: item.localDate,
             localTime: item.localTime,
             status: 'active',
+            taskState: item.taskState,
             labelSnapshot: item.labelSnapshot
           }))
           const task = buildPetTaskView(taskInputs, currentTime, petHistory.data.snoozedReminders)
-            .find((item) => item.scheduledAt >= currentTime && item.scheduledAt <= currentTime + 24 * 60 * 60 * 1000)
+            .find((item) => item.taskState === 'today'
+              || (item.taskState === 'future' && item.scheduledAt <= currentTime + 24 * 60 * 60 * 1000))
           const petProgress = typeof petRepository.getProgress === 'function'
             ? await invoke(petRepository, 'getProgress', [], '暂时没能读取宠物成长。')
             : { ok: true, data: { processedEventIds: [] } }
@@ -246,6 +270,7 @@ function createTreatmentCalendarController(options = {}) {
           items: calendarItems,
           dayItems: buildUnifiedDayItems(calendarItems, selectedDate),
           planWarning,
+          planDataState,
           days: buildMonthGrid(
             selectedParts.year,
             selectedParts.monthIndex,
@@ -326,7 +351,23 @@ function createTreatmentCalendarPageDefinition(options = {}) {
     const selectedDay = parts(page.data.selectedDate).day
     const day = Math.min(selectedDay, daysInMonth(shifted.year, shifted.monthIndex))
     const selectedDate = `${shifted.year}-${pad(shifted.monthIndex + 1)}-${pad(day)}`
-    renderMonth(page, shifted.year, shifted.monthIndex, selectedDate)
+    return typeof page.loadCalendar === 'function'
+      ? page.loadCalendar(selectedDate)
+      : renderMonth(page, shifted.year, shifted.monthIndex, selectedDate)
+  }
+
+  function historyUrl(occurrence) {
+    return `${PLAN_HISTORY_ROUTE}?planId=${encodeURIComponent(occurrence.planId)}&origin=calendar`
+  }
+
+  function convergedCompletion(page, occurrenceId, eventId) {
+    if (eventId !== eventIdForOccurrence(occurrenceId)) return false
+    const occurrence = page.data.occurrences.find((item) => item.occurrenceId === occurrenceId)
+    const event = page.data.events.find((item) => item.eventId === eventId && item.deletedAt === null)
+    return Boolean(occurrence
+      && occurrence.state === 'completed'
+      && occurrence.completedEventId === eventId
+      && event)
   }
 
   return {
@@ -402,14 +443,14 @@ function createTreatmentCalendarPageDefinition(options = {}) {
         now
       })
       const result = await controller.load(requestedDate, this._petContext || {})
-      if (token !== this._loadToken) return
+      if (token !== this._loadToken) return null
       if (!result.ok) {
         this.setData({ viewState: 'error', errorMessage: result.error.message })
-        return
+        return result
       }
       if (result.data.redirectToOnboarding) {
         reLaunch({ url: ONBOARDING_ROUTE })
-        return
+        return result
       }
       this.setData({
         ...result.data,
@@ -433,6 +474,7 @@ function createTreatmentCalendarPageDefinition(options = {}) {
       if (petContext && petContext.recordSaved && result.data.petFollow?.replyId) {
         await invoke(getPet(), 'recordReply', [result.data.petFollow.replyId], '这次回应暂时没有记录。')
       }
+      return result
     },
 
     onRetry() {
@@ -444,16 +486,15 @@ function createTreatmentCalendarPageDefinition(options = {}) {
     },
 
     onPreviousMonth() {
-      moveMonth(this, -1)
+      return moveMonth(this, -1)
     },
 
     onNextMonth() {
-      moveMonth(this, 1)
+      return moveMonth(this, 1)
     },
 
     onToday() {
-      const todayParts = parts(this.data.today)
-      renderMonth(this, todayParts.year, todayParts.monthIndex, this.data.today)
+      return this.loadCalendar(this.data.today)
     },
 
     onDaySelect(event) {
@@ -564,6 +605,25 @@ function createTreatmentCalendarPageDefinition(options = {}) {
       try {
         const result = await pending
         if (!result.ok) {
+          if (result.error.code === 'REVISION_CONFLICT') {
+            let reloaded
+            try { reloaded = await this.loadCalendar(this.data.selectedDate) } catch (error) { reloaded = null }
+            if (!reloaded?.ok || reloaded.data?.planDataState !== 'ready') {
+              this.setData({
+                occurrenceAction: null,
+                actionError: '',
+                actionNotice: '安排已经变化，暂时没能刷新。请重新打开后再处理。'
+              })
+              return result
+            }
+            const refreshed = this.data.occurrences.find((item) => item.occurrenceId === action.occurrenceId)
+            if (!refreshed || !['pending', 'needs-review'].includes(refreshed.state)) {
+              this.setData({ occurrenceAction: null, actionError: '', actionNotice: '这次安排已经更新，请查看最新状态。' })
+              return result
+            }
+            this.setData({ actionError: '安排已经更新，请核对后再次确认。' })
+            return result
+          }
           this.setData({ actionError: result.error.message })
           return result
         }
@@ -579,6 +639,12 @@ function createTreatmentCalendarPageDefinition(options = {}) {
     onConfirmOccurrence(event) {
       const occurrenceId = event?.currentTarget?.dataset?.occurrenceId
       if (typeof occurrenceId !== 'string' || !occurrenceId) return null
+      const occurrence = this.data.occurrences.find((item) => item.occurrenceId === occurrenceId)
+      if (!occurrence) return null
+      if (occurrence.state !== 'pending' || occurrence.scheduledDate !== localDate(now())) {
+        navigateTo({ url: historyUrl(occurrence) })
+        return null
+      }
       if (this._occurrenceCompletionPromise) return this._occurrenceCompletionPromise
       const pending = (async () => {
         this.setData({ pendingOccurrenceId: occurrenceId, actionError: '', actionNotice: '' })
@@ -593,11 +659,14 @@ function createTreatmentCalendarPageDefinition(options = {}) {
           now
         })
         const mayHaveConverged = Boolean(result?.ok && result.data?.occurrenceCompleted) || Boolean(result?.data?.eventSaved)
-        if (mayHaveConverged) await this.loadCalendar(this.data.selectedDate)
-        const stillActionable = this.data.dayItems.some((item) => (
-          item.sourceKind === 'treatment-plan' && item.sourceId === occurrenceId
-        ))
-        if (mayHaveConverged && !stillActionable) {
+        let reloaded = null
+        if (mayHaveConverged) {
+          try { reloaded = await this.loadCalendar(this.data.selectedDate) } catch (error) { reloaded = null }
+        }
+        const converged = Boolean(reloaded?.ok
+          && reloaded.data?.planDataState === 'ready'
+          && convergedCompletion(this, occurrenceId, result?.data?.eventId))
+        if (converged) {
           if (!this._feedbackOccurrenceIds) this._feedbackOccurrenceIds = new Set()
           if (!this._feedbackOccurrenceIds.has(occurrenceId)) {
             this._feedbackOccurrenceIds.add(occurrenceId)
@@ -620,6 +689,40 @@ function createTreatmentCalendarPageDefinition(options = {}) {
             ? '治疗记录已经保存，安排状态会在下次打开时继续修复。'
             : result?.error?.message || '这次治疗记录暂时没有保存成功，请再试一次。'
         })
+        return result
+      })()
+      this._occurrenceCompletionPromise = pending
+      return pending.finally(() => {
+        this._occurrenceCompletionPromise = null
+        this.setData({ pendingOccurrenceId: '' })
+      })
+    },
+
+    onReviewOccurrence(event) {
+      const occurrenceId = event?.currentTarget?.dataset?.occurrenceId
+      const occurrence = this.data.occurrences.find((item) => item.occurrenceId === occurrenceId)
+      if (occurrence) navigateTo({ url: historyUrl(occurrence) })
+    },
+
+    onRepairOccurrence(event) {
+      const occurrenceId = event?.currentTarget?.dataset?.occurrenceId
+      const occurrence = this.data.occurrences.find((item) => item.occurrenceId === occurrenceId)
+      if (!occurrence || occurrence.state !== 'completed' || !isValidLocalDate(occurrence.actualDate)) return null
+      if (this._occurrenceCompletionPromise) return this._occurrenceCompletionPromise
+      const pending = (async () => {
+        this.setData({ pendingOccurrenceId: occurrenceId, actionError: '', actionNotice: '' })
+        const result = await completeOccurrence({
+          occurrenceId,
+          actualDate: occurrence.actualDate,
+          completionSource: occurrence.completionSource === 'history-backfill' ? 'history-backfill' : 'today'
+        }, {
+          treatmentPlans: getPlans(), healthEvents: getHealth(), pet: getPet(), now
+        })
+        if (result?.ok) {
+          let reloaded
+          try { reloaded = await this.loadCalendar(this.data.selectedDate) } catch (error) { reloaded = null }
+          this.setData({ actionNotice: reloaded?.ok ? '缺失的治疗记录已修复。' : '', actionError: reloaded?.ok ? '' : '记录已修复，请重新加载日历确认。' })
+        } else this.setData({ actionError: result?.error?.message || '缺失记录暂时没有修复成功，请再试一次。' })
         return result
       })()
       this._occurrenceCompletionPromise = pending

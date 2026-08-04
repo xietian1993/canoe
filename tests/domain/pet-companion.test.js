@@ -104,6 +104,25 @@ test('task view fills available slots with sorted overdue items and treats an el
   assert.deepEqual(tasks.map((item) => item.taskState), ['overdue', 'overdue', 'overdue'])
 })
 
+test('date-only treatment plan task remains today after noon and sorts stably by date', () => {
+  const afterNoon = new Date(2026, 7, 3, 18).getTime()
+  const tasks = buildPetTaskView([
+    {
+      taskId: 'toc_tpl_plan00001_0002', sourceKind: 'treatment-plan', sourceId: 'toc_tpl_plan00001_0002',
+      eventType: 'treatment', scheduledAt: new Date(2026, 7, 3, 12).getTime(), localDate: '2026-08-03',
+      localTime: '具体时间未记录', status: 'active', taskState: 'today'
+    },
+    {
+      taskId: 'toc_tpl_plan00001_0001', sourceKind: 'treatment-plan', sourceId: 'toc_tpl_plan00001_0001',
+      eventType: 'treatment', scheduledAt: new Date(2026, 7, 3, 12).getTime(), localDate: '2026-08-03',
+      localTime: '具体时间未记录', status: 'active', taskState: 'today'
+    }
+  ], afterNoon)
+
+  assert.deepEqual(tasks.map((item) => item.taskId), ['toc_tpl_plan00001_0001', 'toc_tpl_plan00001_0002'])
+  assert.deepEqual(tasks.map((item) => item.taskState), ['today', 'today'])
+})
+
 test('task view fills all three slots with future reminders and backfills after snoozing the nearest one', () => {
   const reminders = [
     reminder({ reminderId: 'rmd_future_one_1234567', localDate: '2026-08-04', scheduledAt: new Date(2026, 7, 4, 9).getTime(), localTime: '09:00' }),

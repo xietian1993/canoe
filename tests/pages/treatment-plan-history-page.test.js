@@ -11,6 +11,10 @@ const {
   updateHistoryActualDate,
   updateHistoryDecision
 } = require('../../miniprogram/pages/treatment-plan-history/treatment-plan-history')
+
+test('calendar is a valid treatment history return origin', () => {
+  assert.equal(HISTORY_ORIGINS.calendar, 'calendar')
+})
 const {
   createTreatmentPlanListController
 } = require('../../miniprogram/pages/treatment-plan-list/treatment-plan-list')

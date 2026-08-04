@@ -5,6 +5,7 @@ const {
   createTreatmentCalendarController,
   createTreatmentCalendarPageDefinition
 } = require('../../miniprogram/pages/treatment-calendar/treatment-calendar')
+const { eventIdForOccurrence } = require('../../miniprogram/domain/treatment-plan')
 
 function completeJourneyRepository() {
   return {
@@ -41,7 +42,7 @@ function unifiedCalendarRepositories(options = {}) {
     scheduledAt: new Date(2026, 7, 10, 9).getTime(), status: 'active', deletedAt: null,
     labelSnapshot: '手工安排', details: { doseValue: '', doseUnit: '', route: '' }, note: ''
   }]
-  const plan = { planId: 'tpl_plan00001', title: '本机方案名' }
+  const plan = { planId: 'tpl_plan00001', title: '本机方案名', status: 'active' }
   const occurrence = {
     occurrenceId: 'toc_tpl_plan00001_0001', planId: plan.planId, sequence: 1,
     scheduledDate: localDate, actualDate: null, state: 'pending', completedEventId: null, revision: 1
@@ -97,7 +98,50 @@ test('calendar keeps existing records and reminders when treatment plans cannot 
   }
 })
 
-test('confirming one occurrence disables duplicate taps and requests feedback after convergence', async () => {
+test('calendar contains thrown reconciliation failures and keeps non-plan data visible', async () => {
+  const result = await createTreatmentCalendarController({
+    journeyRepository: completeJourneyRepository(),
+    ...unifiedCalendarRepositories(),
+    reconcileTreatmentCompletions: async () => { throw new Error('boom') },
+    now: () => new Date(2026, 7, 10, 7).getTime()
+  }).load('2026-08-10')
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.data.dayItems.map((item) => item.sourceKind), ['health-event', 'manual-reminder'])
+  assert.match(result.data.planWarning, /同步|查看/)
+  assert.equal(result.data.planDataState, 'degraded')
+})
+
+test('calendar materializes occurrences for the displayed 42-day grid bounds', async () => {
+  const calls = []
+  const occurrence = {
+    occurrenceId: 'toc_tpl_longplan01_0335', planId: 'tpl_longplan01', sequence: 335,
+    scheduledDate: '2026-12-31', actualDate: null, state: 'pending', completedEventId: null, revision: 1
+  }
+  const result = await createTreatmentCalendarController({
+    journeyRepository: completeJourneyRepository(),
+    healthRepository: {
+      migrateLegacyJourneyRecords: async () => ({ ok: true, data: { migrated: 0 } }),
+      listHealthEvents: async () => ({ ok: true, data: [] })
+    },
+    reminderRepository: emptyReminderRepository(),
+    treatmentPlanRepository: {
+      reconcileCompletedEvents: async () => ({ ok: true, data: { completedIds: [] } }),
+      listPlans: async () => ({ ok: true, data: [{ planId: 'tpl_longplan01', title: '长期方案', status: 'active' }] }),
+      listOccurrences: async (options) => {
+        calls.push(options)
+        return { ok: true, data: options.fromDate <= occurrence.scheduledDate && options.toDate >= occurrence.scheduledDate ? [occurrence] : [] }
+      }
+    },
+    now: () => new Date(2026, 7, 4, 9).getTime()
+  }).load('2026-12-15')
+
+  assert.deepEqual(calls[0], { fromDate: '2026-11-30', toDate: '2027-01-10', today: '2026-08-04', includeInactive: true })
+  assert.ok(result.data.items.some((item) => item.sourceId === occurrence.occurrenceId))
+  assert.ok(result.data.days.find((day) => day.localDate === '2026-12-31').eventTypes.includes('treatment'))
+})
+
+test('confirming one occurrence disables duplicate taps and requests feedback after explicit convergence', async () => {
   let resolveCompletion
   const completionCalls = []
   const definition = createTreatmentCalendarPageDefinition({
@@ -109,10 +153,16 @@ test('confirming one occurrence disables duplicate taps and requests feedback af
   })
   const page = pageFor(definition, {
     selectedDate: '2026-08-10',
-    occurrences: [{ occurrenceId: 'toc_tpl_plan00001_0001', state: 'pending' }]
+    today: '2026-08-10',
+    occurrences: [{ occurrenceId: 'toc_tpl_plan00001_0001', scheduledDate: '2026-08-10', state: 'pending' }]
   })
+  const eventId = eventIdForOccurrence('toc_tpl_plan00001_0001')
   page.loadCalendar = async () => {
-    page.setData({ dayItems: [{ itemId: 'evt_plan_saved', sourceKind: 'health-event' }] })
+    page.setData({
+      events: [{ eventId, deletedAt: null }],
+      occurrences: [{ occurrenceId: 'toc_tpl_plan00001_0001', state: 'completed', completedEventId: eventId }]
+    })
+    return { ok: true, data: { planDataState: 'ready' } }
   }
 
   const first = definition.onConfirmOccurrence.call(page, {
@@ -123,7 +173,7 @@ test('confirming one occurrence disables duplicate taps and requests feedback af
   })
   assert.equal(completionCalls.length, 1)
   assert.equal(page.data.pendingOccurrenceId, 'toc_tpl_plan00001_0001')
-  resolveCompletion({ ok: true, data: { eventSaved: true, occurrenceCompleted: true } })
+  resolveCompletion({ ok: true, data: { eventId, eventSaved: true, occurrenceCompleted: true } })
   await Promise.all([first, second])
 
   assert.equal(page.data.pendingOccurrenceId, '')
@@ -131,35 +181,79 @@ test('confirming one occurrence disables duplicate taps and requests feedback af
   assert.match(page.data.petFollow.copy, /记录好了/)
 })
 
-test('a partially saved completion shows feedback only when reload confirms convergence', async () => {
+test('a partially saved completion shows feedback only when successful reload confirms explicit convergence', async () => {
   const occurrenceId = 'toc_tpl_plan00001_0001'
+  const eventId = eventIdForOccurrence(occurrenceId)
   const definition = createTreatmentCalendarPageDefinition({
     completeTreatmentOccurrence: async () => ({
       ok: false,
       error: { code: 'STORAGE_WRITE_FAILED', message: '安排状态暂时没有更新。' },
-      data: { eventSaved: true, occurrenceCompleted: false }
+      data: { eventId, eventSaved: true, occurrenceCompleted: false }
     }),
     now: () => new Date(2026, 7, 10, 9).getTime()
   })
-  const converged = pageFor(definition, { selectedDate: '2026-08-10', dayItems: [] })
-  converged.loadCalendar = async () => converged.setData({
-    dayItems: [{ itemId: 'evt_plan_saved', sourceKind: 'health-event' }]
+  const converged = pageFor(definition, {
+    selectedDate: '2026-08-10', today: '2026-08-10',
+    occurrences: [{ occurrenceId, scheduledDate: '2026-08-10', state: 'pending' }]
   })
+  converged.loadCalendar = async () => {
+    converged.setData({ events: [{ eventId, deletedAt: null }], occurrences: [{ occurrenceId, state: 'completed', completedEventId: eventId }] })
+    return { ok: true, data: { planDataState: 'ready' } }
+  }
   await definition.onConfirmOccurrence.call(converged, {
     currentTarget: { dataset: { occurrenceId } }
   })
   assert.equal(converged.data.petFollow.occurrenceId, occurrenceId)
 
   const pending = pageFor(definition, {
-    selectedDate: '2026-08-10',
-    dayItems: [{ itemId: occurrenceId, sourceKind: 'treatment-plan', sourceId: occurrenceId }]
+    selectedDate: '2026-08-10', today: '2026-08-10',
+    occurrences: [{ occurrenceId, scheduledDate: '2026-08-10', state: 'pending' }]
   })
-  pending.loadCalendar = async () => {}
+  pending.loadCalendar = async () => ({ ok: true, data: { planDataState: 'degraded' } })
   await definition.onConfirmOccurrence.call(pending, {
     currentTarget: { dataset: { occurrenceId } }
   })
   assert.equal(pending.data.petFollow, null)
   assert.match(pending.data.actionError, /已经保存|继续修复/)
+})
+
+test('past and needs-review occurrences route to history instead of being completed with today', async () => {
+  const routes = []
+  const completions = []
+  const definition = createTreatmentCalendarPageDefinition({
+    navigateTo: ({ url }) => routes.push(url),
+    completeTreatmentOccurrence: async (input) => { completions.push(input); return { ok: true, data: {} } },
+    now: () => new Date(2026, 7, 10, 18).getTime()
+  })
+  for (const state of ['pending', 'needs-review']) {
+    const occurrenceId = `toc_tpl_plan00001_${state === 'pending' ? '0001' : '0002'}`
+    const page = pageFor(definition, {
+      today: '2026-08-10', selectedDate: '2026-08-09',
+      occurrences: [{ occurrenceId, planId: 'tpl_plan00001', scheduledDate: '2026-08-09', state }]
+    })
+    await definition.onConfirmOccurrence.call(page, { currentTarget: { dataset: { occurrenceId } } })
+  }
+  assert.deepEqual(completions, [])
+  assert.deepEqual(routes, [
+    '/pages/treatment-plan-history/treatment-plan-history?planId=tpl_plan00001&origin=calendar',
+    '/pages/treatment-plan-history/treatment-plan-history?planId=tpl_plan00001&origin=calendar'
+  ])
+})
+
+test('repair action recreates a missing deterministic record through the completion coordinator', async () => {
+  const occurrenceId = 'toc_tpl_plan00001_0001'
+  const calls = []
+  const definition = createTreatmentCalendarPageDefinition({
+    completeTreatmentOccurrence: async (input) => { calls.push(input); return { ok: true, data: { eventId: eventIdForOccurrence(occurrenceId), occurrenceCompleted: true } } },
+    now: () => new Date(2026, 7, 10, 18).getTime()
+  })
+  const page = pageFor(definition, {
+    today: '2026-08-10', selectedDate: '2026-08-08',
+    occurrences: [{ occurrenceId, planId: 'tpl_plan00001', actualDate: '2026-08-08', state: 'completed', completionSource: 'history-backfill' }]
+  })
+  page.loadCalendar = async () => ({ ok: true, data: { planDataState: 'ready' } })
+  await definition.onRepairOccurrence.call(page, { currentTarget: { dataset: { occurrenceId } } })
+  assert.deepEqual(calls[0], { occurrenceId, actualDate: '2026-08-08', completionSource: 'history-backfill' })
 })
 
 test('calendar exposes neutral occurrence actions with explicit confirmation', () => {
@@ -238,7 +332,7 @@ test('today add opens a choice instead of guessing record or reminder', () => {
   assert.equal(page.data.addChoiceVisible, true)
 })
 
-test('month shift clamps the selected day and allows future months', () => {
+test('month shift clamps the selected day, reloads the target month and allows future months', async () => {
   const definition = createTreatmentCalendarPageDefinition({
     now: () => new Date(2026, 7, 31, 9, 0).getTime()
   })
@@ -249,15 +343,65 @@ test('month shift clamps the selected day and allows future months', () => {
     today: '2026-08-31',
     events: []
   })
+  const loaded = []
+  page.loadCalendar = async (date) => { loaded.push(date); const value = date.split('-').map(Number); page.setData({ year: value[0], monthIndex: value[1] - 1, selectedDate: date }) }
 
-  definition.onPreviousMonth.call(page)
+  await definition.onPreviousMonth.call(page)
   assert.equal(page.data.selectedDate, '2026-02-28')
   page.data.year = 2026
   page.data.monthIndex = 7
   page.data.selectedDate = '2026-08-31'
-  definition.onNextMonth.call(page)
+  await definition.onNextMonth.call(page)
   assert.equal(page.data.monthIndex, 8)
   assert.equal(page.data.selectedDate, '2026-09-30')
+  assert.deepEqual(loaded, ['2026-02-28', '2026-09-30'])
+})
+
+test('revision conflicts reload a fresh occurrence and let the modal retry with its new revision', async () => {
+  const revisions = []
+  let attempts = 0
+  const repository = {
+    rescheduleOccurrence: async (_id, _date, revision) => {
+      revisions.push(revision)
+      attempts += 1
+      return attempts === 1
+        ? { ok: false, error: { code: 'REVISION_CONFLICT', message: '安排已经变化。' } }
+        : { ok: true, data: {} }
+    }
+  }
+  const definition = createTreatmentCalendarPageDefinition({ getTreatmentPlanRepository: () => repository })
+  const page = pageFor(definition, {
+    selectedDate: '2026-08-10',
+    occurrences: [{ occurrenceId: 'toc_tpl_plan00001_0001', scheduledDate: '2026-08-10', state: 'pending', revision: 1 }],
+    occurrenceAction: { occurrenceId: 'toc_tpl_plan00001_0001', choice: 'reschedule', nextDate: '2026-08-11' }
+  })
+  page.loadCalendar = async () => {
+    page.setData({ occurrences: [{ occurrenceId: 'toc_tpl_plan00001_0001', scheduledDate: '2026-08-10', state: 'pending', revision: 2 }] })
+    return { ok: true, data: { planDataState: 'ready' } }
+  }
+
+  await definition.onConfirmOccurrenceAction.call(page)
+  assert.ok(page.data.occurrenceAction)
+  assert.match(page.data.actionError, /更新|再次/)
+  await definition.onConfirmOccurrenceAction.call(page)
+  assert.deepEqual(revisions, [1, 2])
+  assert.equal(page.data.occurrenceAction, null)
+})
+
+test('new calendar controls have accessible names, 88rpx targets and wrapping text', () => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const root = path.resolve(__dirname, '../../miniprogram/pages/treatment-calendar/treatment-calendar')
+  const markup = fs.readFileSync(`${root}.wxml`, 'utf8')
+  const style = fs.readFileSync(`${root}.wxss`, 'utf8')
+  for (const label of ['确认今天已完成', '核对实际日期', '修复缺失记录', '调整治疗日期', '选择新的治疗日期']) {
+    assert.match(markup, new RegExp(`aria-label="${label}`))
+  }
+  for (const selector of ['card-link', 'plan-actions button', 'occurrence-choice', 'date-picker', 'choice-cancel']) {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    assert.match(style, new RegExp(`calendar-page__${escaped}[^}]*min-height:\\s*(?:8[8-9]|9\\d|1\\d{2,})rpx`))
+  }
+  assert.match(style, /calendar-page__plan-actions button[^}]*white-space:\s*normal/)
 })
 
 test('future days can be selected and expose future day mode', () => {

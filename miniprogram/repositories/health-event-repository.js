@@ -6,6 +6,7 @@ let singleton
 const PUBLIC_METHODS = Object.freeze([
   'createHealthEvent',
   'getHealthEvent',
+  'restoreHealthEvent',
   'listHealthEvents',
   'updateHealthEvent',
   'softDeleteHealthEvent',

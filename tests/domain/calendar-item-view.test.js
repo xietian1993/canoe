@@ -11,7 +11,7 @@ const NOW = new Date(2026, 7, 4, 8, 15).getTime()
 function fixture() {
   return {
     now: NOW,
-    plans: [{ planId: 'tpl_plan00001', title: '用户输入的方案名称' }],
+    plans: [{ planId: 'tpl_plan00001', title: '用户输入的方案名称', status: 'active' }],
     occurrences: [{
       occurrenceId: 'toc_tpl_plan00001_0001',
       planId: 'tpl_plan00001',
@@ -74,4 +74,31 @@ test('calendar keeps manual reminder labels and filters plan rows that already h
 
   assert.equal(items.find((item) => item.sourceKind === 'reminder').title, '复查提醒')
   assert.equal(items.filter((item) => item.sourceKind === 'treatment-plan').length, 0)
+})
+
+test('completed plan occurrence with a deleted or missing deterministic record stays repairable', () => {
+  const data = fixture()
+  data.occurrences[0] = {
+    ...data.occurrences[0],
+    state: 'completed',
+    actualDate: '2026-08-04',
+    completedEventId: 'evt_plan_0123456789abcdef0123456789abcdef'
+  }
+  data.events = []
+
+  const item = buildCalendarItems(data).find((candidate) => candidate.sourceKind === 'treatment-plan')
+  assert.equal(item.state, 'missing-record')
+  assert.equal(item.stateLabel, '记录待修复')
+  assert.equal(item.actionable, true)
+  assert.equal(buildPetScheduleItems([item]).length, 0)
+})
+
+test('paused and archived plans never become proactive pet tasks', () => {
+  for (const status of ['paused', 'archived']) {
+    const data = fixture()
+    data.plans[0].status = status
+    const item = buildCalendarItems(data).find((candidate) => candidate.sourceKind === 'treatment-plan')
+    assert.equal(item.planStatus, status)
+    assert.equal(buildPetScheduleItems([item]).length, 0)
+  }
 })

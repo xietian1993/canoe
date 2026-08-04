@@ -6,7 +6,7 @@ const { getHealthEventRepository } = require('../../repositories/health-event-re
 const { getPetRepository } = require('../../repositories/pet-repository')
 const { backfillTreatmentOccurrences: runBackfill } = require('../../services/treatment-plan-completion')
 
-const HISTORY_ORIGINS = Object.freeze({ editor: 'editor', list: 'list' })
+const HISTORY_ORIGINS = Object.freeze({ editor: 'editor', list: 'list', calendar: 'calendar' })
 const REVIEW_DECISIONS = Object.freeze(['undecided', 'complete', 'skipped', 'cancelled', 'needs-review'])
 const DECISION_LABELS = Object.freeze({
   undecided: '尚未选择处理方式',

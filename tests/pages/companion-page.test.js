@@ -258,7 +258,7 @@ test('pet home includes a privacy-safe plan task and routes it back to its calen
   const deps = petDependencies()
   deps.treatmentPlanRepository = {
     reconcileCompletedEvents: async () => ({ ok: true, data: { completedIds: [] } }),
-    listPlans: async () => ({ ok: true, data: [{ planId: 'tpl_plan00001', title: '绝不能进入宠物任务的方案名称' }] }),
+    listPlans: async () => ({ ok: true, data: [{ planId: 'tpl_plan00001', title: '绝不能进入宠物任务的方案名称', status: 'active' }] }),
     listOccurrences: async () => ({ ok: true, data: [{
       occurrenceId: 'toc_tpl_plan00001_0001', planId: 'tpl_plan00001', scheduledDate: '2026-08-03',
       actualDate: null, state: 'pending', completedEventId: null
@@ -305,7 +305,7 @@ test('pet home reconciles generated records before exposing plan tasks', async (
       occurrence.completedEventId = eventId
       return { ok: true, data: { completedIds: [occurrence.occurrenceId] } }
     },
-    listPlans: async () => ({ ok: true, data: [{ planId: 'tpl_plan00001', title: '本机方案名' }] }),
+    listPlans: async () => ({ ok: true, data: [{ planId: 'tpl_plan00001', title: '本机方案名', status: 'active' }] }),
     listOccurrences: async () => ({ ok: true, data: [occurrence] })
   }
 
@@ -313,6 +313,25 @@ test('pet home reconciles generated records before exposing plan tasks', async (
 
   assert.equal(reconciliationCalls.length, 1)
   assert.equal(result.data.tasks.some((item) => item.sourceKind === 'treatment-plan'), false)
+})
+
+test('pet home excludes paused and archived plans and contains thrown reconciliation failures', async () => {
+  for (const status of ['paused', 'archived']) {
+    const deps = petDependencies()
+    deps.reconcileTreatmentCompletions = async () => { throw new Error('boom') }
+    deps.treatmentPlanRepository = {
+      reconcileCompletedEvents: async () => ({ ok: true, data: {} }),
+      listPlans: async () => ({ ok: true, data: [{ planId: 'tpl_plan00001', title: '不主动提醒', status }] }),
+      listOccurrences: async () => ({ ok: true, data: [{
+        occurrenceId: 'toc_tpl_plan00001_0001', planId: 'tpl_plan00001', scheduledDate: '2026-08-03',
+        actualDate: null, state: 'pending', completedEventId: null
+      }] })
+    }
+    const result = await createPetHomeController(deps).load()
+    assert.equal(result.ok, true)
+    assert.equal(result.data.tasks.some((item) => item.sourceKind === 'treatment-plan'), false)
+    assert.match(result.data.taskWarning, /同步|查看/)
+  }
 })
 
 test('pet home keeps reminder read failures visible instead of pretending there are no tasks', async () => {
