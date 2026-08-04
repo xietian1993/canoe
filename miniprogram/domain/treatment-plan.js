@@ -120,8 +120,15 @@ function normalizeScheduleFields(input, schedule) {
 
   const scheduleRule = rule.kind === 'weekdays'
     ? { kind: 'weekdays', weekdays: [...new Set(rule.weekdays)].sort((left, right) => left - right) }
-    : structuredClone(rule)
-  return { ok: true, data: { scheduleRule, scheduleEnd: structuredClone(end) } }
+    : rule.kind === 'interval'
+      ? { kind: 'interval', everyDays: rule.everyDays }
+      : { kind: 'daily' }
+  const scheduleEnd = end.kind === 'count'
+    ? { kind: 'count', count: end.count }
+    : end.kind === 'end-date'
+      ? { kind: 'end-date', endDate: end.endDate }
+      : { kind: 'start-only' }
+  return { ok: true, data: { scheduleRule, scheduleEnd } }
 }
 
 function normalizePlanInput(input) {

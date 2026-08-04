@@ -49,6 +49,23 @@ test('creates a private active plan and stable occurrence ids', () => {
   assert.equal(isStoredTreatmentOccurrence(first), true)
 })
 
+test('creates a plan when the mini program runtime has no structuredClone global', () => {
+  const originalStructuredClone = global.structuredClone
+  try {
+    global.structuredClone = undefined
+    const created = createTreatmentPlan(planInput, {
+      now: 1000,
+      planId: 'tpl_20260804_legacyruntime'
+    })
+
+    assert.equal(created.ok, true)
+    assert.deepEqual(created.data.scheduleRule, planInput.scheduleRule)
+    assert.deepEqual(created.data.scheduleEnd, planInput.scheduleEnd)
+  } finally {
+    global.structuredClone = originalStructuredClone
+  }
+})
+
 test('creates distinct plan ids for simultaneous plans with injected and random suffixes', () => {
   const injectedFirst = createTreatmentPlan(planInput, { now: 1000, randomText: 'first' }).data
   const injectedSecond = createTreatmentPlan(planInput, { now: 1000, randomText: 'second' }).data
