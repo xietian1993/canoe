@@ -152,6 +152,31 @@ test('preserves a future reschedule when an update changes only plan metadata', 
   assert.deepEqual(diff.data.added, [])
 })
 
+test('keeps the rescheduled occurrence and cancels the duplicate when a changed rule adopts its date', () => {
+  const fourDateInput = {
+    ...planInput,
+    startDate: '2026-08-04',
+    scheduleRule: { kind: 'daily' },
+    scheduleEnd: { kind: 'count', count: 4 }
+  }
+  const fourDatePlan = createTreatmentPlan(fourDateInput, {
+    now: 1000, planId: 'tpl_20260804_rulechange001'
+  }).data
+  const original = createOccurrence(fourDatePlan, 1, '2026-08-04', { now: 1000 }).data
+  const moved = rescheduleOccurrence(original, '2026-08-05', 2000).data
+  const existing = createOccurrence(fourDatePlan, 2, '2026-08-05', { now: 1000 }).data
+
+  const diff = previewPlanUpdate(fourDatePlan, [moved, existing], {
+    ...fourDateInput,
+    startDate: '2026-08-05',
+    scheduleEnd: { kind: 'count', count: 1 }
+  }, '2026-08-03')
+
+  assert.deepEqual(diff.data.preserved.map((item) => item.occurrenceId), [moved.occurrenceId])
+  assert.deepEqual(diff.data.cancelled.map((item) => item.occurrenceId), [existing.occurrenceId])
+  assert.deepEqual(diff.data.added, [])
+})
+
 test('allows only documented plan status transitions and never reopens an archive', () => {
   const paused = changePlanStatus(plan(), 'paused', 2000).data
   const active = changePlanStatus(paused, 'active', 3000).data

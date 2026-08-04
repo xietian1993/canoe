@@ -270,11 +270,27 @@ function previewPlanUpdate(plan, occurrences, input, today) {
     && JSON.stringify(plan.scheduleRule) === JSON.stringify(normalized.data.scheduleRule)
     && JSON.stringify(plan.scheduleEnd) === JSON.stringify(normalized.data.scheduleEnd)
   const occupiedDates = new Set(occurrences.map((item) => item.scheduledDate))
+  const preferredFutureOccurrence = new Map()
+  if (!preservesSchedule) {
+    for (const item of occurrences) {
+      const mutableFuture = item.scheduledDate > today && ['pending', 'needs-review'].includes(item.state)
+      if (!mutableFuture || !targetDates.has(item.scheduledDate)) continue
+      const existing = preferredFutureOccurrence.get(item.scheduledDate)
+      const itemPriority = [item.scheduledDate !== item.plannedDate ? 1 : 0, item.state === 'needs-review' ? 1 : 0, -item.sequence]
+      const existingPriority = existing
+        ? [existing.scheduledDate !== existing.plannedDate ? 1 : 0, existing.state === 'needs-review' ? 1 : 0, -existing.sequence]
+        : null
+      if (!existing || itemPriority.some((value, index) => value !== existingPriority[index] && value > existingPriority[index])) {
+        preferredFutureOccurrence.set(item.scheduledDate, item)
+      }
+    }
+  }
   const preserved = []
   const cancelled = []
   for (const item of occurrences) {
     const mutableFuture = item.scheduledDate > today && ['pending', 'needs-review'].includes(item.state)
-    if (!mutableFuture || preservesSchedule || targetDates.has(item.scheduledDate)) {
+    const selectedForDate = preferredFutureOccurrence.get(item.scheduledDate)
+    if (!mutableFuture || preservesSchedule || (targetDates.has(item.scheduledDate) && selectedForDate === item)) {
       preserved.push(item)
     } else {
       cancelled.push({ ...item, state: 'cancelled', actualDate: null, completedEventId: null, completionSource: null, updatedAt: item.updatedAt, revision: item.revision + 1 })

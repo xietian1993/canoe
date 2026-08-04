@@ -193,6 +193,21 @@ test('preserves a rescheduled occurrence when a plan edit adopts its new date', 
   assert.deepEqual(scheduled.filter((item) => item.scheduledDate === '2026-08-05').map((item) => item.occurrenceId), [moved.data.occurrenceId])
 })
 
+test('cancels a duplicate original row when a changed rule adopts a rescheduled date', async () => {
+  const { repo } = readyRepository()
+  const plan = (await repo.createPlan(validPlanInput(), { today: '2026-08-04' })).data.plan
+  const original = (await repo.listOccurrences({ planId: plan.planId })).data[0]
+  const moved = await repo.rescheduleOccurrence(original.occurrenceId, '2026-08-05', original.revision)
+  const updated = await repo.updatePlan(plan.planId, validPlanInput({
+    startDate: '2026-08-05', scheduleEnd: { kind: 'count', count: 1 }
+  }), plan.revision, { today: '2026-08-04' })
+  assert.equal(updated.ok, true)
+
+  const all = await repo.listOccurrences({ planId: plan.planId, today: '2026-08-04', includeInactive: true })
+  assert.deepEqual(all.data.filter((item) => item.state === 'pending' && item.scheduledDate === '2026-08-05').map((item) => item.occurrenceId), [moved.data.occurrenceId])
+  assert.deepEqual(all.data.filter((item) => item.state === 'cancelled').map((item) => item.sequence), [2, 3, 4])
+})
+
 test('materializes the relevant future edge of a broad history-to-future query', async () => {
   const { storage, repo } = readyRepository()
   const plan = (await repo.createPlan(validPlanInput({
