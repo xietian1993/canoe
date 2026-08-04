@@ -84,13 +84,29 @@ function buildTreatmentHealthEvent(plan, actualDate, now) {
   }
 }
 
-async function findOrCreateEvent(healthEvents, eventId, eventInput) {
+function isReusableTreatmentEvent(event, now) {
+  return Boolean(event)
+    && event.deletedAt === null
+    && event.eventType === 'treatment'
+    && validateLocalDate(event.localDate)
+    && event.localDate <= localDateFor(now)
+}
+
+async function findOrCreateEvent(healthEvents, eventId, eventInput, now) {
   const existing = await healthEvents.getHealthEvent(eventId)
-  if (existing && existing.ok) return success({ event: existing.data, created: false })
+  if (existing && existing.ok) {
+    return isReusableTreatmentEvent(existing.data, now)
+      ? success({ event: existing.data, created: false })
+      : failure('EVENT_CONFLICT', '对应安排已有无法安全复用的记录，请返回日历查看。')
+  }
   if (existing && existing.error && existing.error.code !== 'NOT_FOUND') return existing
 
   const created = await healthEvents.createHealthEvent(eventInput, { eventId })
-  if (created && created.ok) return success({ event: created.data, created: true })
+  if (created && created.ok) {
+    return isReusableTreatmentEvent(created.data, now)
+      ? success({ event: created.data, created: true })
+      : failure('EVENT_CONFLICT', '对应安排已有无法安全复用的记录，请返回日历查看。')
+  }
   return created || failure('HEALTH_EVENT_WRITE_FAILED', '治疗记录没有保存成功，请再试一次。')
 }
 
@@ -142,7 +158,7 @@ async function completeTreatmentOccurrence(input, dependencies = {}) {
   }
 
   const eventInput = buildTreatmentHealthEvent(planResult.data, input.actualDate, now)
-  const eventResult = await findOrCreateEvent(healthEvents, eventId, eventInput)
+  const eventResult = await findOrCreateEvent(healthEvents, eventId, eventInput, now)
   if (!eventResult || !eventResult.ok) return eventResult || failure('HEALTH_EVENT_WRITE_FAILED', '治疗记录没有保存成功，请再试一次。')
   const event = eventResult.data.event
   const pet = repository(dependencies, ['pet', 'petRepository'])
@@ -159,6 +175,14 @@ async function completeTreatmentOccurrence(input, dependencies = {}) {
     occurrence.revision
   )
   if (!completed || !completed.ok) {
+    if (completed?.error?.code === 'REVISION_CONFLICT') {
+      const refreshed = await treatmentPlans.getOccurrence(occurrence.occurrenceId)
+      if (refreshed?.ok
+        && refreshed.data.state === 'completed'
+        && refreshed.data.completedEventId === eventId) {
+        return completedResult(eventId, petRegistered, true)
+      }
+    }
     return failure(
       completed?.error?.code || 'OCCURRENCE_WRITE_FAILED',
       completed?.error?.message || '治疗安排状态没有更新，下次打开日历会自动修复。',

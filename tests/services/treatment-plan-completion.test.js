@@ -43,11 +43,13 @@ function dependencies(options = {}) {
     [OCCURRENCE_ID, occurrence()],
     ['toc_tpl_plan00001_0002', occurrence('toc_tpl_plan00001_0002', { scheduledDate: '2026-07-22' })]
   ])
-  if (options.existingEvent) {
-    savedEvents.set(options.existingEvent, {
-      eventId: options.existingEvent,
+  if (options.existingEvent || options.existingEventRecord) {
+    const eventId = options.existingEvent || options.existingEventRecord.eventId
+    savedEvents.set(eventId, options.existingEventRecord || {
+      eventId,
       eventType: 'treatment',
-      localDate: '2026-08-04'
+      localDate: '2026-08-04',
+      deletedAt: null
     })
   }
 
@@ -63,6 +65,17 @@ function dependencies(options = {}) {
         planCalls.completeOccurrence.push({ occurrenceId, actualDate, eventId, completionSource, revision })
         if (options.failOccurrenceWrite || (options.failIds || []).includes(occurrenceId)) return failure('STORAGE_WRITE_FAILED')
         const current = occurrences.get(occurrenceId)
+        if (options.revisionConflictEventId) {
+          occurrences.set(occurrenceId, {
+            ...current,
+            state: 'completed',
+            actualDate,
+            completedEventId: options.revisionConflictEventId,
+            completionSource,
+            revision: revision + 1
+          })
+          return failure('REVISION_CONFLICT')
+        }
         occurrences.set(occurrenceId, {
           ...current,
           state: 'completed',
@@ -82,13 +95,14 @@ function dependencies(options = {}) {
         healthCalls.push({ input, options: createOptions })
         const existing = savedEvents.get(createOptions.eventId)
         if (existing) return success(existing)
-        const event = { ...input, eventId: createOptions.eventId }
+        const event = options.createdEventRecord || { ...input, eventId: createOptions.eventId, deletedAt: null }
         savedEvents.set(event.eventId, event)
         return success(event)
       }
     },
     pet: {
       async registerPetRecord() {
+        result.petRegistrationCount += 1
         return options.failPetWrite ? failure('STORAGE_WRITE_FAILED') : success({})
       }
     },
@@ -97,6 +111,7 @@ function dependencies(options = {}) {
     planCalls,
     savedEvents
   }
+  result.petRegistrationCount = 0
   return result
 }
 
@@ -164,6 +179,76 @@ test('uses local noon for a historical treatment record', async () => {
 
   assert.equal(result.ok, true)
   assert.equal(deps.healthCalls[0].input.localTime, '12:00')
+})
+
+test('rejects a reused deterministic event that is inactive, incompatible, malformed, or future dated', async () => {
+  const eventId = eventIdForOccurrence(OCCURRENCE_ID)
+  const unsafeEvents = [
+    { eventId, eventType: 'treatment', localDate: '2026-08-04', deletedAt: NOW },
+    { eventId, eventType: 'medication', localDate: '2026-08-04', deletedAt: null },
+    { eventId, eventType: 'treatment', localDate: 'invalid', deletedAt: null },
+    { eventId, eventType: 'treatment', localDate: '2026-08-05', deletedAt: null }
+  ]
+
+  for (const existingEventRecord of unsafeEvents) {
+    const deps = dependencies({ existingEventRecord })
+    const result = await completeTreatmentOccurrence({
+      occurrenceId: OCCURRENCE_ID,
+      actualDate: '2026-08-04',
+      completionSource: 'today'
+    }, deps)
+
+    assert.equal(result.ok, false)
+    assert.equal(result.error.code, 'EVENT_CONFLICT')
+    assert.equal(deps.healthCalls.length, 0)
+    assert.equal(deps.planCalls.completeOccurrence.length, 0)
+    assert.equal(deps.petRegistrationCount, 0)
+  }
+})
+
+test('resolves a revision conflict only when the reread occurrence completed with the same event id', async () => {
+  const eventId = eventIdForOccurrence(OCCURRENCE_ID)
+  const deps = dependencies({ revisionConflictEventId: eventId })
+  const result = await completeTreatmentOccurrence({
+    occurrenceId: OCCURRENCE_ID,
+    actualDate: '2026-08-04',
+    completionSource: 'today'
+  }, deps)
+
+  assert.equal(result.ok, true)
+  assert.equal(result.data.occurrenceCompleted, true)
+  assert.equal(deps.planCalls.completeOccurrence.length, 1)
+  assert.equal(deps.petRegistrationCount, 1)
+})
+
+test('rejects an unsafe deterministic event returned by a racing create operation', async () => {
+  const eventId = eventIdForOccurrence(OCCURRENCE_ID)
+  const deps = dependencies({
+    createdEventRecord: { eventId, eventType: 'medication', localDate: '2026-08-04', deletedAt: null }
+  })
+  const result = await completeTreatmentOccurrence({
+    occurrenceId: OCCURRENCE_ID,
+    actualDate: '2026-08-04',
+    completionSource: 'today'
+  }, deps)
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'EVENT_CONFLICT')
+  assert.equal(deps.planCalls.completeOccurrence.length, 0)
+  assert.equal(deps.petRegistrationCount, 0)
+})
+
+test('preserves a revision conflict when the reread occurrence has a different event id', async () => {
+  const deps = dependencies({ revisionConflictEventId: 'evt_plan_00000000000000000000000000000000' })
+  const result = await completeTreatmentOccurrence({
+    occurrenceId: OCCURRENCE_ID,
+    actualDate: '2026-08-04',
+    completionSource: 'today'
+  }, deps)
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'REVISION_CONFLICT')
+  assert.equal(deps.petRegistrationCount, 1)
 })
 
 test('reconciliation passes only active deterministic treatment records to the plan repository', async () => {
