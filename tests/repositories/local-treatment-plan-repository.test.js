@@ -1,0 +1,172 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+
+const {
+  TREATMENT_PLAN_STORAGE_KEYS,
+  createLocalTreatmentPlanRepository
+} = require('../../miniprogram/repositories/local-treatment-plan-repository')
+
+const NOW = Date.UTC(2026, 7, 4, 8, 0)
+
+function createMemoryStorage(initial = {}) {
+  const values = new Map(Object.entries(initial))
+  return {
+    get: (key) => values.get(key),
+    set: (key, value) => values.set(key, value),
+    remove: (key) => values.delete(key)
+  }
+}
+
+function validPlanInput(overrides = {}) {
+  return {
+    stageId: 'radio-chemo-adjuvant',
+    treatmentType: 'chemotherapy',
+    title: '医院治疗安排',
+    planStateAtCreation: 'not-started',
+    startDate: '2026-08-04',
+    scheduleRule: { kind: 'daily' },
+    scheduleEnd: { kind: 'count', count: 4 },
+    ...overrides
+  }
+}
+
+function longDailyPlan() {
+  return validPlanInput({ scheduleEnd: { kind: 'end-date', endDate: '2027-08-04' } })
+}
+
+function inProgressPlan(overrides = {}) {
+  return validPlanInput({
+    planStateAtCreation: 'in-progress',
+    startDate: '2026-08-01',
+    scheduleEnd: { kind: 'count', count: 6 },
+    ...overrides
+  })
+}
+
+function repositoryWith(storage, now = NOW) {
+  return createLocalTreatmentPlanRepository({
+    storage,
+    now: () => now,
+    randomText: () => 'plan000001'
+  })
+}
+
+function readyRepository(extra = {}) {
+  const storage = createMemoryStorage({
+    'canoe:v1:consent': { accepted: true, version: 'v1', updatedAt: 1 },
+    ...extra
+  })
+  return { storage, repo: repositoryWith(storage) }
+}
+
+test('stores plans, occurrences and celebration ids in separate local keys', async () => {
+  const { storage, repo } = readyRepository()
+  const created = await repo.createPlan(validPlanInput(), { today: '2026-08-04' })
+
+  assert.equal(created.ok, true)
+  assert.equal(storage.get('canoe:v1:treatment-plans').length, 1)
+  assert.ok(storage.get('canoe:v1:treatment-occurrences').length > 0)
+  assert.deepEqual(storage.get('canoe:v1:treatment-celebrations'), {})
+  assert.equal(storage.get(TREATMENT_PLAN_STORAGE_KEYS.plans)[0].planId, created.data.plan.planId)
+})
+
+test('refuses mutations without current consent and returns cloned values', async () => {
+  const blocked = repositoryWith(createMemoryStorage())
+  assert.equal((await blocked.createPlan(validPlanInput())).error.code, 'CONSENT_REQUIRED')
+
+  const { repo } = readyRepository()
+  const created = (await repo.createPlan(validPlanInput(), { today: '2026-08-04' })).data.plan
+  const listed = await repo.listPlans()
+  listed.data[0].title = '外部修改'
+  assert.equal((await repo.getPlan(created.planId)).data.title, '医院治疗安排')
+})
+
+test('materializes only stateful history and the next 90 days', async () => {
+  const { storage, repo } = readyRepository()
+  const plan = (await repo.createPlan(longDailyPlan(), { today: '2026-08-04' })).data.plan
+  const stored = storage.get(TREATMENT_PLAN_STORAGE_KEYS.occurrences)
+  assert.ok(stored.length <= 91)
+
+  await repo.listOccurrences({ planId: plan.planId, fromDate: '2026-10-01', toDate: '2026-12-29' })
+  const rolled = storage.get(TREATMENT_PLAN_STORAGE_KEYS.occurrences)
+  assert.ok(rolled.some((item) => item.scheduledDate === '2026-12-29'))
+  assert.ok(rolled.length <= 90)
+})
+
+test('in-progress and completed-at-creation plans require review for every inferred past date', async () => {
+  const { repo } = readyRepository()
+  for (const planStateAtCreation of ['in-progress', 'completed']) {
+    const created = await repo.createPlan(inProgressPlan({ planStateAtCreation }), { today: '2026-08-04' })
+    const past = (await repo.listOccurrences({ planId: created.data.plan.planId, toDate: '2026-08-03' })).data
+    assert.ok(past.length > 0)
+    assert.ok(past.every((item) => item.state === 'needs-review'))
+    assert.equal(created.data.plan.status, 'active')
+  }
+})
+
+test('enforces revisions and does not overwrite completed occurrences during plan updates', async () => {
+  const { repo } = readyRepository()
+  const created = (await repo.createPlan(validPlanInput({ planStateAtCreation: 'in-progress', startDate: '2026-08-01' }), { today: '2026-08-04' })).data.plan
+  const history = (await repo.listOccurrences({ planId: created.planId, toDate: '2026-08-03' })).data
+  const completed = await repo.completeOccurrence(history[0].occurrenceId, '2026-08-01', undefined, 'history-backfill', history[0].revision)
+  assert.equal(completed.ok, true)
+  assert.equal((await repo.setPlanStatus(created.planId, 'paused', 999)).error.code, 'REVISION_CONFLICT')
+
+  const updated = await repo.updatePlan(created.planId, validPlanInput({
+    planStateAtCreation: 'in-progress', startDate: '2026-08-01', scheduleEnd: { kind: 'count', count: 2 }
+  }), created.revision, { today: '2026-08-04' })
+  assert.equal(updated.ok, true)
+  assert.equal((await repo.getOccurrence(history[0].occurrenceId)).data.state, 'completed')
+})
+
+test('reschedules and completes occurrences with stable ids and deterministic event ids', async () => {
+  const { repo } = readyRepository()
+  const plan = (await repo.createPlan(validPlanInput(), { today: '2026-08-04' })).data.plan
+  const occurrence = (await repo.listOccurrences({ planId: plan.planId })).data[0]
+  const moved = await repo.rescheduleOccurrence(occurrence.occurrenceId, '2026-08-05', occurrence.revision)
+  assert.equal(moved.data.occurrenceId, occurrence.occurrenceId)
+  assert.equal(moved.data.scheduledDate, '2026-08-05')
+  const completed = await repo.completeOccurrence(moved.data.occurrenceId, '2026-08-05', undefined, 'today', moved.data.revision)
+  assert.match(completed.data.completedEventId, /^evt_plan_[a-f0-9]{32}$/)
+})
+
+test('accepts completion details with a separately supplied expected revision', async () => {
+  const { repo } = readyRepository()
+  const plan = (await repo.createPlan(validPlanInput(), { today: '2026-08-04' })).data.plan
+  const occurrence = (await repo.listOccurrences({ planId: plan.planId })).data[0]
+  const completed = await repo.completeOccurrence(occurrence.occurrenceId, {
+    actualDate: '2026-08-04', completionSource: 'today'
+  }, occurrence.revision)
+  assert.equal(completed.data.state, 'completed')
+})
+
+test('reconciles a saved deterministic event without rewriting terminal history', async () => {
+  const { repo } = readyRepository()
+  const plan = (await repo.createPlan(validPlanInput(), { today: '2026-08-04' })).data.plan
+  const occurrence = (await repo.listOccurrences({ planId: plan.planId })).data[0]
+  const eventId = require('../../miniprogram/domain/treatment-plan').eventIdForOccurrence(occurrence.occurrenceId)
+  const reconciled = await repo.reconcileCompletedEvents([{
+    eventId,
+    localDate: '2026-08-04'
+  }])
+  assert.deepEqual(reconciled.data.completedIds, [occurrence.occurrenceId])
+  assert.equal((await repo.getOccurrence(occurrence.occurrenceId)).data.completedEventId, eventId)
+})
+
+test('stores acknowledged celebrations per plan and validates malformed local documents', async () => {
+  const { repo } = readyRepository()
+  const plan = (await repo.createPlan(validPlanInput(), { today: '2026-08-04' })).data.plan
+  assert.deepEqual((await repo.getCelebrationState(plan.planId)).data, [])
+  assert.deepEqual((await repo.markCelebrated(plan.planId, 'first')).data, ['first'])
+  assert.deepEqual((await repo.markCelebrated(plan.planId, 'first')).data, ['first'])
+
+  const malformed = readyRepository({ [TREATMENT_PLAN_STORAGE_KEYS.plans]: [{ schemaVersion: 1, unexpected: true }] })
+  assert.equal((await malformed.repo.listPlans()).error.code, 'STORAGE_READ_FAILED')
+})
+
+test('clear removes and verifies all three treatment plan keys', async () => {
+  const { storage, repo } = readyRepository()
+  await repo.createPlan(validPlanInput(), { today: '2026-08-04' })
+  assert.deepEqual(await repo.clearLocalTreatmentPlanData(), { ok: true, data: null })
+  for (const key of Object.values(TREATMENT_PLAN_STORAGE_KEYS)) assert.equal(storage.get(key), undefined)
+})
