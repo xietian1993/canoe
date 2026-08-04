@@ -28,6 +28,7 @@
   </view>
 
   <text wx:if="{{inlinePlanError}}" class="stage-detail__plan-warning" role="alert">{{inlinePlanError}}</text>
+  <button wx:if="{{queueCleanupPending}}" class="stage-detail__plan-secondary" bindtap="onRetryTreatmentPlanQueueCleanup">重试清除连续建立状态</button>
 
   <view class="stage-detail__explanation">
     <text class="stage-detail__section-title">平台阶段说明</text>

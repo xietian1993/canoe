@@ -17,6 +17,11 @@ const TREATMENT_PLAN_ENTRY_QUEUE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 const TREATMENT_PLAN_ENTRY_QUEUE_FIELDS = Object.freeze([
   'schemaVersion', 'stageId', 'phase', 'remainingTypes', 'awaitingType', 'baselinePlanIds', 'updatedAt'
 ])
+const TREATMENT_PLAN_ENTRY_QUEUE_TOMBSTONE = Object.freeze({
+  schemaVersion: 0,
+  invalidated: true
+})
+const suppressedQueueStorages = new WeakSet()
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value))
@@ -70,8 +75,16 @@ function returnToJourney() {
 }
 
 function presentTreatmentTypeOptions(selectedTypes = []) {
-  const selected = new Set(selectedTypes)
+  const selected = new Set(isExactArray(selectedTypes) ? selectedTypes : [])
   return TREATMENT_TYPE_OPTIONS.map((item) => ({ ...clone(item), selected: selected.has(item.id) }))
+}
+
+function isExactArray(value) {
+  if (!Array.isArray(value)) return false
+  const keys = Object.keys(value)
+  return keys.length === value.length
+    && keys.every((key, index) => key === String(index))
+    && value.every((item) => item !== null && item !== undefined)
 }
 
 function isTreatmentPlanEntryQueue(value) {
@@ -80,11 +93,11 @@ function isTreatmentPlanEntryQueue(value) {
   const expected = [...TREATMENT_PLAN_ENTRY_QUEUE_FIELDS].sort()
   if (keys.length !== expected.length || keys.some((key, index) => key !== expected[index])) return false
   const validTypes = new Set(TREATMENT_TYPE_OPTIONS.map((item) => item.id))
-  const validRemaining = Array.isArray(value.remainingTypes)
+  const validRemaining = isExactArray(value.remainingTypes)
     && value.remainingTypes.length > 0
     && value.remainingTypes.every((item) => validTypes.has(item))
     && new Set(value.remainingTypes).size === value.remainingTypes.length
-  const validBaseline = Array.isArray(value.baselinePlanIds)
+  const validBaseline = isExactArray(value.baselinePlanIds)
     && value.baselinePlanIds.every((item) => typeof item === 'string' && item.length > 0 && item.length <= 120)
     && new Set(value.baselinePlanIds).size === value.baselinePlanIds.length
   if (
@@ -105,22 +118,44 @@ function clearTreatmentPlanEntryQueue(storage) {
     if (!storage || typeof storage.remove !== 'function' || typeof storage.get !== 'function') throw new Error('Storage unavailable')
     storage.remove(TREATMENT_PLAN_ENTRY_QUEUE_KEY)
     const remaining = storage.get(TREATMENT_PLAN_ENTRY_QUEUE_KEY)
-    return remaining === undefined || remaining === null || remaining === ''
-      ? { ok: true, data: null }
-      : { ok: false, error: { code: 'QUEUE_CLEAR_FAILED', message: '方案引导状态暂时没有清除成功。' } }
+    if (remaining === undefined || remaining === null || remaining === '') {
+      if (storage && (typeof storage === 'object' || typeof storage === 'function')) suppressedQueueStorages.delete(storage)
+      return { ok: true, data: null }
+    }
+    return { ok: false, error: { code: 'QUEUE_CLEAR_FAILED', message: '方案引导状态暂时没有清除成功。' } }
   } catch (error) {
     return { ok: false, error: { code: 'QUEUE_CLEAR_FAILED', message: '方案引导状态暂时没有清除成功。' } }
+  }
+}
+
+function markTreatmentPlanEntryQueueNonActionable(storage) {
+  if (storage && (typeof storage === 'object' || typeof storage === 'function')) suppressedQueueStorages.add(storage)
+  try {
+    if (!storage || typeof storage.set !== 'function' || typeof storage.get !== 'function') return false
+    storage.set(TREATMENT_PLAN_ENTRY_QUEUE_KEY, clone(TREATMENT_PLAN_ENTRY_QUEUE_TOMBSTONE))
+    return !isTreatmentPlanEntryQueue(storage.get(TREATMENT_PLAN_ENTRY_QUEUE_KEY))
+  } catch (error) {
+    return false
   }
 }
 
 function readTreatmentPlanEntryQueue(storage) {
   try {
     if (!storage || typeof storage.get !== 'function') throw new Error('Storage unavailable')
+    if (suppressedQueueStorages.has(storage)) {
+      const cleared = clearTreatmentPlanEntryQueue(storage)
+      return cleared.ok
+        ? { ok: true, data: null }
+        : { ok: false, error: { code: 'QUEUE_CLEANUP_FAILED', message: '方案引导状态暂时没有清除成功，请重试。' } }
+    }
     const value = storage.get(TREATMENT_PLAN_ENTRY_QUEUE_KEY)
     if (value === undefined || value === null || value === '') return { ok: true, data: null }
     if (!isTreatmentPlanEntryQueue(value)) {
-      clearTreatmentPlanEntryQueue(storage)
-      return { ok: true, data: null }
+      if (typeof storage === 'object' || typeof storage === 'function') suppressedQueueStorages.add(storage)
+      const cleared = clearTreatmentPlanEntryQueue(storage)
+      return cleared.ok
+        ? { ok: true, data: null }
+        : { ok: false, error: { code: 'QUEUE_CLEANUP_FAILED', message: '方案引导状态无效，但暂时没有清除成功，请重试。' } }
     }
     return { ok: true, data: clone(value) }
   } catch (error) {
@@ -177,13 +212,14 @@ function createStageDetailPageDefinition(options = {}) {
     }
   }
 
-  function clearQueue(page) {
-    clearTreatmentPlanEntryQueue(queueStorage)
+  function suppressQueueUi(page, message) {
     page.setData({
       pendingTreatmentTypes: [],
       awaitingEditorType: '',
       nextTreatmentType: '',
-      nextTreatmentTypeLabel: ''
+      nextTreatmentTypeLabel: '',
+      queueCleanupPending: true,
+      inlinePlanError: message
     })
   }
 
@@ -194,21 +230,84 @@ function createStageDetailPageDefinition(options = {}) {
       awaitingEditorType: '',
       pendingTreatmentTypes: remainingTypes,
       nextTreatmentType,
-      nextTreatmentTypeLabel: nextOption ? nextOption.label : ''
+      nextTreatmentTypeLabel: nextOption ? nextOption.label : '',
+      queueCleanupPending: false
     })
+  }
+
+  function showStoredQueue(page, queue) {
+    if (!isTreatmentPlanEntryQueue(queue)) return
+    if (queue.phase === 'offer-next') {
+      showNextType(page, queue.remainingTypes)
+      return
+    }
+    page.setData({
+      pendingTreatmentTypes: queue.remainingTypes.slice(),
+      awaitingEditorType: queue.awaitingType,
+      nextTreatmentType: '',
+      nextTreatmentTypeLabel: ''
+    })
+  }
+
+  function clearQueue(page, retainedQueue = null) {
+    const cleared = clearTreatmentPlanEntryQueue(queueStorage)
+    if (!cleared.ok) {
+      showStoredQueue(page, retainedQueue)
+      page.setData({
+        queueCleanupPending: true,
+        inlinePlanError: '方案引导状态暂时没有清除成功，请重试。'
+      })
+      return cleared
+    }
+    page.setData({
+      pendingTreatmentTypes: [],
+      awaitingEditorType: '',
+      nextTreatmentType: '',
+      nextTreatmentTypeLabel: '',
+      queueCleanupPending: false,
+      inlinePlanError: ''
+    })
+    return cleared
+  }
+
+  function discardNonActionableQueue(page) {
+    const cleared = clearTreatmentPlanEntryQueue(queueStorage)
+    if (cleared.ok) {
+      page.setData({
+        pendingTreatmentTypes: [],
+        awaitingEditorType: '',
+        nextTreatmentType: '',
+        nextTreatmentTypeLabel: '',
+        queueCleanupPending: false,
+        inlinePlanError: ''
+      })
+      return cleared
+    }
+    markTreatmentPlanEntryQueueNonActionable(queueStorage)
+    suppressQueueUi(page, '方案引导状态暂时没有清除成功，请重试。')
+    return cleared
   }
 
   function restoreQueue(page, plans) {
     const read = readTreatmentPlanEntryQueue(queueStorage)
     if (!read.ok) {
-      page.setData({ inlinePlanError: read.error.message })
+      suppressQueueUi(page, read.error.message)
       return
     }
     const queue = read.data
-    if (!queue) return
+    if (!queue) {
+      page.setData({
+        pendingTreatmentTypes: [],
+        awaitingEditorType: '',
+        nextTreatmentType: '',
+        nextTreatmentTypeLabel: '',
+        queueCleanupPending: false
+      })
+      return
+    }
     const current = now()
     if (!Number.isSafeInteger(current) || current < queue.updatedAt || current - queue.updatedAt > TREATMENT_PLAN_ENTRY_QUEUE_MAX_AGE_MS) {
-      clearQueue(page)
+      discardNonActionableQueue(page)
       return
     }
     if (queue.phase === 'offer-next') {
@@ -218,12 +317,12 @@ function createStageDetailPageDefinition(options = {}) {
     const baseline = new Set(queue.baselinePlanIds)
     const saved = plans.find((plan) => !baseline.has(plan.planId) && plan.treatmentType === queue.awaitingType)
     if (!saved) {
-      clearQueue(page)
+      clearQueue(page, queue)
       return
     }
     const remainingTypes = queue.remainingTypes.slice(1)
     if (!remainingTypes.length) {
-      clearQueue(page)
+      clearQueue(page, queue)
       return
     }
     const nextQueue = {
@@ -262,9 +361,11 @@ function createStageDetailPageDefinition(options = {}) {
     }
     const result = navigateTo({ url: `${PLAN_EDITOR_ROUTE}?treatmentType=${encodeURIComponent(treatmentType)}` })
     if (result === false) {
-      clearTreatmentPlanEntryQueue(queueStorage)
+      const cleared = clearQueue(page, queue)
       page.setData({
-        inlinePlanError: '方案引导页暂时没有打开，当前阶段内容已保留，可以稍后再试。',
+        inlinePlanError: cleared.ok
+          ? '方案引导页暂时没有打开，当前阶段内容已保留，可以稍后再试。'
+          : '方案引导页暂时没有打开，连续建立状态也没有清除成功，请重试。',
         viewState: 'ready'
       })
       return false
@@ -292,6 +393,7 @@ function createStageDetailPageDefinition(options = {}) {
       planCountLabel: '',
       planLoadWarning: '',
       inlinePlanError: '',
+      queueCleanupPending: false,
       safetyCopy: SAFETY_COPY
     },
 
@@ -323,7 +425,7 @@ function createStageDetailPageDefinition(options = {}) {
         const plans = await readPlans(this)
         if (plans) restoreQueue(this, plans)
       } else {
-        clearQueue(this)
+        discardNonActionableQueue(this)
       }
       return { ok: true, data: detail }
     },
@@ -341,9 +443,10 @@ function createStageDetailPageDefinition(options = {}) {
     onTreatmentTypeToggle(event) {
       const treatmentType = event?.currentTarget?.dataset?.treatmentType || ''
       if (!TREATMENT_TYPE_OPTIONS.some((item) => item.id === treatmentType)) return
-      const selected = this.data.selectedTreatmentTypes.includes(treatmentType)
-        ? this.data.selectedTreatmentTypes.filter((item) => item !== treatmentType)
-        : this.data.selectedTreatmentTypes.concat(treatmentType)
+      const currentSelection = isExactArray(this.data.selectedTreatmentTypes) ? this.data.selectedTreatmentTypes : []
+      const selected = currentSelection.includes(treatmentType)
+        ? currentSelection.filter((item) => item !== treatmentType)
+        : currentSelection.concat(treatmentType)
       const ordered = TREATMENT_TYPE_OPTIONS.map((item) => item.id).filter((item) => selected.includes(item))
       this.setData({
         selectedTreatmentTypes: ordered,
@@ -353,16 +456,30 @@ function createStageDetailPageDefinition(options = {}) {
     },
 
     onSkipTreatmentPlanSetup() {
-      clearQueue(this)
+      const cleared = clearQueue(this)
+      if (!cleared.ok) return cleared
       this.setData({ treatmentTypeSheetVisible: false, inlinePlanError: '', viewState: 'ready' })
+      return cleared
     },
 
     onStartSelectedTreatmentPlans() {
-      const queue = this.data.selectedTreatmentTypes.slice()
-      if (!queue.length) {
-        this.setData({ inlinePlanError: '可以选择一种或多种治疗类型，也可以暂时跳过。' })
+      const selectedTypes = this.data.selectedTreatmentTypes
+      const validTypes = new Set(TREATMENT_TYPE_OPTIONS.map((item) => item.id))
+      const exactSelection = isExactArray(selectedTypes)
+      const validSelection = exactSelection
+        && selectedTypes.length > 0
+        && selectedTypes.every((item) => validTypes.has(item))
+        && new Set(selectedTypes).size === selectedTypes.length
+      if (!validSelection) {
+        this.setData({
+          inlinePlanError: !exactSelection || selectedTypes.length
+            ? '所选治疗类型状态有误，请重新选择。'
+            : '可以选择一种或多种治疗类型，也可以暂时跳过。',
+          treatmentTypeSheetVisible: true
+        })
         return false
       }
+      const queue = selectedTypes.slice()
       this.setData({ treatmentTypeSheetVisible: false, pendingTreatmentTypes: queue })
       return openEditor(this, queue[0], queue)
     },
@@ -372,8 +489,15 @@ function createStageDetailPageDefinition(options = {}) {
     },
 
     onSkipRemainingTreatmentPlans() {
-      clearQueue(this)
-      this.setData({ viewState: 'ready' })
+      const read = readTreatmentPlanEntryQueue(queueStorage)
+      const retainedQueue = read.ok ? read.data : null
+      const cleared = clearQueue(this, retainedQueue)
+      if (cleared.ok) this.setData({ viewState: 'ready', inlinePlanError: '' })
+      return cleared
+    },
+
+    onRetryTreatmentPlanQueueCleanup() {
+      return clearQueue(this)
     },
 
     onOpenPlanList() {

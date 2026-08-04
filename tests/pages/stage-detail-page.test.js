@@ -23,21 +23,25 @@ function pageFor(definition) {
   }
 }
 
-function memoryQueueStorage() {
+function memoryQueueStorage(options = {}) {
   const values = new Map()
+  let removeEnabled = options.removeEnabled !== false
   return {
     storage: {
       get: (key) => values.get(key),
       set: (key, value) => values.set(key, JSON.parse(JSON.stringify(value))),
-      remove: (key) => values.delete(key)
+      remove: (key) => removeEnabled && values.delete(key)
     },
-    values
+    values,
+    setRemoveEnabled(value) { removeEnabled = value }
   }
 }
 
 test('radio-chemo stage offers multi-type plan setup without blocking stage content', async () => {
+  const { storage } = memoryQueueStorage()
   const page = pageFor(createStageDetailPageDefinition({
-    listPlans: async () => ({ ok: true, data: [] })
+    listPlans: async () => ({ ok: true, data: [] }),
+    queueStorage: storage
   }))
 
   await page.loadStage('radio-chemo-adjuvant')
@@ -187,11 +191,196 @@ test('corrupt or stage-mismatched subtype queues fail closed and expose a verifi
   assert.equal(values.has(TREATMENT_PLAN_ENTRY_QUEUE_KEY), false)
 })
 
+test('failed verified skip keeps the queue visible across reconstruction and allows retry', async () => {
+  const { storage, values, setRemoveEnabled } = memoryQueueStorage({ removeEnabled: false })
+  values.set(TREATMENT_PLAN_ENTRY_QUEUE_KEY, {
+    schemaVersion: 1,
+    stageId: 'radio-chemo-adjuvant',
+    phase: 'offer-next',
+    remainingTypes: ['radiotherapy'],
+    awaitingType: null,
+    baselinePlanIds: ['tpl_20260804_saved0001'],
+    updatedAt: 1000
+  })
+  const dependencies = {
+    listPlans: async () => ({ ok: true, data: [] }),
+    queueStorage: storage,
+    now: () => 1000
+  }
+  const page = pageFor(createStageDetailPageDefinition(dependencies))
+  await page.loadStage('radio-chemo-adjuvant')
+  assert.equal(page.data.nextTreatmentType, 'radiotherapy')
+  const directClear = clearTreatmentPlanEntryQueue(storage)
+  assert.equal(directClear.ok, false)
+  assert.equal(directClear.error.code, 'QUEUE_CLEAR_FAILED')
+
+  const failed = page.onSkipRemainingTreatmentPlans()
+  assert.equal(failed.ok, false)
+  assert.equal(failed.error.code, 'QUEUE_CLEAR_FAILED')
+  assert.equal(page.data.nextTreatmentType, 'radiotherapy')
+  assert.equal(page.data.queueCleanupPending, true)
+  assert.match(page.data.inlinePlanError, /重试/)
+
+  const reconstructed = pageFor(createStageDetailPageDefinition(dependencies))
+  await reconstructed.loadStage('radio-chemo-adjuvant')
+  assert.equal(reconstructed.data.nextTreatmentType, 'radiotherapy')
+  assert.equal(values.has(TREATMENT_PLAN_ENTRY_QUEUE_KEY), true)
+
+  setRemoveEnabled(true)
+  const retried = reconstructed.onSkipRemainingTreatmentPlans()
+  assert.deepEqual(retried, { ok: true, data: null })
+  assert.equal(reconstructed.data.nextTreatmentType, '')
+  assert.equal(reconstructed.data.queueCleanupPending, false)
+  assert.equal(values.has(TREATMENT_PLAN_ENTRY_QUEUE_KEY), false)
+})
+
+test('failed completion cleanup reloads its queue and exposes an explicit retry', async () => {
+  const { storage, values, setRemoveEnabled } = memoryQueueStorage({ removeEnabled: false })
+  values.set(TREATMENT_PLAN_ENTRY_QUEUE_KEY, {
+    schemaVersion: 1,
+    stageId: 'radio-chemo-adjuvant',
+    phase: 'awaiting-save',
+    remainingTypes: ['chemotherapy'],
+    awaitingType: 'chemotherapy',
+    baselinePlanIds: ['tpl_20260804_before0001'],
+    updatedAt: 1000
+  })
+  const page = pageFor(createStageDetailPageDefinition({
+    listPlans: async () => ({ ok: true, data: [
+      { planId: 'tpl_20260804_before0001', treatmentType: 'radiotherapy' },
+      { planId: 'tpl_20260804_saved0002', treatmentType: 'chemotherapy' }
+    ] }),
+    queueStorage: storage,
+    now: () => 1000
+  }))
+
+  await page.loadStage('radio-chemo-adjuvant')
+  assert.deepEqual(page.data.pendingTreatmentTypes, ['chemotherapy'])
+  assert.equal(page.data.awaitingEditorType, 'chemotherapy')
+  assert.equal(page.data.queueCleanupPending, true)
+  assert.match(page.data.inlinePlanError, /重试/)
+
+  setRemoveEnabled(true)
+  const retried = page.onRetryTreatmentPlanQueueCleanup()
+  assert.deepEqual(retried, { ok: true, data: null })
+  assert.deepEqual(page.data.pendingTreatmentTypes, [])
+  assert.equal(page.data.queueCleanupPending, false)
+  assert.equal(values.has(TREATMENT_PLAN_ENTRY_QUEUE_KEY), false)
+})
+
+test('failed corrupt or stage-mismatch cleanup stays non-actionable across reconstruction', async () => {
+  const corrupt = memoryQueueStorage({ removeEnabled: false })
+  corrupt.values.set(TREATMENT_PLAN_ENTRY_QUEUE_KEY, { schemaVersion: 1, unexpected: true })
+  const corruptDependencies = {
+    listPlans: async () => ({ ok: true, data: [] }),
+    queueStorage: corrupt.storage,
+    now: () => 1000
+  }
+  const corruptPage = pageFor(createStageDetailPageDefinition(corruptDependencies))
+  await corruptPage.loadStage('radio-chemo-adjuvant')
+  assert.equal(corruptPage.data.nextTreatmentType, '')
+  assert.equal(corruptPage.data.queueCleanupPending, true)
+  assert.match(corruptPage.data.inlinePlanError, /清除|读取/)
+
+  const corruptReconstruction = pageFor(createStageDetailPageDefinition(corruptDependencies))
+  await corruptReconstruction.loadStage('radio-chemo-adjuvant')
+  assert.equal(corruptReconstruction.data.nextTreatmentType, '')
+  assert.match(corruptReconstruction.data.inlinePlanError, /清除|读取/)
+
+  const mismatched = memoryQueueStorage({ removeEnabled: false })
+  mismatched.values.set(TREATMENT_PLAN_ENTRY_QUEUE_KEY, {
+    schemaVersion: 1,
+    stageId: 'radio-chemo-adjuvant',
+    phase: 'offer-next',
+    remainingTypes: ['radiotherapy'],
+    awaitingType: null,
+    baselinePlanIds: [],
+    updatedAt: 1000
+  })
+  const otherStage = pageFor(createStageDetailPageDefinition({
+    queueStorage: mismatched.storage,
+    now: () => 1000
+  }))
+  await otherStage.loadStage('surgery-recovery')
+  assert.equal(otherStage.data.queueCleanupPending, true)
+  assert.match(otherStage.data.inlinePlanError, /清除/)
+  assert.deepEqual(mismatched.values.get(TREATMENT_PLAN_ENTRY_QUEUE_KEY), {
+    schemaVersion: 0,
+    invalidated: true
+  })
+
+  const radioReconstruction = pageFor(createStageDetailPageDefinition({
+    listPlans: async () => ({ ok: true, data: [] }),
+    queueStorage: { ...mismatched.storage },
+    now: () => 1000
+  }))
+  await radioReconstruction.loadStage('radio-chemo-adjuvant')
+  assert.equal(radioReconstruction.data.nextTreatmentType, '')
+  assert.match(radioReconstruction.data.inlinePlanError, /清除|读取/)
+})
+
+test('sparse queue and selected arrays are rejected instead of skipping their holes', async () => {
+  for (const sparseField of ['remainingTypes', 'baselinePlanIds']) {
+    const { storage, values } = memoryQueueStorage()
+    const remainingTypes = ['radiotherapy']
+    const baselinePlanIds = ['tpl_20260804_dense0001']
+    if (sparseField === 'remainingTypes') {
+      remainingTypes.length = 2
+      delete remainingTypes[0]
+      remainingTypes[1] = 'radiotherapy'
+    } else {
+      baselinePlanIds.length = 2
+      delete baselinePlanIds[0]
+      baselinePlanIds[1] = 'tpl_20260804_dense0001'
+    }
+    values.set(TREATMENT_PLAN_ENTRY_QUEUE_KEY, {
+      schemaVersion: 1,
+      stageId: 'radio-chemo-adjuvant',
+      phase: 'offer-next',
+      remainingTypes,
+      awaitingType: null,
+      baselinePlanIds,
+      updatedAt: 1000
+    })
+    const page = pageFor(createStageDetailPageDefinition({
+      listPlans: async () => ({ ok: true, data: [] }),
+      queueStorage: storage,
+      now: () => 1000
+    }))
+    await page.loadStage('radio-chemo-adjuvant')
+    assert.equal(page.data.nextTreatmentType, '', sparseField)
+    assert.equal(values.has(TREATMENT_PLAN_ENTRY_QUEUE_KEY), false, sparseField)
+  }
+
+  const routes = []
+  const page = pageFor(createStageDetailPageDefinition({
+    listPlans: async () => ({ ok: true, data: [] }),
+    queueStorage: memoryQueueStorage().storage,
+    navigateTo: ({ url }) => { routes.push(url); return true }
+  }))
+  await page.loadStage('radio-chemo-adjuvant')
+  page.onOpenTreatmentTypeSheet()
+  page.data.selectedTreatmentTypes = new Array(2)
+  page.data.selectedTreatmentTypes[1] = 'radiotherapy'
+  const started = page.onStartSelectedTreatmentPlans()
+  assert.equal(started, false)
+  assert.equal(page.data.treatmentTypeSheetVisible, true)
+  assert.match(page.data.inlinePlanError, /重新选择/)
+  assert.deepEqual(routes, [])
+
+  page.data.selectedTreatmentTypes = null
+  assert.equal(page.onStartSelectedTreatmentPlans(), false)
+  assert.equal(page.data.treatmentTypeSheetVisible, true)
+  assert.match(page.data.inlinePlanError, /重新选择/)
+  assert.deepEqual(routes, [])
+})
+
 test('stage plan entry exposes accessible multi-select state and management routes', () => {
   assert.match(wxml, /aria-role="group" aria-label="治疗类型"/)
   assert.match(wxml, /aria-role="checkbox"/)
   assert.match(wxml, /aria-checked="\{\{item\.selected\}\}"/)
   assert.match(wxml, />已选</)
+  assert.match(wxml, /wx:if="\{\{queueCleanupPending\}\}"[^>]*bindtap="onRetryTreatmentPlanQueueCleanup"/)
   assert.match(createStageDetailPageDefinition().data.safetyCopy, /请按医院已经确定的方案填写/)
   assert.match(wxss, /min-height:\s*var\(--touch-target\)/)
   assert.match(wxss, /flex-wrap:\s*wrap/)
