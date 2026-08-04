@@ -5,7 +5,7 @@ const { buildPetTaskView, selectPetReply } = require('../../domain/pet-companion
 const { buildCalendarItems, buildPetScheduleItems } = require('../../domain/calendar-item-view')
 const { selectTreatmentCelebration } = require('../../domain/treatment-celebration')
 const { isDeterministicTreatmentEventForOccurrence } = require('../../domain/treatment-plan')
-const { buildSchedule } = require('../../domain/treatment-schedule')
+const { MAX_PLAN_SPAN_DAYS, buildSchedulePreview } = require('../../domain/treatment-schedule')
 const {
   buildDayTimeline,
   buildMonthGrid,
@@ -34,6 +34,9 @@ const REMINDER_DETAIL_ROUTE = '/pages/treatment-reminder-detail/treatment-remind
 const JOURNEY_ROUTE = '/pages/journey/journey'
 const PROFILE_ROUTE = '/pages/profile/profile'
 const PLAN_HISTORY_ROUTE = '/pages/treatment-plan-history/treatment-plan-history'
+const COMPLETE_SCHEDULE_PAGE_SIZE = MAX_PLAN_SPAN_DAYS + 1
+const ACTIONABLE_OCCURRENCE_STATES = new Set(['pending', 'needs-review'])
+const TERMINAL_OCCURRENCE_STATES = new Set(['completed', 'skipped', 'cancelled'])
 
 const LEGEND_ITEMS = Object.freeze([
   Object.freeze({ id: 'medication', label: '用药' }),
@@ -42,6 +45,37 @@ const LEGEND_ITEMS = Object.freeze([
   Object.freeze({ id: 'surgery', label: '手术' }),
   Object.freeze({ id: 'emotion', label: '情绪' })
 ])
+
+function logicalScheduleProgress(plan, occurrences) {
+  let schedule
+  try {
+    schedule = buildSchedulePreview(plan, { page: 1, pageSize: COMPLETE_SCHEDULE_PAGE_SIZE })
+  } catch (error) {
+    return null
+  }
+  if (!schedule.ok
+    || schedule.data.totalPages !== 1
+    || schedule.data.dates.length !== schedule.data.totalCount) return null
+
+  const logicalDates = new Set(schedule.data.dates)
+  const statesByLogicalDate = new Map(schedule.data.dates.map((date) => [date, []]))
+  for (const occurrence of occurrences) {
+    if (!occurrence || occurrence.planId !== plan.planId) continue
+    const logicalDate = logicalDates.has(occurrence.plannedDate)
+      ? occurrence.plannedDate
+      : (logicalDates.has(occurrence.scheduledDate) ? occurrence.scheduledDate : null)
+    if (logicalDate) statesByLogicalDate.get(logicalDate).push(occurrence.state)
+  }
+
+  let completedCount = 0
+  let remainingCount = 0
+  for (const states of statesByLogicalDate.values()) {
+    if (states.includes('completed')) completedCount += 1
+    if (states.some((state) => ACTIONABLE_OCCURRENCE_STATES.has(state))
+      || !states.some((state) => TERMINAL_OCCURRENCE_STATES.has(state))) remainingCount += 1
+  }
+  return { completedCount, remainingCount, totalCount: schedule.data.totalCount }
+}
 
 const MILESTONE_CELEBRATIONS = new Set(['first', 'half', 'final'])
 
@@ -387,8 +421,6 @@ function createTreatmentCalendarPageDefinition(options = {}) {
       || occurrence.actualDate !== localDate(now())) return null
     const plan = page.data.plans.find((item) => item.planId === occurrence.planId)
     if (!plan || plan.status !== 'active') return null
-    const schedule = buildSchedule(plan)
-    if (!schedule.ok) return null
     const repository = getPlans()
     const [occurrencesResult, seenResult] = await Promise.all([
       invoke(repository, 'listOccurrences', [{ planId: plan.planId, includeInactive: true, today: localDate(now()) }], '这次反馈状态暂时没有读取。'),
@@ -398,14 +430,13 @@ function createTreatmentCalendarPageDefinition(options = {}) {
       page.setData({ actionNotice: '治疗记录已经保存，这次反馈状态暂时没有读取，因此没有重复播放动画。' })
       return null
     }
-    const effectiveOccurrences = occurrencesResult.data.filter((item) => item.planId === plan.planId)
-    const completedCount = effectiveOccurrences.filter((item) => item.state === 'completed').length
-    const remainingCount = effectiveOccurrences.filter((item) => ['pending', 'needs-review'].includes(item.state)).length
+    const progress = logicalScheduleProgress(plan, occurrencesResult.data)
+    if (!progress) return null
     const selected = selectTreatmentCelebration({
       occurrenceId,
-      completedCount: Math.min(completedCount, schedule.data.totalCount),
-      totalCount: schedule.data.totalCount,
-      remainingCount,
+      completedCount: progress.completedCount,
+      totalCount: progress.totalCount,
+      remainingCount: progress.remainingCount,
       endedBy: 'completed',
       isCompletionAction: true,
       isHistoryBackfill: false,

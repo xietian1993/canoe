@@ -6,6 +6,7 @@ const {
   createTreatmentCalendarPageDefinition
 } = require('../../miniprogram/pages/treatment-calendar/treatment-calendar')
 const { eventIdForOccurrence } = require('../../miniprogram/domain/treatment-plan')
+const { createLocalTreatmentPlanRepository } = require('../../miniprogram/repositories/local-treatment-plan-repository')
 
 function completeJourneyRepository() {
   return {
@@ -31,6 +32,106 @@ function pageFor(definition, patch = {}) {
       if (typeof callback === 'function') callback()
     }
   }
+}
+
+function realTreatmentPlanRepository() {
+  const values = new Map([
+    ['canoe:v1:consent', { accepted: true, version: 'v1', updatedAt: 1 }]
+  ])
+  return createLocalTreatmentPlanRepository({
+    storage: {
+      get: (key) => values.get(key),
+      set: (key, value) => values.set(key, value),
+      remove: (key) => values.delete(key)
+    },
+    now: () => new Date(2026, 7, 4, 9).getTime(),
+    randomText: () => 'calendar01'
+  })
+}
+
+function explicitPlanInput(dates) {
+  return {
+    stageId: 'radio-chemo-adjuvant',
+    treatmentType: 'chemotherapy',
+    title: '医院治疗安排',
+    planStateAtCreation: 'in-progress',
+    startDate: dates[0],
+    scheduleRule: { kind: 'explicit-dates', dates },
+    scheduleEnd: { kind: 'count', count: dates.length }
+  }
+}
+
+async function createPlanWithCompletedHistory(repository) {
+  const created = await repository.createPlan(
+    explicitPlanInput(['2026-07-01', '2026-07-02', '2026-08-04']),
+    { today: '2026-08-04' }
+  )
+  const history = (await repository.listOccurrences({
+    planId: created.data.plan.planId,
+    toDate: '2026-08-03',
+    today: '2026-08-04'
+  })).data
+  for (const occurrence of history) {
+    await repository.completeOccurrence(
+      occurrence.occurrenceId,
+      occurrence.scheduledDate,
+      undefined,
+      'history-backfill',
+      occurrence.revision
+    )
+  }
+  return created.data.plan
+}
+
+async function completeTodayThroughCalendar(repository, plan) {
+  const today = '2026-08-04'
+  const current = (await repository.listOccurrences({
+    planId: plan.planId,
+    includeInactive: true,
+    today
+  })).data.find((item) => item.scheduledDate === today && item.state === 'pending')
+  let completedEvent = null
+  const definition = createTreatmentCalendarPageDefinition({
+    getTreatmentPlanRepository: () => repository,
+    completeTreatmentOccurrence: async ({ occurrenceId }) => {
+      const occurrence = (await repository.getOccurrence(occurrenceId)).data
+      const eventId = eventIdForOccurrence(occurrenceId)
+      const completed = await repository.completeOccurrence(
+        occurrenceId,
+        today,
+        eventId,
+        'today',
+        occurrence.revision
+      )
+      completedEvent = { eventId, eventType: 'treatment', localDate: today, deletedAt: null }
+      return completed.ok
+        ? { ok: true, data: { eventId, eventSaved: true, occurrenceCompleted: true } }
+        : completed
+    },
+    now: () => new Date(2026, 7, 4, 9).getTime()
+  })
+  const page = pageFor(definition, {
+    selectedDate: today,
+    today,
+    plans: [plan],
+    occurrences: [current],
+    petFollow: { nickname: '小舟', reducedMotion: false }
+  })
+  page.loadCalendar = async () => {
+    const plans = (await repository.listPlans({ includeInactive: true })).data
+    const occurrences = (await repository.listOccurrences({
+      planId: plan.planId,
+      includeInactive: true,
+      today
+    })).data
+    page.setData({ plans, occurrences, events: completedEvent ? [completedEvent] : [] })
+    return { ok: true, data: { planDataState: 'ready' } }
+  }
+
+  await definition.onConfirmOccurrence.call(page, {
+    currentTarget: { dataset: { occurrenceId: current.occurrenceId } }
+  })
+  return page
 }
 
 function unifiedCalendarRepositories(options = {}) {
@@ -258,9 +359,11 @@ test('current completion renders before acknowledgement and cannot replay after 
   let celebrationRendered = false
   const treatmentPlanRepository = {
     listOccurrences: async () => ({ ok: true, data: [
-      { occurrenceId: 'toc_tpl_plan00001_0001', planId: 'tpl_plan00001', state: 'completed', completionSource: 'today' },
-      { occurrenceId, planId: 'tpl_plan00001', state: 'completed', completionSource: 'today' },
-      { occurrenceId: 'toc_tpl_plan00001_0003', planId: 'tpl_plan00001', state: 'pending', completionSource: null }
+      { occurrenceId: 'toc_tpl_plan00001_0001', planId: 'tpl_plan00001', plannedDate: '2026-08-03', scheduledDate: '2026-08-03', state: 'completed', completionSource: 'today' },
+      { occurrenceId, planId: 'tpl_plan00001', plannedDate: '2026-08-10', scheduledDate: '2026-08-10', state: 'completed', completionSource: 'today' },
+      { occurrenceId: 'toc_tpl_plan00001_0003', planId: 'tpl_plan00001', plannedDate: '2026-08-17', scheduledDate: '2026-08-17', state: 'pending', completionSource: null },
+      { occurrenceId: 'toc_tpl_plan00001_0004', planId: 'tpl_plan00001', plannedDate: '2026-08-24', scheduledDate: '2026-08-24', state: 'pending', completionSource: null },
+      { occurrenceId: 'toc_tpl_plan00001_0005', planId: 'tpl_plan00001', plannedDate: '2026-08-31', scheduledDate: '2026-08-31', state: 'pending', completionSource: null }
     ] }),
     getCelebrationState: async () => ({ ok: true, data: ['first'] }),
     markCelebrated: async (planId, key) => {
@@ -325,16 +428,16 @@ test('changed-rule pending instances prevent a false final celebration after the
     listOccurrences: async (options) => {
       listOptions = options
       return { ok: true, data: [
-        { occurrenceId: 'toc_tpl_plan00001_0001', planId: 'tpl_plan00001', state: 'completed', completionSource: 'today' },
-        { occurrenceId: 'toc_tpl_plan00001_0002', planId: 'tpl_plan00001', state: 'completed', completionSource: 'today' },
-        { occurrenceId, planId: 'tpl_plan00001', state: 'completed', completionSource: 'today' },
-        { occurrenceId: 'toc_tpl_plan00001_0004', planId: 'tpl_plan00001', state: 'pending', scheduledDate: '2026-08-11', completionSource: null }
+        { occurrenceId: 'toc_tpl_plan00001_0001', planId: 'tpl_plan00001', plannedDate: '2026-07-01', scheduledDate: '2026-07-01', state: 'completed', completionSource: 'today' },
+        { occurrenceId: 'toc_tpl_plan00001_0002', planId: 'tpl_plan00001', plannedDate: '2026-08-08', scheduledDate: '2026-08-08', state: 'completed', completionSource: 'today' },
+        { occurrenceId, planId: 'tpl_plan00001', plannedDate: '2026-08-10', scheduledDate: '2026-08-10', state: 'completed', completionSource: 'today' },
+        { occurrenceId: 'toc_tpl_plan00001_0004', planId: 'tpl_plan00001', plannedDate: '2026-08-09', scheduledDate: '2026-08-09', state: 'pending', completionSource: null }
       ] }
     },
-    getCelebrationState: async () => ({ ok: true, data: ['first', 'half'] }),
+    getCelebrationState: async () => ({ ok: true, data: ['first'] }),
     markCelebrated: async (planId, key) => {
       marks.push({ planId, key })
-      return { ok: true, data: ['first', 'half', key] }
+      return { ok: true, data: ['first', key] }
     }
   }
   const definition = createTreatmentCalendarPageDefinition({
@@ -363,9 +466,78 @@ test('changed-rule pending instances prevent a false final celebration after the
   await definition.onConfirmOccurrence.call(page, { currentTarget: { dataset: { occurrenceId } } })
 
   assert.deepEqual(listOptions, { planId: 'tpl_plan00001', includeInactive: true, today: '2026-08-10' })
-  assert.equal(page.data.celebration.kind, 'ordinary')
-  assert.equal(page.data.celebration.key, `occurrence:${occurrenceId}`)
-  assert.deepEqual(marks, [{ planId: 'tpl_plan00001', key: `occurrence:${occurrenceId}` }])
+  assert.equal(page.data.celebration.kind, 'half')
+  assert.equal(page.data.celebration.key, 'half')
+  assert.deepEqual(marks, [{ planId: 'tpl_plan00001', key: 'half' }])
+})
+
+test('real repository does not select final when edited logical dates lie beyond its rolling window', async () => {
+  const repository = realTreatmentPlanRepository()
+  const original = await createPlanWithCompletedHistory(repository)
+  const updated = await repository.updatePlan(
+    original.planId,
+    explicitPlanInput(['2026-08-04', '2026-11-14', '2026-12-14']),
+    original.revision,
+    { today: '2026-08-04' }
+  )
+  const beforeCompletion = (await repository.listOccurrences({
+    planId: original.planId,
+    includeInactive: true,
+    today: '2026-08-04'
+  })).data
+  assert.equal(beforeCompletion.some((item) => ['2026-11-14', '2026-12-14'].includes(item.plannedDate)), false)
+
+  const page = await completeTodayThroughCalendar(repository, updated.data)
+
+  assert.equal(page.data.celebration.kind, 'first')
+  assert.notEqual(page.data.celebration.kind, 'final')
+  assert.deepEqual((await repository.getCelebrationState(original.planId)).data, ['first'])
+})
+
+test('real repository selects final when every bounded logical date is completed', async () => {
+  const repository = realTreatmentPlanRepository()
+  const plan = await createPlanWithCompletedHistory(repository)
+
+  const page = await completeTodayThroughCalendar(repository, plan)
+
+  assert.equal(page.data.celebration.kind, 'final')
+  assert.deepEqual((await repository.getCelebrationState(plan.planId)).data, ['final'])
+})
+
+test('an edited rule adopts a terminal reschedule by scheduled date without losing true finality', async () => {
+  const repository = realTreatmentPlanRepository()
+  const created = await repository.createPlan(
+    explicitPlanInput(['2026-08-04', '2026-08-05']),
+    { today: '2026-08-04' }
+  )
+  const originalFuture = (await repository.listOccurrences({
+    planId: created.data.plan.planId,
+    includeInactive: true,
+    today: '2026-08-04'
+  })).data.find((item) => item.plannedDate === '2026-08-05')
+  const moved = await repository.rescheduleOccurrence(
+    originalFuture.occurrenceId,
+    '2026-11-14',
+    originalFuture.revision
+  )
+  await repository.completeOccurrence(
+    moved.data.occurrenceId,
+    '2026-08-04',
+    undefined,
+    'history-backfill',
+    moved.data.revision
+  )
+  const updated = await repository.updatePlan(
+    created.data.plan.planId,
+    explicitPlanInput(['2026-08-04', '2026-11-14']),
+    created.data.plan.revision,
+    { today: '2026-08-04' }
+  )
+
+  const page = await completeTodayThroughCalendar(repository, updated.data)
+
+  assert.equal(page.data.celebration.kind, 'final')
+  assert.deepEqual((await repository.getCelebrationState(created.data.plan.planId)).data, ['final'])
 })
 
 test('dismissal while celebration state is loading cannot revive feedback or its animation', async () => {
@@ -378,8 +550,8 @@ test('dismissal while celebration state is loading cannot revive feedback or its
   })
   const treatmentPlanRepository = {
     listOccurrences: async () => ({ ok: true, data: [
-      { occurrenceId, planId: 'tpl_plan00001', state: 'completed', completionSource: 'today' },
-      { occurrenceId: 'toc_tpl_plan00001_0002', planId: 'tpl_plan00001', state: 'pending', completionSource: null }
+      { occurrenceId, planId: 'tpl_plan00001', plannedDate: '2026-08-10', scheduledDate: '2026-08-10', state: 'completed', completionSource: 'today' },
+      { occurrenceId: 'toc_tpl_plan00001_0002', planId: 'tpl_plan00001', plannedDate: '2026-08-17', scheduledDate: '2026-08-17', state: 'pending', completionSource: null }
     ] }),
     getCelebrationState: async () => seenStarted,
     markCelebrated: async () => { markCalls += 1; return { ok: true, data: [] } }
