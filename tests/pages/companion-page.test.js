@@ -358,6 +358,275 @@ test('rapid reply interactions serialize selection and history writes', async ()
   assert.equal(replyWrites, 1)
 })
 
+test('a feeling reply history read failure clears its pose and restores the selected base', async () => {
+  const { page } = interactionPage({
+    getRepository: () => ({ saveCompanionFeeling: async () => ({ ok: true, data: {} }) }),
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: false, error: { code: 'STORAGE_READ_FAILED', message: 'read failed' } })
+    })
+  })
+  Object.assign(page.data, {
+    selectedFeelingId: 'sad', baseExpression: 'concerned', expression: 'concerned'
+  })
+
+  await page.onFeelingSelect({ currentTarget: { dataset: { feelingId: 'sad' } } })
+
+  assert.equal(page.data.reply, null)
+  assert.equal(page.data.replyVisible, false)
+  assert.equal(page.data.motion, 'breathe')
+  assert.equal(page.data.expression, 'concerned')
+})
+
+test('a today-plan reply selector failure clears its pose and restores the selected base', async () => {
+  const throwingEntries = new Proxy([], {
+    get(target, property, receiver) {
+      if (property === 'flatMap') throw new Error('selector failed')
+      return Reflect.get(target, property, receiver)
+    }
+  })
+  const { page } = interactionPage({
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: throwingEntries, snoozedReminders: [] } })
+    })
+  })
+  Object.assign(page.data, {
+    selectedFeelingId: 'sad', baseExpression: 'concerned', expression: 'concerned'
+  })
+
+  await page.onIntentSelect({ currentTarget: { dataset: { intent: 'today-plan' } } })
+
+  assert.equal(page.data.reply, null)
+  assert.equal(page.data.replyVisible, false)
+  assert.equal(page.data.motion, 'breathe')
+  assert.equal(page.data.expression, 'concerned')
+})
+
+test('a quiet reply history read failure clears its pose and restores the selected base', async () => {
+  const { page } = interactionPage({
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: false, error: { code: 'STORAGE_READ_FAILED', message: 'read failed' } })
+    })
+  })
+  Object.assign(page.data, {
+    selectedFeelingId: 'sad', baseExpression: 'concerned', expression: 'concerned'
+  })
+
+  await page.onIntentSelect({ currentTarget: { dataset: { intent: 'quiet' } } })
+
+  assert.equal(page.data.reply, null)
+  assert.equal(page.data.replyVisible, false)
+  assert.equal(page.data.motion, 'breathe')
+  assert.equal(page.data.expression, 'concerned')
+})
+
+test('dismissing a reply while history is pending prevents the old reply from reappearing or recording', async () => {
+  let resolveHistory
+  let writes = 0
+  const history = new Promise((resolve) => { resolveHistory = resolve })
+  const { page } = interactionPage({
+    selectInteractionReply: () => ({
+      ok: true, data: { replyId: 'reply-deferred', fragmentIds: ['fixture'], text: '小舟，我在这里。' }
+    }),
+    getPetRepository: () => ({
+      getDialogueHistory: () => history,
+      recordReply: async () => { writes += 1; return { ok: true, data: {} } }
+    })
+  })
+  Object.assign(page.data, {
+    selectedFeelingId: 'sad', baseExpression: 'concerned', expression: 'concerned'
+  })
+
+  const pending = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'body', itemId: null, direction: null
+  })
+  page.onDismissReply()
+  resolveHistory({ ok: true, data: { entries: [], snoozedReminders: [] } })
+  await pending
+
+  assert.equal(page._petInteractionState.phase, 'idle')
+  assert.equal(page.data.reply, null)
+  assert.equal(page.data.replyVisible, false)
+  assert.equal(page.data.motion, 'breathe')
+  assert.equal(page.data.expression, 'concerned')
+  assert.equal(writes, 0)
+})
+
+test('hiding the page while history is pending prevents the old reply from reappearing or recording', async () => {
+  let resolveHistory
+  let writes = 0
+  const history = new Promise((resolve) => { resolveHistory = resolve })
+  const { page } = interactionPage({
+    selectInteractionReply: () => ({
+      ok: true, data: { replyId: 'reply-hidden', fragmentIds: ['fixture'], text: '小舟，我在这里。' }
+    }),
+    getPetRepository: () => ({
+      getDialogueHistory: () => history,
+      recordReply: async () => { writes += 1; return { ok: true, data: {} } }
+    })
+  })
+  Object.assign(page.data, {
+    selectedFeelingId: 'sad', baseExpression: 'concerned', expression: 'concerned'
+  })
+
+  const pending = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'head', itemId: null, direction: null
+  })
+  page.onHide()
+  resolveHistory({ ok: true, data: { entries: [], snoozedReminders: [] } })
+  await pending
+
+  assert.equal(page._petInteractionState.phase, 'idle')
+  assert.equal(page.data.reply, null)
+  assert.equal(page.data.replyVisible, false)
+  assert.equal(page.data.motion, 'breathe')
+  assert.equal(page.data.expression, 'concerned')
+  assert.equal(writes, 0)
+})
+
+test('a previous run motion end cannot complete a new interaction whose history is still pending', async () => {
+  let historyReads = 0
+  let resolveSecondHistory
+  const secondHistory = new Promise((resolve) => { resolveSecondHistory = resolve })
+  const { page } = interactionPage({
+    getPetRepository: () => ({
+      getDialogueHistory: async () => {
+        historyReads += 1
+        if (historyReads === 2) return secondHistory
+        return { ok: true, data: { entries: [], snoozedReminders: [] } }
+      },
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+  Object.assign(page.data, {
+    selectedFeelingId: 'tired', baseExpression: 'quiet', expression: 'quiet'
+  })
+
+  await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'head', itemId: null, direction: null })
+  const previousRun = page.data.motionRun
+  page.onDismissReply()
+  const pending = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'body', itemId: null, direction: null
+  })
+  await page.onPetMotionEnd({ detail: { motionRun: previousRun } })
+
+  assert.equal(page._petInteractionState.phase, 'reacting')
+  assert.equal(page._petInteractionState.active.hitZone, 'body')
+  resolveSecondHistory({ ok: true, data: { entries: [], snoozedReminders: [] } })
+  await pending
+  assert.equal(page.data.motion, 'smile')
+  assert.equal(page.data.expression, 'happy')
+})
+
+test('pet home reload preserves every transient reply field while an interaction is reacting', async () => {
+  const { page } = interactionPage({
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+  Object.assign(page.data, {
+    selectedFeelingId: 'sad', baseExpression: 'concerned', expression: 'concerned'
+  })
+  await page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'body', itemId: null, direction: null
+  })
+  const transient = {
+    reply: page.data.reply,
+    replyVisible: page.data.replyVisible,
+    motion: page.data.motion,
+    expression: page.data.expression
+  }
+
+  page.applyPetHomeView({
+    profile: { nickname: '小舟', reducedMotion: false }, rewards: [], tasks: [{ taskState: 'today' }],
+    reply: null, syncPending: false
+  })
+
+  assert.equal(page.data.reply, transient.reply)
+  assert.equal(page.data.replyVisible, transient.replyVisible)
+  assert.equal(page.data.motion, transient.motion)
+  assert.equal(page.data.expression, transient.expression)
+})
+
+test('pet home reload preserves every transient reply field while an interaction is quiet', async () => {
+  const { page } = interactionPage({
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+  Object.assign(page.data, {
+    selectedFeelingId: 'sad', baseExpression: 'concerned', expression: 'concerned'
+  })
+  await page.handlePetInteraction({
+    interactionType: 'long-press', hitZone: 'body', itemId: null, direction: null
+  })
+  await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+  assert.equal(page._petInteractionState.phase, 'quiet')
+  const transient = {
+    reply: page.data.reply,
+    replyVisible: page.data.replyVisible,
+    motion: page.data.motion,
+    expression: page.data.expression
+  }
+
+  page.applyPetHomeView({
+    profile: { nickname: '小舟', reducedMotion: false }, rewards: [], tasks: [{ taskState: 'today' }],
+    reply: null, syncPending: false
+  })
+
+  assert.equal(page.data.reply, transient.reply)
+  assert.equal(page.data.replyVisible, transient.replyVisible)
+  assert.equal(page.data.motion, transient.motion)
+  assert.equal(page.data.expression, transient.expression)
+})
+
+test('hide cancels a reacting page interaction and restores the selected base', async () => {
+  const { page } = interactionPage({
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+  Object.assign(page.data, {
+    selectedFeelingId: 'sad', baseExpression: 'concerned', expression: 'concerned'
+  })
+  await page.handlePetInteraction({
+    interactionType: 'long-press', hitZone: 'body', itemId: null, direction: null
+  })
+
+  page.onHide()
+
+  assert.equal(page._petInteractionState.phase, 'idle')
+  assert.equal(page.data.replyVisible, false)
+  assert.equal(page.data.motion, 'breathe')
+  assert.equal(page.data.expression, 'concerned')
+})
+
+test('unload cancels a quiet page interaction and restores the selected base', async () => {
+  const { page } = interactionPage({
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+  Object.assign(page.data, {
+    selectedFeelingId: 'sad', baseExpression: 'concerned', expression: 'concerned'
+  })
+  await page.handlePetInteraction({
+    interactionType: 'long-press', hitZone: 'body', itemId: null, direction: null
+  })
+  await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+  assert.equal(page._petInteractionState.phase, 'quiet')
+
+  page.onUnload()
+
+  assert.equal(page._petInteractionState.phase, 'idle')
+  assert.equal(page.data.replyVisible, false)
+  assert.equal(page.data.motion, 'breathe')
+  assert.equal(page.data.expression, 'concerned')
+})
+
 test('a semantic head interaction shows one safe response and records one reply ID', async () => {
   const writes = []
   const { definition, page } = interactionPage({

@@ -404,17 +404,39 @@ function createCompanionPageDefinition(options = {}) {
     page.setData(next);
     return presentation;
   }
+  function currentReplyRevision(page, revision) {
+    return revision === (page._replyRevision || 0);
+  }
+  function invalidatePendingReplies(page) {
+    page._replyRevision = (page._replyRevision || 0) + 1;
+    page._replyPromise = null;
+    page._petInteractionPromise = null;
+  }
   function resetPetInteractionWithoutReply(page) {
     page._petInteractionState = dismissPetInteraction();
+    page._petMotionRun = null;
     restorePetBase(page, {
       reply: null,
       replyVisible: !1,
     });
   }
+  function resetReplyWithoutSelection(page, interaction) {
+    interaction
+      ? resetPetInteractionWithoutReply(page)
+      : restorePetBase(page, {
+          reply: null,
+          replyVisible: !1,
+        });
+  }
+  function cancelReplySession(page) {
+    invalidatePendingReplies(page);
+    resetPetInteractionWithoutReply(page);
+  }
   async function showReply(page, intent, extras = {}) {
     const interaction = extras.interaction,
       guard = interaction ? "_petInteractionPromise" : "_replyPromise";
     if (page[guard]) return page[guard];
+    const revision = page._replyRevision || 0;
     const pending = (async () => {
       const repository = getPet(),
         history = await invoke(
@@ -423,8 +445,9 @@ function createCompanionPageDefinition(options = {}) {
           [],
           "暂时没能读取陪伴记录。",
         );
+      if (!currentReplyRevision(page, revision)) return null;
       if (!history.ok) {
-        interaction && resetPetInteractionWithoutReply(page);
+        resetReplyWithoutSelection(page, interaction);
         return null;
       }
       const context = interaction
@@ -460,8 +483,9 @@ function createCompanionPageDefinition(options = {}) {
             return null;
           }
         })();
+      if (!currentReplyRevision(page, revision)) return null;
       if (!result || !result.ok) {
-        interaction && resetPetInteractionWithoutReply(page);
+        resetReplyWithoutSelection(page, interaction);
         return null;
       }
       page.setData({
@@ -470,10 +494,13 @@ function createCompanionPageDefinition(options = {}) {
         ...(interaction
           ? {
               ...petReaction(interaction),
-              motionRun: nextPetMotionRun(page),
+              motionRun: Number.isSafeInteger(extras.motionRun)
+                ? extras.motionRun
+                : nextPetMotionRun(page),
             }
           : {}),
       });
+      if (!currentReplyRevision(page, revision)) return null;
       return {
         repository: repository,
         replyId: result.data.replyId,
@@ -483,6 +510,7 @@ function createCompanionPageDefinition(options = {}) {
     let selected;
     try {
       selected = await pending;
+      if (!selected || !currentReplyRevision(page, revision)) return;
       if (!interaction && selected) {
         return await invoke(
           selected.repository,
@@ -494,15 +522,17 @@ function createCompanionPageDefinition(options = {}) {
     } finally {
       page[guard] === pending && (page[guard] = null);
     }
-    if (!selected) return;
+    if (!selected || !currentReplyRevision(page, revision)) return;
     const previousWrite = page._petReplyWritePromise || Promise.resolve(),
       write = previousWrite.then(() =>
-        invoke(
-          selected.repository,
-          "recordReply",
-          [selected.replyId],
-          "这次回应暂时没有记录。",
-        ),
+        currentReplyRevision(page, revision)
+          ? invoke(
+              selected.repository,
+              "recordReply",
+              [selected.replyId],
+              "这次回应暂时没有记录。",
+            )
+          : null,
       );
     page._petReplyWritePromise = write;
     try {
@@ -511,6 +541,14 @@ function createCompanionPageDefinition(options = {}) {
       page._petReplyWritePromise === write &&
         (page._petReplyWritePromise = null);
     }
+  }
+  function showPetInteractionReply(page, interaction) {
+    const motionRun = nextPetMotionRun(page);
+    page._petMotionRun = motionRun;
+    return showReply(page, null, {
+      interaction: interaction,
+      motionRun: motionRun,
+    });
   }
   return {
     data: {
@@ -547,9 +585,11 @@ function createCompanionPageDefinition(options = {}) {
     },
     onHide() {
       this._loadToken = (this._loadToken || 0) + 1;
+      cancelReplySession(this);
     },
     onUnload() {
       this._loadToken = (this._loadToken || 0) + 1;
+      cancelReplySession(this);
     },
     async loadPetHome() {
       const token = (this._loadToken || 0) + 1;
@@ -583,20 +623,26 @@ function createCompanionPageDefinition(options = {}) {
     applyPetHomeView(home) {
       const rewards = Array.isArray(home.rewards) ? home.rewards : [],
         tasks = Array.isArray(home.tasks) ? home.tasks : [],
-        profile = home.profile || {};
+        profile = home.profile || {},
+        keepInteraction = activePetInteraction(this);
       this.setData({
         ...home,
         nickname: profile.nickname || this.data.nickname,
         reducedMotion: Boolean(profile.reducedMotion),
         unlockedItems: unlockedInteractionItems(rewards),
         gestureHintVisible: !hasSeenGestureHint(),
-        replyVisible: Boolean(home.reply),
-        motion: tasks.length
-          ? "look-task"
-          : home.reply && home.welcomeUnlocked
-            ? "welcome"
-            : "breathe",
-        expression: activePetInteraction(this)
+        reply: keepInteraction ? this.data.reply : home.reply,
+        replyVisible: keepInteraction
+          ? this.data.replyVisible
+          : Boolean(home.reply),
+        motion: keepInteraction
+          ? this.data.motion
+          : tasks.length
+            ? "look-task"
+            : home.reply && home.welcomeUnlocked
+              ? "welcome"
+              : "breathe",
+        expression: keepInteraction
           ? this.data.expression
           : this.data.baseExpression || "neutral",
         syncNotice: home.syncPending ? "成长记录稍后会自动补齐。" : "",
@@ -778,9 +824,7 @@ function createCompanionPageDefinition(options = {}) {
         (this._petInteractionState = queuePetInteraction(current, normalized)),
         waitingForMotion
           ? this._petInteractionPromise
-          : showReply(this, null, {
-              interaction: this._petInteractionState.active,
-            })
+          : showPetInteractionReply(this, this._petInteractionState.active)
       );
     },
     onPetInteract(event) {
@@ -788,8 +832,12 @@ function createCompanionPageDefinition(options = {}) {
     },
     async onPetMotionEnd(event) {
       const motionRun = event?.detail?.motionRun;
-      if (Number.isInteger(motionRun) && motionRun !== this.data.motionRun)
-        return;
+      if (Number.isInteger(motionRun)) {
+        const expectedRun = Number.isSafeInteger(this._petMotionRun)
+          ? this._petMotionRun
+          : this.data.motionRun;
+        if (motionRun !== expectedRun) return;
+      }
       const completed = completePetMotion(this._petInteractionState);
       if (
         ((this._petInteractionState = completed),
@@ -797,9 +845,7 @@ function createCompanionPageDefinition(options = {}) {
       )
         return (
           this._petInteractionPromise && (await this._petInteractionPromise),
-          showReply(this, null, {
-            interaction: completed.active,
-          })
+          showPetInteractionReply(this, completed.active)
         );
       "quiet" !== completed.phase &&
         ((this._petInteractionState = dismissPetInteraction()),
@@ -832,10 +878,7 @@ function createCompanionPageDefinition(options = {}) {
         })());
     },
     onDismissReply() {
-      ((this._petInteractionState = dismissPetInteraction()),
-        restorePetBase(this, {
-          replyVisible: !1,
-        }));
+      cancelReplySession(this);
     },
     onNavSelect(event) {
       "journey" === event?.detail?.id
