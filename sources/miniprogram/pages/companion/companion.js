@@ -219,10 +219,16 @@ function encouragementReaction(page) {
 }
 
 function nextPetMotionRun(page) {
-  const current = Number.isSafeInteger(page.data.motionRun)
-    ? page.data.motionRun
-    : 0;
-  return current + 1;
+  const current = Math.max(
+      Number.isSafeInteger(page._petMotionSequence)
+        ? page._petMotionSequence
+        : 0,
+      Number.isSafeInteger(page._petMotionRun) ? page._petMotionRun : 0,
+      Number.isSafeInteger(page.data.motionRun) ? page.data.motionRun : 0,
+    ),
+    next = current + 1;
+  page._petMotionSequence = next;
+  return next;
 }
 
 function createPetHomeController(options = {}) {
@@ -419,6 +425,11 @@ function createCompanionPageDefinition(options = {}) {
     return Boolean(state && state.phase && "idle" !== state.phase);
   }
   function applyPetPose(page, patch) {
+    if (activePetInteraction(page)) {
+      invalidatePendingReplies(page);
+      page._petInteractionState = dismissPetInteraction();
+      page._petMotionRun = null;
+    }
     if (patch.motion && "breathe" !== patch.motion) {
       const motionRun = nextPetMotionRun(page);
       page._petMotionRun = motionRun;
@@ -453,7 +464,26 @@ function createCompanionPageDefinition(options = {}) {
   function currentReplyRevision(page, revision) {
     return revision === (page._replyRevision || 0);
   }
-  function currentReplyWork(page, revision, ordinaryRevision, interaction) {
+  function currentReplyWork(
+    page,
+    revision,
+    ordinaryRevision,
+    interaction,
+    motionRun,
+  ) {
+    return (
+      currentReplyRevision(page, revision) &&
+      (interaction
+        ? Number.isSafeInteger(motionRun) && page._petMotionRun === motionRun
+        : ordinaryRevision === (page._ordinaryReplyRevision || 0))
+    );
+  }
+  function currentPublishedReplyWork(
+    page,
+    revision,
+    ordinaryRevision,
+    interaction,
+  ) {
     return (
       currentReplyRevision(page, revision) &&
       (interaction || ordinaryRevision === (page._ordinaryReplyRevision || 0))
@@ -501,7 +531,15 @@ function createCompanionPageDefinition(options = {}) {
         try {
           await historyBarrier;
         } catch (error) {}
-        if (!currentReplyWork(page, revision, ordinaryRevision, interaction))
+        if (
+          !currentReplyWork(
+            page,
+            revision,
+            ordinaryRevision,
+            interaction,
+            extras.motionRun,
+          )
+        )
           return null;
         page._petSessionHistoryBarrier === historyBarrier &&
           (page._petSessionHistoryBarrier = null);
@@ -513,7 +551,15 @@ function createCompanionPageDefinition(options = {}) {
           [],
           "暂时没能读取陪伴记录。",
         );
-      if (!currentReplyWork(page, revision, ordinaryRevision, interaction))
+      if (
+        !currentReplyWork(
+          page,
+          revision,
+          ordinaryRevision,
+          interaction,
+          extras.motionRun,
+        )
+      )
         return null;
       if (!history.ok) {
         resetReplyWithoutSelection(page, interaction);
@@ -602,7 +648,15 @@ function createCompanionPageDefinition(options = {}) {
           }
         })(),
         result = selection.result;
-      if (!currentReplyWork(page, revision, ordinaryRevision, interaction))
+      if (
+        !currentReplyWork(
+          page,
+          revision,
+          ordinaryRevision,
+          interaction,
+          extras.motionRun,
+        )
+      )
         return null;
       if (!result || !result.ok) {
         resetReplyWithoutSelection(page, interaction);
@@ -622,7 +676,14 @@ function createCompanionPageDefinition(options = {}) {
             }
           : {}),
       });
-      if (!currentReplyWork(page, revision, ordinaryRevision, interaction))
+      if (
+        !currentPublishedReplyWork(
+          page,
+          revision,
+          ordinaryRevision,
+          interaction,
+        )
+      )
         return null;
       interaction &&
         ((page._successfulPetInteractions = selection.proposedCount),
@@ -640,7 +701,15 @@ function createCompanionPageDefinition(options = {}) {
       selected = await pending;
       if (!selected) return;
       if (!interaction && selected) {
-        if (!currentReplyWork(page, revision, ordinaryRevision, interaction))
+        if (
+          !currentReplyWork(
+            page,
+            revision,
+            ordinaryRevision,
+            interaction,
+            extras.motionRun,
+          )
+        )
           return;
         return await invoke(
           selected.repository,

@@ -1191,6 +1191,96 @@ test('a dismissed interaction motion end cannot overwrite a newer feeling respon
   assert.equal(page.data.replyVisible, true)
 })
 
+test('a pending older pet reply cannot overwrite a newer today-plan response', async () => {
+  let resolvePetHistory
+  let historyReads = 0
+  const petHistory = new Promise((resolve) => { resolvePetHistory = resolve })
+  const { page } = interactionPage({
+    selectInteractionReply: () => ({
+      ok: true,
+      data: { replyId: 'pet-late', fragmentIds: ['fixture'], text: '小舟，旧的宠物回应。' }
+    }),
+    getPetRepository: () => ({
+      getDialogueHistory: () => {
+        historyReads += 1
+        return historyReads === 1
+          ? petHistory
+          : Promise.resolve({ ok: true, data: { entries: [], snoozedReminders: [] } })
+      },
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+
+  const pet = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'body', itemId: null, direction: null
+  })
+  await page.onIntentSelect({ currentTarget: { dataset: { intent: 'today-plan' } } })
+  const ordinaryReply = page.data.reply
+
+  assert.equal(page.data.motion, 'look-task')
+  assert.equal(page.data.expression, 'soft')
+  assert.equal(page.data.replyVisible, true)
+  assert.notEqual(ordinaryReply.replyId, 'pet-late')
+
+  resolvePetHistory({ ok: true, data: { entries: [], snoozedReminders: [] } })
+  await pet
+
+  assert.equal(page.data.motion, 'look-task')
+  assert.equal(page.data.expression, 'soft')
+  assert.equal(page.data.reply, ordinaryReply)
+  assert.equal(page.data.replyVisible, true)
+  assert.equal(page._petInteractionState.phase, 'idle')
+})
+
+test('a newer reduced-motion feeling response cancels pending active and queued pet work', async () => {
+  let resolvePetHistory
+  let historyReads = 0
+  const petHistory = new Promise((resolve) => { resolvePetHistory = resolve })
+  const { page } = interactionPage({
+    getRepository: () => ({
+      saveCompanionFeeling: async () => ({ ok: true, data: {} })
+    }),
+    selectInteractionReply: () => ({
+      ok: true,
+      data: { replyId: 'pet-late', fragmentIds: ['fixture'], text: '小舟，旧的宠物回应。' }
+    }),
+    getPetRepository: () => ({
+      getDialogueHistory: () => {
+        historyReads += 1
+        return historyReads === 1
+          ? petHistory
+          : Promise.resolve({ ok: true, data: { entries: [], snoozedReminders: [] } })
+      },
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+  page.data.reducedMotion = true
+
+  const active = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'body', itemId: null, direction: null
+  })
+  page.handlePetInteraction({
+    interactionType: 'stroke', hitZone: 'body', itemId: null, direction: 'right'
+  })
+  const ordinary = page.onFeelingSelect({
+    currentTarget: { dataset: { feelingId: 'sad' } }
+  })
+  await ordinary
+  const ordinaryReply = page.data.reply
+  const ordinaryRun = page.data.motionRun
+
+  resolvePetHistory({ ok: true, data: { entries: [], snoozedReminders: [] } })
+  await active
+
+  assert.equal(page.data.motion, 'lower-head')
+  assert.equal(page.data.expression, 'concerned')
+  assert.equal(page.data.reply, ordinaryReply)
+  assert.equal(page.data.replyVisible, true)
+  assert.equal(page.data.motionRun, ordinaryRun)
+  assert.equal(page._petInteractionState.phase, 'idle')
+  assert.equal(page._petInteractionState.queued, null)
+})
+
 test('a throwing interaction selector resets deterministically and permits the next interaction', async () => {
   let shouldThrow = true
   let writes = 0
