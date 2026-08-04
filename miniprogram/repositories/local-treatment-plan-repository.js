@@ -150,24 +150,41 @@ function createLocalTreatmentPlanRepository(options = {}) {
     const schedule = buildSchedule(plan)
     if (!schedule.ok) return failure('STORAGE_READ_FAILED', '本机治疗方案规则异常，请重新加载。')
     const future = sliceScheduleWindow(schedule.data, fromDate, toDate)
+      .filter((item) => item.localDate >= today)
     const historical = includeInferredHistory && plan.planStateAtCreation !== 'not-started'
       ? schedule.data.dates
         .map((localDate, index) => ({ localDate, sequence: index + 1 }))
         .filter((item) => item.localDate < today)
       : []
-    const existingByPlannedDate = new Map(occurrences
+    const current = timestamp()
+    if (current === null) return failure('INVALID_TIMESTAMP', '当前时间不可用，请稍后再试。')
+    const logicalDates = new Set(schedule.data.dates)
+    const repaired = occurrences.map((item) => {
+      const removedFutureDate = item.planId === plan.planId
+        && ['pending', 'needs-review'].includes(item.state)
+        && item.scheduledDate > today
+        && !logicalDates.has(item.plannedDate)
+        && !logicalDates.has(item.scheduledDate)
+      if (!removedFutureDate) return item
+      const cancelled = changeOccurrenceState(item, 'cancelled', current)
+      return cancelled.ok ? cancelled.data : item
+    })
+    const existingByPlannedDate = new Map(repaired
       .filter((item) => item.planId === plan.planId)
       .map((item) => [item.plannedDate, item]))
-    const usedSequences = new Set(occurrences.filter((item) => item.planId === plan.planId).map((item) => item.sequence))
+    const existingByScheduledDate = new Map(repaired
+      .filter((item) => item.planId === plan.planId)
+      .map((item) => [item.scheduledDate, item]))
+    const usedSequences = new Set(repaired.filter((item) => item.planId === plan.planId).map((item) => item.sequence))
     let nextSequence = Math.max(0, ...usedSequences) + 1
-    const next = occurrences.slice()
+    const next = repaired.slice()
     for (const item of [...historical, ...future]) {
-      if (existingByPlannedDate.has(item.localDate)) continue
+      if (existingByPlannedDate.has(item.localDate) || existingByScheduledDate.has(item.localDate)) continue
       let sequence = item.sequence
       if (usedSequences.has(sequence)) sequence = nextSequence++
       usedSequences.add(sequence)
       const created = createOccurrence(plan, sequence, item.localDate, {
-        now: timestamp(),
+        now: current,
         state: item.localDate < today ? 'needs-review' : 'pending'
       })
       if (!created.ok) return created
@@ -182,7 +199,7 @@ function createLocalTreatmentPlanRepository(options = {}) {
         || item.state !== 'pending'
         || item.scheduledDate !== item.plannedDate
         || item.scheduledDate < today
-        || pendingWindowDates.has(item.plannedDate)
+        || pendingWindowDates.has(item.scheduledDate)
       ))
       : next
     return success({
@@ -201,6 +218,12 @@ function createLocalTreatmentPlanRepository(options = {}) {
     if (!validateLocalDate(fromDate) || !validateLocalDate(toDate) || fromDate > toDate) {
       return failure('INVALID_LOCAL_DATE', '日期格式无效。')
     }
+    const materializationFrom = fromDate < today && toDate >= today
+      ? (() => {
+          const edge = addLocalDays(toDate, -89)
+          return edge && edge > today ? edge : today
+        })()
+      : fromDate
     const selectedPlans = options.planId
       ? state.plans.filter((plan) => plan.planId === options.planId)
       : state.plans
@@ -208,7 +231,7 @@ function createLocalTreatmentPlanRepository(options = {}) {
     let occurrences = state.occurrences
     let changed = false
     for (const plan of selectedPlans) {
-      const materialized = materializePlan(plan, occurrences, today, fromDate, toDate, false)
+      const materialized = materializePlan(plan, occurrences, today, materializationFrom, toDate, true)
       if (!materialized.ok) return materialized
       occurrences = materialized.data.occurrences
       changed = changed || materialized.data.changed

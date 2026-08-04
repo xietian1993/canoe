@@ -17,6 +17,26 @@ function createMemoryStorage(initial = {}) {
   }
 }
 
+function createFlakyOccurrenceStorage(initial = {}) {
+  const values = new Map(Object.entries(initial))
+  let failNextOccurrenceWrite = false
+  return {
+    storage: {
+      get: (key) => values.get(key),
+      set(key, value) {
+        if (key === TREATMENT_PLAN_STORAGE_KEYS.occurrences && failNextOccurrenceWrite) {
+          failNextOccurrenceWrite = false
+          throw new Error('write failed once')
+        }
+        values.set(key, value)
+      },
+      remove: (key) => values.delete(key)
+    },
+    failNextOccurrenceWrite: () => { failNextOccurrenceWrite = true },
+    get: (key) => values.get(key)
+  }
+}
+
 function validPlanInput(overrides = {}) {
   return {
     stageId: 'radio-chemo-adjuvant',
@@ -117,6 +137,67 @@ test('enforces revisions and does not overwrite completed occurrences during pla
   }), created.revision, { today: '2026-08-04' })
   assert.equal(updated.ok, true)
   assert.equal((await repo.getOccurrence(history[0].occurrenceId)).data.state, 'completed')
+})
+
+test('repairs cancelled future rows after a plan-first update write fails', async () => {
+  const flaky = createFlakyOccurrenceStorage({
+    'canoe:v1:consent': { accepted: true, version: 'v1', updatedAt: 1 }
+  })
+  const repo = repositoryWith(flaky.storage)
+  const plan = (await repo.createPlan(validPlanInput(), { today: '2026-08-04' })).data.plan
+  flaky.failNextOccurrenceWrite()
+  const failed = await repo.updatePlan(plan.planId, validPlanInput({
+    scheduleEnd: { kind: 'count', count: 2 }
+  }), plan.revision, { today: '2026-08-04' })
+  assert.equal(failed.error.code, 'STORAGE_WRITE_FAILED')
+  assert.equal(flaky.get(TREATMENT_PLAN_STORAGE_KEYS.plans)[0].scheduleEnd.count, 2)
+
+  const repaired = await repo.listOccurrences({
+    planId: plan.planId, today: '2026-08-04', includeInactive: true
+  })
+  assert.deepEqual(repaired.data.filter((item) => item.state === 'cancelled').map((item) => item.sequence), [3, 4])
+})
+
+test('preserves a rescheduled occurrence when a plan edit adopts its new date', async () => {
+  const { repo } = readyRepository()
+  const plan = (await repo.createPlan(validPlanInput({
+    scheduleEnd: { kind: 'count', count: 1 }
+  }), { today: '2026-08-04' })).data.plan
+  const original = (await repo.listOccurrences({ planId: plan.planId })).data[0]
+  const moved = await repo.rescheduleOccurrence(original.occurrenceId, '2026-08-05', original.revision)
+  const updated = await repo.updatePlan(plan.planId, validPlanInput({
+    startDate: '2026-08-05', scheduleEnd: { kind: 'count', count: 1 }
+  }), plan.revision, { today: '2026-08-04' })
+  assert.equal(updated.ok, true)
+  const scheduled = (await repo.listOccurrences({ planId: plan.planId, today: '2026-08-04' })).data
+  assert.deepEqual(scheduled.filter((item) => item.scheduledDate === '2026-08-05').map((item) => item.occurrenceId), [moved.data.occurrenceId])
+})
+
+test('materializes the relevant future edge of a broad history-to-future query', async () => {
+  const { storage, repo } = readyRepository()
+  const plan = (await repo.createPlan(validPlanInput({
+    startDate: '2025-01-01', scheduleEnd: { kind: 'end-date', endDate: '2026-12-31' }
+  }), { today: '2026-08-04' })).data.plan
+  await repo.listOccurrences({
+    planId: plan.planId, today: '2026-08-04', fromDate: '2025-01-01', toDate: '2026-12-31'
+  })
+  const stored = storage.get(TREATMENT_PLAN_STORAGE_KEYS.occurrences)
+  assert.ok(stored.some((item) => item.scheduledDate === '2026-12-31'))
+  assert.ok(stored.filter((item) => item.state === 'pending').length <= 90)
+})
+
+test('repairs every inferred historical needs-review row after creation occurrence persistence fails', async () => {
+  const flaky = createFlakyOccurrenceStorage({
+    'canoe:v1:consent': { accepted: true, version: 'v1', updatedAt: 1 }
+  })
+  const repo = repositoryWith(flaky.storage)
+  flaky.failNextOccurrenceWrite()
+  const failed = await repo.createPlan(inProgressPlan(), { today: '2026-08-04' })
+  assert.equal(failed.error.code, 'STORAGE_WRITE_FAILED')
+  const planId = flaky.get(TREATMENT_PLAN_STORAGE_KEYS.plans)[0].planId
+  const repaired = await repo.listOccurrences({ planId, today: '2026-08-04', toDate: '2026-08-03' })
+  assert.deepEqual(repaired.data.map((item) => item.scheduledDate), ['2026-08-01', '2026-08-02', '2026-08-03'])
+  assert.ok(repaired.data.every((item) => item.state === 'needs-review'))
 })
 
 test('reschedules and completes occurrences with stable ids and deterministic event ids', async () => {
