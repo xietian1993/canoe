@@ -1338,6 +1338,251 @@ test('dismissal lets a second interaction start while the first history write is
   assert.deepEqual(writes, ['dismiss-1', 'dismiss-2'])
 })
 
+test('the third successful interaction with a negative feeling shows one gentle encouragement', async () => {
+  const writes = []
+  const ordinary = []
+  const encouragement = []
+  const { page } = interactionPage({
+    now: () => NOW,
+    selectInteractionReply: (context) => {
+      ordinary.push(context.interactionType)
+      return { ok: true, data: { replyId: `ordinary-${ordinary.length}`, fragmentIds: ['fixture'], text: '小舟，我在这里。' } }
+    },
+    selectEncouragementReply: (context) => {
+      encouragement.push(context)
+      return { ok: true, data: { replyId: 'pe-negative-tender-1', fragmentIds: ['negative-tender-1'], text: '小舟，我在这里，陪你慢慢来。' } }
+    },
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async (replyId) => { writes.push(replyId); return { ok: true, data: {} } }
+    })
+  })
+  Object.assign(page.data, {
+    selectedFeelingId: 'sad', baseExpression: 'concerned', expression: 'concerned', canGentleNod: true
+  })
+
+  for (const hitZone of ['head', 'body', 'scarf']) {
+    await page.handlePetInteraction({ interactionType: 'tap', hitZone, itemId: null, direction: null })
+    if (hitZone !== 'scarf') await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+  }
+
+  assert.deepEqual(ordinary, ['tap', 'tap'])
+  assert.equal(encouragement.length, 1)
+  assert.deepEqual(Object.keys(encouragement[0]).sort(), ['feelingId', 'interactionType', 'nickname', 'timeBand'])
+  assert.equal(page.data.reply.replyId, 'pe-negative-tender-1')
+  assert.equal(page.data.expression, 'soft')
+  assert.equal(page.data.motion, 'gentle-nod')
+  assert.deepEqual(writes, ['ordinary-1', 'ordinary-2', 'pe-negative-tender-1'])
+
+  await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+  assert.equal(page.data.expression, 'concerned')
+})
+
+test('negative encouragement is suppressed by session and six-hour history gates', async () => {
+  let encouragementSelections = 0
+  const recent = { replyId: 'pe-negative-tender-1', shownAt: NOW - 60 * 60 * 1000 }
+  const { page } = interactionPage({
+    now: () => NOW,
+    selectEncouragementReply: () => {
+      encouragementSelections += 1
+      return { ok: true, data: { replyId: 'pe-negative-tender-2', fragmentIds: ['negative-tender-2'], text: '小舟，我陪你待一会儿。' } }
+    },
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [recent], snoozedReminders: [] } }),
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+  Object.assign(page.data, { selectedFeelingId: 'afraid', baseExpression: 'concerned' })
+  for (let index = 0; index < 4; index += 1) {
+    await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'head', itemId: null, direction: null })
+    await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+  }
+  assert.equal(encouragementSelections, 0)
+})
+
+test('positive feelings never request negative encouragement', async () => {
+  let encouragementSelections = 0
+  const { page } = interactionPage({
+    selectEncouragementReply: () => { encouragementSelections += 1; throw new Error('must not run') },
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+  Object.assign(page.data, { selectedFeelingId: 'okay', baseExpression: 'happy' })
+  for (let index = 0; index < 3; index += 1) {
+    await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'head', itemId: null, direction: null })
+    await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+  }
+  assert.equal(encouragementSelections, 0)
+})
+
+test('reduced motion keeps encouragement static and restores the base on dismissal', async () => {
+  const { page } = interactionPage({
+    selectEncouragementReply: () => ({
+      ok: true, data: { replyId: 'pe-negative-quiet-1', fragmentIds: ['negative-quiet-1'], text: '小舟，我陪你安静待着。' }
+    }),
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => ({ ok: false, error: { code: 'STORAGE_WRITE_FAILED', message: 'write failed' } })
+    })
+  })
+  Object.assign(page.data, {
+    selectedFeelingId: 'tired', baseExpression: 'quiet', reducedMotion: true
+  })
+  for (let index = 0; index < 3; index += 1) {
+    await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'head', itemId: null, direction: null })
+    if (index < 2) await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+  }
+  assert.equal(page.data.reply.replyId, 'pe-negative-quiet-1')
+  assert.equal(page.data.motion, 'breathe')
+  assert.equal(page.data.expression, 'soft')
+  page.onDismissReply()
+  assert.equal(page.data.expression, 'quiet')
+  assert.equal(page._negativeEncouragementShown, true)
+})
+
+test('one visible page session shows at most one negative encouragement', async () => {
+  let encouragementSelections = 0
+  const { page } = interactionPage({
+    selectEncouragementReply: () => {
+      encouragementSelections += 1
+      return {
+        ok: true,
+        data: {
+          replyId: 'pe-negative-tender-1',
+          fragmentIds: ['negative-tender-1'],
+          text: '小舟，我在这里，陪你慢慢来。'
+        }
+      }
+    },
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+  Object.assign(page.data, { selectedFeelingId: 'sad', baseExpression: 'concerned' })
+  for (let index = 0; index < 6; index += 1) {
+    await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'head', itemId: null, direction: null })
+    await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+    if (index === 2) assert.equal(page._negativeEncouragementShown, true)
+  }
+  assert.equal(encouragementSelections, 1)
+})
+
+test('an unavailable encouragement falls back to an ordinary reply and counts only displayed replies', async () => {
+  let encouragementSelections = 0
+  let ordinarySelections = 0
+  let readFails = true
+  const { page } = interactionPage({
+    now: () => NOW,
+    selectEncouragementReply: () => {
+      encouragementSelections += 1
+      throw new Error('encouragement selector failed')
+    },
+    selectInteractionReply: () => {
+      ordinarySelections += 1
+      if (ordinarySelections === 2) return { ok: false, error: { code: 'NO_REPLY', message: 'unused' } }
+      return {
+        ok: true,
+        data: { replyId: `ordinary-${ordinarySelections}`, fragmentIds: ['fixture'], text: '小舟，我在这里。' }
+      }
+    },
+    getPetRepository: () => ({
+      getDialogueHistory: async () => readFails
+        ? { ok: false, error: { code: 'STORAGE_READ_FAILED', message: 'read failed' } }
+        : { ok: true, data: { entries: [], snoozedReminders: [] } },
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+  Object.assign(page.data, { selectedFeelingId: 'sad', baseExpression: 'concerned' })
+
+  await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'head', itemId: null, direction: null })
+  assert.equal(page._successfulPetInteractions || 0, 0)
+  readFails = false
+
+  await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'head', itemId: null, direction: null })
+  await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+  await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'body', itemId: null, direction: null })
+  assert.equal(page._successfulPetInteractions, 1)
+  await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'scarf', itemId: null, direction: null })
+  await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+  await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'head', itemId: null, direction: null })
+
+  assert.equal(encouragementSelections, 1)
+  assert.equal(page.data.reply.replyId, 'ordinary-4')
+  assert.equal(page._successfulPetInteractions, 3)
+  assert.equal(page._negativeEncouragementShown, false)
+})
+
+test('showing the page resets encouragement session state without changing the saved base expression', () => {
+  const { page } = interactionPage()
+  Object.assign(page.data, {
+    selectedFeelingId: 'sad', baseExpression: 'concerned', expression: 'concerned'
+  })
+  page._successfulPetInteractions = 4
+  page._negativeEncouragementShown = true
+  page.loadPetHome = () => {}
+  page.loadSavedFeeling = () => {}
+
+  page.onShow()
+
+  assert.equal(page._successfulPetInteractions, 0)
+  assert.equal(page._negativeEncouragementShown, false)
+  assert.equal(page.data.baseExpression, 'concerned')
+  assert.equal(page.data.expression, 'concerned')
+})
+
+test('duplicate, locked, and cancelled interaction work do not increase the success count', async () => {
+  let resolveSecondHistory
+  let historyReads = 0
+  const secondHistory = new Promise((resolve) => { resolveSecondHistory = resolve })
+  const { page } = interactionPage({
+    getPetRepository: () => ({
+      getDialogueHistory: () => {
+        historyReads += 1
+        return historyReads === 1
+          ? Promise.resolve({ ok: true, data: { entries: [], snoozedReminders: [] } })
+          : secondHistory
+      },
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+
+  await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'head', itemId: null, direction: null })
+  assert.equal(page._successfulPetInteractions, 1)
+  await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'head', itemId: null, direction: null })
+  await page.handlePetInteraction({ interactionType: 'item', hitZone: null, itemId: 'locked-item', direction: null })
+  assert.equal(page._successfulPetInteractions, 1)
+
+  await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+  const cancelled = page.handlePetInteraction({ interactionType: 'tap', hitZone: 'body', itemId: null, direction: null })
+  page.onHide()
+  resolveSecondHistory({ ok: true, data: { entries: [], snoozedReminders: [] } })
+  await cancelled
+
+  assert.equal(page._successfulPetInteractions, 1)
+})
+
+test('interaction work invalidated while publishing its reply does not commit session counters', async () => {
+  const { page } = interactionPage({
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => { throw new Error('cancelled work must not write') }
+    })
+  })
+  page.setData = function setData(patch) {
+    Object.assign(this.data, patch)
+    if (patch.reply) this.onHide()
+  }
+
+  await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'head', itemId: null, direction: null })
+
+  assert.equal(page._successfulPetInteractions || 0, 0)
+  assert.equal(page._negativeEncouragementShown === true, false)
+  assert.equal(page.data.replyVisible, false)
+})
+
 test('pet home derives component items, large interactive bindings, visible alternatives and a wrapping one-time hint', async () => {
   const root = path.resolve(__dirname, '../..')
   const source = fs.readFileSync(path.join(root, 'miniprogram/pages/companion/companion.wxml'), 'utf8')

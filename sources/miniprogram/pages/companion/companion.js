@@ -12,6 +12,8 @@ const {
   } = require("../../domain/pet-companion"),
   {
     deriveFeelingPresentation: deriveFeelingPresentation,
+    selectNegativeEncouragementReply: selectNegativeEncouragementReply,
+    shouldShowNegativeEncouragement: shouldShowNegativeEncouragement,
   } = require("../../domain/pet-feeling-presentation"),
   { isAcceptedConsent: isAcceptedConsent } = require("../../domain/consent"),
   {
@@ -180,6 +182,33 @@ function petReaction(interaction) {
       expression: "soft",
     }
   );
+}
+
+function resetEncouragementSession(page) {
+  page._successfulPetInteractions = 0;
+  page._negativeEncouragementShown = !1;
+}
+
+function encouragementReaction(page) {
+  if (page.data.reducedMotion)
+    return {
+      motion: "breathe",
+      expression: "soft",
+    };
+  if (page.data.canGentleNod)
+    return {
+      motion: "gentle-nod",
+      expression: "soft",
+    };
+  if (page.data.welcomeUnlocked)
+    return {
+      motion: "welcome",
+      expression: "soft",
+    };
+  return {
+    motion: "breathe",
+    expression: "soft",
+  };
 }
 
 function nextPetMotionRun(page) {
@@ -368,6 +397,10 @@ function createCompanionPageDefinition(options = {}) {
       "function" == typeof options.selectInteractionReply
         ? options.selectInteractionReply
         : selectPetInteractionReply,
+    selectEncouragementReply =
+      "function" == typeof options.selectEncouragementReply
+        ? options.selectEncouragementReply
+        : selectNegativeEncouragementReply,
     getWxApi =
       "function" == typeof options.getWxApi
         ? options.getWxApi
@@ -462,14 +495,15 @@ function createCompanionPageDefinition(options = {}) {
         resetReplyWithoutSelection(page, interaction);
         return null;
       }
-      const context = interaction
+      const selectionTime = now(),
+        context = interaction
           ? normalizePetInteractionContext({
               nickname: page.data.nickname,
               ...interaction,
               stageId: page.data.stageId,
               taskState: page.data.tasks[0]?.taskState || null,
               feelingId: page.data.selectedFeelingId,
-              timeBand: timeBand(now()),
+              timeBand: timeBand(selectionTime),
               recordCount: page.data.recordCount,
             })
           : {
@@ -479,22 +513,71 @@ function createCompanionPageDefinition(options = {}) {
               eventType: extras.eventType || null,
               taskState: extras.taskState || null,
               feelingId: extras.feelingId || null,
-              timeBand: timeBand(now()),
+              timeBand: timeBand(selectionTime),
               recordCount: page.data.recordCount,
             },
-        result = (() => {
+        selection = (() => {
           try {
-            return (interaction ? selectInteractionReply : selectPetReply)(
-              context,
-              {
-                entries: history.data.entries,
-                now: now(),
+            if (!interaction)
+              return {
+                result: selectPetReply(context, {
+                  entries: history.data.entries,
+                  now: selectionTime,
+                }),
+                proposedCount: null,
+                isEncouragement: !1,
+              };
+            const proposedCount =
+                (Number.isSafeInteger(page._successfulPetInteractions)
+                  ? page._successfulPetInteractions
+                  : 0) + 1,
+              encouragementContext = {
+                nickname: page.data.nickname,
+                feelingId: page.data.selectedFeelingId,
+                interactionType: context.interactionType,
+                timeBand: timeBand(selectionTime),
               },
-            );
+              encouragementEligible = shouldShowNegativeEncouragement({
+                feelingId: page.data.selectedFeelingId,
+                successfulInteractionCount: proposedCount,
+                sessionShown: page._negativeEncouragementShown === !0,
+                dialogueHistory: history.data,
+                now: selectionTime,
+              });
+            let encouragementResult = null;
+            if (encouragementEligible)
+              try {
+                encouragementResult = selectEncouragementReply(
+                  encouragementContext,
+                  {
+                    entries: history.data.entries,
+                    now: selectionTime,
+                  },
+                );
+              } catch (error) {}
+            const isEncouragement = Boolean(
+                encouragementResult && encouragementResult.ok,
+              ),
+              result = isEncouragement
+                ? encouragementResult
+                : selectInteractionReply(context, {
+                    entries: history.data.entries,
+                    now: selectionTime,
+                  });
+            return {
+              result: result,
+              proposedCount: proposedCount,
+              isEncouragement: isEncouragement,
+            };
           } catch (error) {
-            return null;
+            return {
+              result: null,
+              proposedCount: null,
+              isEncouragement: !1,
+            };
           }
-        })();
+        })(),
+        result = selection.result;
       if (!currentReplyWork(page, revision, ordinaryRevision, interaction))
         return null;
       if (!result || !result.ok) {
@@ -506,7 +589,9 @@ function createCompanionPageDefinition(options = {}) {
         replyVisible: !0,
         ...(interaction
           ? {
-              ...petReaction(interaction),
+              ...(selection.isEncouragement
+                ? encouragementReaction(page)
+                : petReaction(interaction)),
               motionRun: Number.isSafeInteger(extras.motionRun)
                 ? extras.motionRun
                 : nextPetMotionRun(page),
@@ -515,6 +600,11 @@ function createCompanionPageDefinition(options = {}) {
       });
       if (!currentReplyWork(page, revision, ordinaryRevision, interaction))
         return null;
+      interaction &&
+        ((page._successfulPetInteractions = selection.proposedCount),
+        (page._negativeEncouragementShown =
+          page._negativeEncouragementShown === !0 ||
+          selection.isEncouragement));
       return {
         repository: repository,
         replyId: result.data.replyId,
@@ -605,7 +695,9 @@ function createCompanionPageDefinition(options = {}) {
       gestureHintVisible: !1,
     },
     onShow() {
-      (this.loadPetHome(), this.loadSavedFeeling());
+      (resetEncouragementSession(this),
+        this.loadPetHome(),
+        this.loadSavedFeeling());
     },
     onHide() {
       this._loadToken = (this._loadToken || 0) + 1;
