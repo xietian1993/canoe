@@ -66,6 +66,20 @@ test('creates distinct plan ids for simultaneous plans with injected and random 
   assert.notEqual(injectedFirst.planId, injectedSecond.planId)
 })
 
+test('keeps same-millisecond default plan ids unique when Math.random returns zero', () => {
+  const originalRandom = Math.random
+  Math.random = () => 0
+  try {
+    const first = createTreatmentPlan(planInput, { now: 1000 }).data.planId
+    const second = createTreatmentPlan(planInput, { now: 1000 }).data.planId
+    assert.notEqual(first, second)
+    assert.match(first, /^tpl_[A-Za-z0-9_-]{8,80}$/)
+    assert.match(second, /^tpl_[A-Za-z0-9_-]{8,80}$/)
+  } finally {
+    Math.random = originalRandom
+  }
+})
+
 test('rejects unknown plan fields and malformed stored plan or occurrence documents', () => {
   assert.equal(createTreatmentPlan({ ...planInput, unexpected: true }, { now: 1000 }).error.code, 'UNKNOWN_FIELD')
   assert.equal(isStoredTreatmentPlan({ ...plan(), revision: 0 }), false)

@@ -18,6 +18,7 @@ const PLAN_ID_PATTERN = /^tpl_[A-Za-z0-9_-]{8,80}$/
 const OCCURRENCE_ID_PATTERN = /^toc_tpl_[A-Za-z0-9_-]{8,80}_[0-9]*[1-9][0-9]*$/
 const EVENT_ID_PATTERN = /^evt_plan_[a-f0-9]{32}$/
 const MAX_TITLE_LENGTH = 60
+let nextPlanIdSequence = 0
 
 function failure(code) {
   return { ok: false, error: { code } }
@@ -46,8 +47,13 @@ function isSafeTimestamp(value) {
 
 function createPlanId(now, randomText) {
   const safeNow = isSafeTimestamp(now) ? now : Date.now()
-  const source = randomText === undefined ? Math.random().toString(36).slice(2) : randomText
-  const suffix = String(source).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48) || 'local'
+  if (randomText !== undefined) {
+    const suffix = String(randomText).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48) || 'local'
+    return `tpl_${safeNow.toString(36)}_${suffix}`.padEnd(12, '0')
+  }
+  const randomFragment = Math.random().toString(36).slice(2).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48) || '0'
+  nextPlanIdSequence += 1
+  const suffix = `${randomFragment}_${nextPlanIdSequence.toString(36)}`
   return `tpl_${safeNow.toString(36)}_${suffix}`.padEnd(12, '0')
 }
 
