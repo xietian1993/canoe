@@ -30,7 +30,7 @@ function isNegativeEncouragementReplyId(replyId) {
   return typeof replyId === 'string' && replyId.startsWith('pe-')
 }
 
-function latestEncouragementShownAt(entries, now) {
+function unpackCompleteReplyHistoryEntries(entries) {
   const unpackedEntries = []
   for (const entry of entries) {
     if (!entry || typeof entry.replyId !== 'string' || !entry.replyId || !Number.isSafeInteger(entry.shownAt) || entry.shownAt < 0) return null
@@ -43,6 +43,12 @@ function latestEncouragementShownAt(entries, now) {
       || (entry.replyId.startsWith('seen_v2_') && unpacked.some((atom) => atom.replyId === entry.replyId))) return null
     unpackedEntries.push(...unpacked)
   }
+  return unpackedEntries
+}
+
+function latestEncouragementShownAt(entries, now) {
+  const unpackedEntries = unpackCompleteReplyHistoryEntries(entries)
+  if (!unpackedEntries) return null
   return unpackedEntries
     .filter((entry) => isNegativeEncouragementReplyId(entry.replyId) && entry.shownAt <= now)
     .reduce((latest, entry) => Math.max(latest, entry.shownAt), -1)
@@ -83,7 +89,14 @@ function selectNegativeEncouragementReply(context, history = {}) {
     }
   }
   if (!normalized.feelingId || !normalized.interactionType) return failure
-  const now = Number.isSafeInteger(history.now) && history.now >= 0 ? history.now : Date.now()
+  if (!history
+    || typeof history !== 'object'
+    || Array.isArray(history)
+    || !Array.isArray(history.entries)
+    || !Number.isSafeInteger(history.now)
+    || history.now < 0) return failure
+  const now = history.now
+  if (!unpackCompleteReplyHistoryEntries(history.entries)) return failure
   const seen = recentReplyIds(history.entries, now)
   const selected = PET_NEGATIVE_ENCOURAGEMENTS.find((item) => (
     item.feelingIds.includes(normalized.feelingId) && !seen.has(`pe-${item.id}`)

@@ -195,3 +195,26 @@ test('encouragement selection fails closed for positive feelings or exhausted ca
     error: { code: 'NO_COMPATIBLE_NEGATIVE_ENCOURAGEMENT', message: '小舟会继续安静陪在这里。' }
   })
 })
+
+test('encouragement selection fails closed for mixed malformed packed history', () => {
+  const context = { nickname: '小舟', feelingId: 'sad', interactionType: 'tap', timeBand: 'morning' }
+  const shownAt = NOW - 60 * 1000
+  const mixedPacked = `seen_v2_bad_${shownAt.toString(36)}-pe-negative-tender-1`
+  assert.deepEqual(selectNegativeEncouragementReply(context, {
+    entries: [{ replyId: mixedPacked, shownAt }], now: NOW
+  }), {
+    ok: false,
+    error: { code: 'NO_COMPATIBLE_NEGATIVE_ENCOURAGEMENT', message: '小舟会继续安静陪在这里。' }
+  })
+})
+
+test('encouragement selection fails closed without a history object', () => {
+  const context = { nickname: '小舟', feelingId: 'sad', interactionType: 'tap', timeBand: 'morning' }
+  const failure = {
+    ok: false,
+    error: { code: 'NO_COMPATIBLE_NEGATIVE_ENCOURAGEMENT', message: '小舟会继续安静陪在这里。' }
+  }
+  assert.doesNotThrow(() => selectNegativeEncouragementReply(context, null))
+  assert.deepEqual(selectNegativeEncouragementReply(context, null), failure)
+  assert.deepEqual(selectNegativeEncouragementReply(context), failure)
+})
