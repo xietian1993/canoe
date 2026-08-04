@@ -429,10 +429,12 @@ function createCompanionPageDefinition(options = {}) {
       invalidatePendingReplies(page);
       page._petInteractionState = dismissPetInteraction();
       page._petMotionRun = null;
+      page._petMotionOwner = null;
     }
     if (patch.motion && "breathe" !== patch.motion) {
       const motionRun = nextPetMotionRun(page);
       page._petMotionRun = motionRun;
+      page._petMotionOwner = "ordinary";
       page.setData({
         ...patch,
         motionRun: motionRun,
@@ -440,6 +442,7 @@ function createCompanionPageDefinition(options = {}) {
       return;
     }
     page._petMotionRun = null;
+    page._petMotionOwner = null;
     page.setData(patch);
   }
   function restorePetBase(page, patch = {}) {
@@ -744,6 +747,7 @@ function createCompanionPageDefinition(options = {}) {
       ? motionRun
       : nextPetMotionRun(page);
     page._petMotionRun = declaredRun;
+    page._petMotionOwner = "interaction";
     return showReply(page, null, {
       interaction: interaction,
       motionRun: declaredRun,
@@ -1051,6 +1055,11 @@ function createCompanionPageDefinition(options = {}) {
       if (Number.isInteger(motionRun)) {
         if (motionRun !== this._petMotionRun) return;
       }
+      if ("interaction" !== this._petMotionOwner) {
+        this._petMotionRun = null;
+        this._petMotionOwner = null;
+        return;
+      }
       const completed = completePetMotion(this._petInteractionState);
       if (
         ((this._petInteractionState = completed),
@@ -1074,6 +1083,7 @@ function createCompanionPageDefinition(options = {}) {
       }
       if ("quiet" === completed.phase) {
         this._petMotionRun = null;
+        this._petMotionOwner = null;
         return;
       }
       ((this._petInteractionState = dismissPetInteraction()),
