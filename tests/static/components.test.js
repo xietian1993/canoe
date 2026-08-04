@@ -429,7 +429,7 @@ test('fallback rendering retains the transparent semantic hit zones outside the 
   assert.ok(scarfHitZoneIndex > fallbackIndex)
 })
 
-test('layered pet avatar exposes twelve low-stimulation motions without forbidden runtimes', () => {
+test('layered pet avatar exposes existing calm motions plus bounded treatment celebrations without forbidden runtimes', () => {
   const root = path.resolve(__dirname, '../../miniprogram/components/pet-avatar/pet-avatar')
   const markup = fs.readFileSync(`${root}.wxml`, 'utf8')
   const style = fs.readFileSync(`${root}.wxss`, 'utf8')
@@ -437,7 +437,8 @@ test('layered pet avatar exposes twelve low-stimulation motions without forbidde
 
   assert.deepEqual(PET_MOTIONS, [
     'breathe', 'blink', 'smile', 'lower-head', 'look-up', 'listen',
-    'gentle-nod', 'look-task', 'scarf-sway', 'leaf-stretch', 'curl', 'welcome'
+    'gentle-nod', 'look-task', 'scarf-sway', 'leaf-stretch', 'curl', 'welcome',
+    'treatment-celebrate', 'treatment-milestone'
   ])
   for (const motion of PET_MOTIONS) {
     assert.match(style, new RegExp(`pet-avatar--${motion}`))
@@ -456,10 +457,19 @@ test('layered pet avatar exposes twelve low-stimulation motions without forbidde
   assert.match(style, /\.pet-avatar__hit-zone\s*\{[^}]*z-index:\s*30/s)
   assert.match(style, /\.pet-avatar__open-home\s*\{[^}]*min-height:\s*88rpx/s)
   assert.doesNotMatch(`${logic}\n${markup}\n${style}`, /setInterval|setTimeout|requestAnimationFrame|\.gif\b|createInnerAudioContext|audioContext|<audio/i)
-  assert.doesNotMatch(style, /translateY\(-(?:9|[1-9]\d+)rpx\)/)
-  assert.doesNotMatch(style, /rotate\(-?(?:7|8|9|[1-9]\d+)deg\)/)
+  assert.match(style, /@keyframes pet-treatment-celebrate[\s\S]*translateY\(-2[0-8]rpx\)[\s\S]*scale\(1\.0[6-8]\)[\s\S]*rotate\([68]deg\)/)
+  assert.match(style, /@keyframes pet-treatment-milestone[\s\S]*translateY\(-2[0-8]rpx\)[\s\S]*translateY\(-2[0-8]rpx\)/)
+  assert.match(style, /pet-avatar--treatment-celebrate[^}]*1\.[5-9]s/)
+  assert.match(style, /pet-avatar--treatment-milestone[^}]*2\.[0-5]s/)
+  const calmMotionStyle = style.replace(
+    /@keyframes pet-(?:treatment|milestone)[^{]*\{(?:[^{}]|\{[^{}]*\})*\}/g,
+    ''
+  )
+  assert.doesNotMatch(calmMotionStyle, /translateY\(-(?:9|[1-9]\d+)rpx\)/)
+  assert.doesNotMatch(calmMotionStyle, /rotate\(-?(?:[7-9]|[1-9]\d+)deg\)/)
   assert.match(style, /\.pet-avatar--reduced[^}]*animation:\s*none/s)
   assert.match(style, /\.pet-avatar--reduced[^}]*transform:\s*none\s*!important/s)
+  assert.match(style, /\.pet-avatar--reduced\.pet-avatar--treatment-(?:celebrate|milestone)[^}]*mouth-smile[^}]*opacity:\s*1/s)
   assert.match(style, /\.pet-avatar--reduced\.pet-avatar--blink \.pet-avatar__layer--eyes-open\s*\{[^}]*opacity:\s*0/s)
   assert.match(style, /\.pet-avatar--reduced\.pet-avatar--blink \.pet-avatar__layer--eyes-closed\s*\{[^}]*opacity:\s*1/s)
   assert.doesNotMatch(style, /pet-motion-clock-reduced|\.pet-avatar--reduced[^}]*pet-motion-clock/s)

@@ -13,7 +13,9 @@ const PET_MOTIONS = Object.freeze([
   'scarf-sway',
   'leaf-stretch',
   'curl',
-  'welcome'
+  'welcome',
+  'treatment-celebrate',
+  'treatment-milestone'
 ])
 
 const PET_EXPRESSIONS = Object.freeze(['neutral', 'soft', 'quiet', 'happy', 'concerned'])

@@ -26,7 +26,10 @@ function emptyReminderRepository() {
 function pageFor(definition, patch = {}) {
   return {
     data: Object.assign(JSON.parse(JSON.stringify(definition.data)), patch),
-    setData(next) { Object.assign(this.data, next) }
+    setData(next, callback) {
+      Object.assign(this.data, next)
+      if (typeof callback === 'function') callback()
+    }
   }
 }
 
@@ -241,9 +244,149 @@ test('completion feedback rejects an edited deterministic event with the wrong t
     }
 
     await definition.onConfirmOccurrence.call(page, { currentTarget: { dataset: { occurrenceId } } })
+    assert.equal(page.data.celebration, null)
     assert.equal(page.data.petFollow, null)
     assert.match(page.data.actionError, /保存|修复/)
   }
+})
+
+test('current completion renders before acknowledgement and cannot replay after dismiss or acknowledgement failure', async () => {
+  const occurrenceId = 'toc_tpl_plan00001_0002'
+  const eventId = eventIdForOccurrence(occurrenceId)
+  const marks = []
+  let page
+  let celebrationRendered = false
+  const treatmentPlanRepository = {
+    listOccurrences: async () => ({ ok: true, data: [
+      { occurrenceId: 'toc_tpl_plan00001_0001', planId: 'tpl_plan00001', state: 'completed', completionSource: 'today' },
+      { occurrenceId, planId: 'tpl_plan00001', state: 'completed', completionSource: 'today' },
+      { occurrenceId: 'toc_tpl_plan00001_0003', planId: 'tpl_plan00001', state: 'pending', completionSource: null }
+    ] }),
+    getCelebrationState: async () => ({ ok: true, data: ['first'] }),
+    markCelebrated: async (planId, key) => {
+      marks.push({ planId, key, rendered: celebrationRendered })
+      return { ok: false, error: { code: 'STORAGE_WRITE_FAILED', message: '保存失败' } }
+    }
+  }
+  const definition = createTreatmentCalendarPageDefinition({
+    getTreatmentPlanRepository: () => treatmentPlanRepository,
+    completeTreatmentOccurrence: async () => ({ ok: true, data: { eventId, eventSaved: true, occurrenceCompleted: true } }),
+    now: () => new Date(2026, 7, 10, 9).getTime()
+  })
+  page = pageFor(definition, {
+    selectedDate: '2026-08-10', today: '2026-08-10',
+    plans: [{
+      planId: 'tpl_plan00001', status: 'active', startDate: '2026-08-03',
+      scheduleRule: { kind: 'interval', everyDays: 7 }, scheduleEnd: { kind: 'count', count: 5 }
+    }],
+    occurrences: [{ occurrenceId, planId: 'tpl_plan00001', scheduledDate: '2026-08-10', state: 'pending' }],
+    petFollow: { nickname: '小舟', reducedMotion: false }
+  })
+  page.setData = function setData(next, callback) {
+    Object.assign(this.data, next)
+    if (typeof callback === 'function') {
+      setImmediate(() => {
+        if (next.celebration) celebrationRendered = true
+        callback()
+      })
+    }
+  }
+  page.loadCalendar = async () => {
+    page.setData({
+      plans: page.data.plans,
+      events: [{ eventId, eventType: 'treatment', localDate: '2026-08-10', deletedAt: null }],
+      occurrences: [{ occurrenceId, planId: 'tpl_plan00001', state: 'completed', actualDate: '2026-08-10', completedEventId: eventId, completionSource: 'today' }]
+    })
+    return { ok: true, data: { planDataState: 'ready' } }
+  }
+
+  await definition.onConfirmOccurrence.call(page, { currentTarget: { dataset: { occurrenceId } } })
+  assert.equal(page.data.celebration.kind, 'ordinary')
+  assert.equal(page.data.petFollow.motion, 'treatment-celebrate')
+  assert.deepEqual(marks, [{
+    planId: 'tpl_plan00001', key: `occurrence:${occurrenceId}`, rendered: true
+  }])
+  assert.match(page.data.actionNotice, /本次打开不会重复/)
+
+  const feedback = { ...page.data.celebration }
+  definition.onDismissPetFollow.call(page)
+  assert.equal(page.data.celebration, null)
+  await definition.showCelebration.call(page, feedback)
+  assert.equal(page.data.celebration, null)
+  assert.equal(marks.length, 1)
+})
+
+test('dismissal while celebration state is loading cannot revive feedback or its animation', async () => {
+  const occurrenceId = 'toc_tpl_plan00001_0001'
+  const eventId = eventIdForOccurrence(occurrenceId)
+  let releaseSeen
+  let markCalls = 0
+  const seenStarted = new Promise((resolve) => {
+    releaseSeen = () => resolve({ ok: true, data: [] })
+  })
+  const treatmentPlanRepository = {
+    listOccurrences: async () => ({ ok: true, data: [
+      { occurrenceId, planId: 'tpl_plan00001', state: 'completed', completionSource: 'today' },
+      { occurrenceId: 'toc_tpl_plan00001_0002', planId: 'tpl_plan00001', state: 'pending', completionSource: null }
+    ] }),
+    getCelebrationState: async () => seenStarted,
+    markCelebrated: async () => { markCalls += 1; return { ok: true, data: [] } }
+  }
+  const definition = createTreatmentCalendarPageDefinition({
+    getTreatmentPlanRepository: () => treatmentPlanRepository,
+    completeTreatmentOccurrence: async () => ({ ok: true, data: { eventId, eventSaved: true, occurrenceCompleted: true } }),
+    now: () => new Date(2026, 7, 10, 9).getTime()
+  })
+  const page = pageFor(definition, {
+    selectedDate: '2026-08-10', today: '2026-08-10',
+    plans: [{
+      planId: 'tpl_plan00001', status: 'active', startDate: '2026-08-10',
+      scheduleRule: { kind: 'interval', everyDays: 7 }, scheduleEnd: { kind: 'count', count: 2 }
+    }],
+    occurrences: [{ occurrenceId, planId: 'tpl_plan00001', scheduledDate: '2026-08-10', state: 'pending' }],
+    petFollow: { nickname: '小舟', reducedMotion: false }
+  })
+  page.loadCalendar = async () => {
+    page.setData({
+      plans: page.data.plans,
+      events: [{ eventId, eventType: 'treatment', localDate: '2026-08-10', deletedAt: null }],
+      occurrences: [{ occurrenceId, planId: 'tpl_plan00001', state: 'completed', actualDate: '2026-08-10', completedEventId: eventId, completionSource: 'today' }]
+    })
+    return { ok: true, data: { planDataState: 'ready' } }
+  }
+
+  const completion = definition.onConfirmOccurrence.call(page, { currentTarget: { dataset: { occurrenceId } } })
+  await new Promise((resolve) => setImmediate(resolve))
+  definition.onDismissPetFollow.call(page)
+  releaseSeen()
+  await completion
+
+  assert.equal(page.data.petFollow, null)
+  assert.equal(page.data.celebration, null)
+  assert.equal(markCalls, 0)
+})
+
+test('reduced motion keeps a static warm celebration and completion motion end clears only finite layers', async () => {
+  const definition = createTreatmentCalendarPageDefinition({
+    getTreatmentPlanRepository: () => ({ markCelebrated: async () => ({ ok: true, data: [] }) })
+  })
+  const reduced = pageFor(definition, { petFollow: { nickname: '小舟', reducedMotion: true } })
+  await definition.showCelebration.call(reduced, {
+    planId: 'tpl_plan00001', occurrenceId: 'toc_tpl_plan00001_0001', kind: 'first', key: 'first'
+  })
+  assert.equal(reduced.data.celebration.reducedMotion, true)
+  assert.equal(reduced.data.petFollow.motion, 'breathe')
+
+  const animated = pageFor(definition, { petFollow: { nickname: '小舟', reducedMotion: false } })
+  await definition.showCelebration.call(animated, {
+    planId: 'tpl_plan00001', occurrenceId: 'toc_tpl_plan00001_0001', kind: 'final', key: 'final'
+  })
+  const run = animated.data.petFollow.motionRun
+  definition.onPetCelebrationMotionEnd.call(animated, { detail: { motion: 'treatment-milestone', motionRun: run - 1 } })
+  assert.equal(animated.data.celebration.kind, 'final')
+  definition.onPetCelebrationMotionEnd.call(animated, { detail: { motion: 'treatment-milestone', motionRun: run } })
+  assert.equal(animated.data.celebration, null)
+  assert.equal(animated.data.petFollow.motion, 'breathe')
 })
 
 test('past and needs-review occurrences route to history instead of being completed with today', async () => {
@@ -283,6 +426,32 @@ test('repair action recreates a missing deterministic record through the complet
   page.loadCalendar = async () => ({ ok: true, data: { planDataState: 'ready' } })
   await definition.onRepairOccurrence.call(page, { currentTarget: { dataset: { occurrenceId } } })
   assert.deepEqual(calls[0], { occurrenceId, actualDate: '2026-08-08', completionSource: 'history-backfill' })
+  assert.equal(page.data.celebration, null)
+})
+
+test('skipping or cancelling an occurrence never acknowledges or renders a celebration', async () => {
+  for (const choice of ['skipped', 'cancelled']) {
+    let markCalls = 0
+    const occurrenceId = 'toc_tpl_plan00001_0001'
+    const repository = {
+      setOccurrenceState: async () => ({ ok: true, data: {} }),
+      markCelebrated: async () => { markCalls += 1; return { ok: true, data: [] } }
+    }
+    const definition = createTreatmentCalendarPageDefinition({
+      getTreatmentPlanRepository: () => repository
+    })
+    const page = pageFor(definition, {
+      selectedDate: '2026-08-10',
+      occurrences: [{ occurrenceId, planId: 'tpl_plan00001', scheduledDate: '2026-08-10', state: 'pending', revision: 1 }],
+      occurrenceAction: { occurrenceId, choice, nextDate: '2026-08-10' }
+    })
+    page.loadCalendar = async () => ({ ok: true, data: { planDataState: 'ready' } })
+
+    await definition.onConfirmOccurrenceAction.call(page)
+
+    assert.equal(markCalls, 0)
+    assert.equal(page.data.celebration, null)
+  }
 })
 
 test('calendar exposes neutral occurrence actions with explicit confirmation', () => {
@@ -717,14 +886,15 @@ test('record-saved pet responses use preset selection and are recorded for seven
   assert.match(firstCopy, /^阿福，/)
 })
 
-test('record-saved calendar response renders the nickname only inside the selected reply', () => {
+test('record-saved calendar response renders its selected copy in the single speech bubble', () => {
   const fs = require('node:fs')
   const path = require('node:path')
   const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/treatment-calendar/treatment-calendar.wxml'), 'utf8')
-  assert.match(source, /<text wx:if="\{\{!petFollow\.recordSaved\}\}" class="calendar-page__pet-name">/)
+  assert.match(source, /<pet-speech-bubble[^>]*text="\{\{petFollow\.copy\}\}"/)
+  assert.doesNotMatch(source, /class="calendar-page__pet-name"/)
 })
 
-test('calendar renders next-task and record-saved feedback as one small passive pet status', () => {
+test('calendar renders one mouth-anchored pet bubble with a behind-pet celebration layer', () => {
   const fs = require('node:fs')
   const path = require('node:path')
   const root = path.resolve(__dirname, '../../miniprogram/pages/treatment-calendar/treatment-calendar')
@@ -733,14 +903,23 @@ test('calendar renders next-task and record-saved feedback as one small passive 
   const avatar = markup.match(/<pet-avatar\s+[^>]*nickname="\{\{petFollow\.nickname\}\}"[^>]*\/>/)
 
   assert.ok(avatar, 'calendar feedback must render its pet avatar')
-  assert.match(avatar[0], /size="small"/)
+  assert.match(avatar[0], /size="large"/)
   assert.match(avatar[0], /expression="\{\{petFollow\.recordSaved \? 'happy' : 'soft'\}\}"/)
-  assert.match(avatar[0], /motion="\{\{petFollow\.recordSaved \? 'gentle-nod' : 'look-task'\}\}"/)
+  assert.match(avatar[0], /motion="\{\{petFollow\.motion\}\}"/)
+  assert.match(avatar[0], /motion-run="\{\{petFollow\.motionRun\}\}"/)
+  assert.match(avatar[0], /bind:motionend="onPetCelebrationMotionEnd"/)
   assert.match(avatar[0], /reduced-motion="\{\{petFollow\.reducedMotion\}\}"/)
   assert.match(avatar[0], /interactive="\{\{false\}\}"/)
   assert.match(avatar[0], /interaction-mode="status"/)
   assert.doesNotMatch(avatar[0], /bind(?:tap|touch(?:start|move|end))/)
   assert.equal((markup.match(/<pet-avatar\b/g) || []).length, 1)
-  assert.match(markup, /<view class="calendar-page__pet-avatar-wrap">\s*<pet-avatar[\s\S]*?\/>\s*<\/view>/)
+  assert.equal((markup.match(/<pet-speech-bubble\b/g) || []).length, 1)
+  assert.match(markup, /calendar-page__speech-anchor/)
+  assert.match(markup, /calendar-page__celebration--\{\{celebration\.kind\}\}/)
+  assert.match(markup, /calendar-page__celebration--reduced/)
+  assert.match(style, /\.calendar-page__celebration[^}]*pointer-events:\s*none/s)
+  assert.match(style, /\.calendar-page__celebration--reduced[^}]*animation:\s*none/s)
+  assert.match(style, /\.font-size--extra-large \.calendar-page__pet-follow[^}]*min-height:/s)
+  assert.match(style, /@media \(max-width: 340px\)[\s\S]*\.calendar-page__speech-anchor/s)
   assert.doesNotMatch(style, /scale\(\.4\)/)
 })

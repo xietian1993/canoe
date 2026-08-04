@@ -84,6 +84,21 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
   assert.doesNotMatch(appSource, /wx\.cloud|cloud\.init|supportGroupCloudEnabled/)
 })
 
+test('treatment celebration stays finite, silent and free of background JavaScript timers', () => {
+  const sources = [
+    'miniprogram/components/pet-avatar/pet-avatar.js',
+    'miniprogram/components/pet-avatar/pet-avatar.wxml',
+    'miniprogram/components/pet-avatar/pet-avatar.wxss',
+    'miniprogram/pages/treatment-calendar/treatment-calendar.js',
+    'miniprogram/pages/treatment-calendar/treatment-calendar.wxml',
+    'miniprogram/pages/treatment-calendar/treatment-calendar.wxss'
+  ].map((file) => fs.readFileSync(path.join(projectRoot, file), 'utf8')).join('\n')
+
+  assert.doesNotMatch(sources, /setInterval|setTimeout|requestAnimationFrame|\.gif\b|createInnerAudioContext|audioContext|<audio/i)
+  assert.doesNotMatch(sources, /保证|治愈|胜利|必须坚持|不能放弃/)
+  assert.match(sources, /pointer-events:\s*none/)
+})
+
 test('scanner rejects outdated journey language even when it is not interactive', () => {
   const fixtureRoot = makeFixture()
   try {

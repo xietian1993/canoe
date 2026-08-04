@@ -499,9 +499,19 @@ test('reconciles a saved deterministic event without rewriting terminal history'
 test('stores acknowledged celebrations per plan and validates malformed local documents', async () => {
   const { repo } = readyRepository()
   const plan = (await repo.createPlan(validPlanInput(), { today: '2026-08-04' })).data.plan
+  const occurrence = (await repo.listOccurrences({ planId: plan.planId })).data[1]
+  const occurrenceKey = `occurrence:${occurrence.occurrenceId}`
   assert.deepEqual((await repo.getCelebrationState(plan.planId)).data, [])
   assert.deepEqual((await repo.markCelebrated(plan.planId, 'first')).data, ['first'])
   assert.deepEqual((await repo.markCelebrated(plan.planId, 'first')).data, ['first'])
+  assert.deepEqual(
+    (await repo.markCelebrated(plan.planId, occurrenceKey)).data,
+    ['first', occurrenceKey]
+  )
+  assert.equal(
+    (await repo.markCelebrated(plan.planId, 'occurrence:toc_tpl_otherplan01_0002')).error.code,
+    'INVALID_CELEBRATION'
+  )
 
   const malformed = readyRepository({ [TREATMENT_PLAN_STORAGE_KEYS.plans]: [{ schemaVersion: 1, unexpected: true }] })
   assert.equal((await malformed.repo.listPlans()).error.code, 'STORAGE_READ_FAILED')

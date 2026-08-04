@@ -16,14 +16,22 @@
     </view>
 
     <view wx:if="{{petFollow}}" class="calendar-page__pet-follow calendar-page__pet-follow--{{petFollow.taskState}}">
+      <view class="calendar-page__pet-scene-dismiss" bindtap="onDismissPetFollow" aria-hidden="true"></view>
+      <view wx:if="{{celebration}}" class="calendar-page__celebration calendar-page__celebration--{{celebration.kind}} {{celebration.reducedMotion ? 'calendar-page__celebration--reduced' : ''}}" aria-hidden="true">
+        <view class="calendar-page__warm-glow"></view>
+        <view class="calendar-page__spark calendar-page__spark--one"></view>
+        <view class="calendar-page__spark calendar-page__spark--two"></view>
+        <view class="calendar-page__spark calendar-page__spark--three"></view>
+        <view class="calendar-page__petal calendar-page__petal--one"></view>
+        <view class="calendar-page__petal calendar-page__petal--two"></view>
+        <view class="calendar-page__petal calendar-page__petal--three"></view>
+      </view>
       <view class="calendar-page__pet-avatar-wrap">
-        <pet-avatar nickname="{{petFollow.nickname}}" size="small" expression="{{petFollow.recordSaved ? 'happy' : 'soft'}}" motion="{{petFollow.recordSaved ? 'gentle-nod' : 'look-task'}}" reduced-motion="{{petFollow.reducedMotion}}" interactive="{{false}}" interaction-mode="status" />
+        <pet-avatar nickname="{{petFollow.nickname}}" size="large" expression="{{petFollow.recordSaved ? 'happy' : 'soft'}}" motion="{{petFollow.motion}}" motion-run="{{petFollow.motionRun}}" reduced-motion="{{petFollow.reducedMotion}}" interactive="{{false}}" interaction-mode="status" bind:motionend="onPetCelebrationMotionEnd" />
       </view>
-      <view class="calendar-page__pet-copy">
-        <text wx:if="{{!petFollow.recordSaved}}" class="calendar-page__pet-name">{{petFollow.nickname}}</text>
-        <text>{{petFollow.copy}}</text>
+      <view class="calendar-page__speech-anchor">
+        <pet-speech-bubble text="{{petFollow.copy}}" visible="{{true}}" side="right" reduced-motion="{{petFollow.reducedMotion}}" closable="{{true}}" bind:dismiss="onDismissPetFollow" />
       </view>
-      <button wx:if="{{petFollow.recordSaved}}" class="calendar-page__pet-close" bindtap="onDismissPetFollow" aria-label="收起宠物回应">收起</button>
     </view>
 
     <view class="calendar-page__calendar-card">

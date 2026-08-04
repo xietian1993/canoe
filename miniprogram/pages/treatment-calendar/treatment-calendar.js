@@ -3,7 +3,9 @@ const { isAcceptedConsent } = require('../../domain/consent')
 const { STAGES } = require('../../domain/stages')
 const { buildPetTaskView, selectPetReply } = require('../../domain/pet-companion')
 const { buildCalendarItems, buildPetScheduleItems } = require('../../domain/calendar-item-view')
+const { selectTreatmentCelebration } = require('../../domain/treatment-celebration')
 const { isDeterministicTreatmentEventForOccurrence } = require('../../domain/treatment-plan')
+const { buildSchedule } = require('../../domain/treatment-schedule')
 const {
   buildDayTimeline,
   buildMonthGrid,
@@ -40,6 +42,15 @@ const LEGEND_ITEMS = Object.freeze([
   Object.freeze({ id: 'surgery', label: '手术' }),
   Object.freeze({ id: 'emotion', label: '情绪' })
 ])
+
+const MILESTONE_CELEBRATIONS = new Set(['first', 'half', 'final'])
+
+function celebrationCopy(kind) {
+  if (kind === 'first') return '第一次确认的治疗安排已经记录好了，今天也可以慢慢休息。'
+  if (kind === 'half') return '已经记录到这套安排的一半，今天这一步也收好了。'
+  if (kind === 'final') return '这套安排中最后一次确认也记录好了，先照顾好自己。'
+  return '今天这一步已经记录好了，要休息一会儿也可以。'
+}
 
 function pad(value) {
   return String(value).padStart(2, '0')
@@ -249,7 +260,9 @@ function createTreatmentCalendarController(options = {}) {
             copy,
             taskState: task ? task.taskState : 'quiet',
             recordSaved: Boolean(petContext.recordSaved),
-            replyId: recordReply && recordReply.ok ? recordReply.data.replyId : ''
+            replyId: recordReply && recordReply.ok ? recordReply.data.replyId : '',
+            motion: petContext.recordSaved ? 'gentle-nod' : 'look-task',
+            motionRun: 0
           }
         }
       }
@@ -366,6 +379,93 @@ function createTreatmentCalendarPageDefinition(options = {}) {
     return isDeterministicTreatmentEventForOccurrence(occurrence, event)
   }
 
+  async function celebrationForCompletion(page, occurrenceId) {
+    const occurrence = page.data.occurrences.find((item) => item.occurrenceId === occurrenceId)
+    if (!occurrence
+      || occurrence.state !== 'completed'
+      || occurrence.completionSource !== 'today'
+      || occurrence.actualDate !== localDate(now())) return null
+    const plan = page.data.plans.find((item) => item.planId === occurrence.planId)
+    if (!plan || plan.status !== 'active') return null
+    const schedule = buildSchedule(plan)
+    if (!schedule.ok) return null
+    const repository = getPlans()
+    const [occurrencesResult, seenResult] = await Promise.all([
+      invoke(repository, 'listOccurrences', [{ planId: plan.planId, includeInactive: true, today: localDate(now()) }], '这次反馈状态暂时没有读取。'),
+      invoke(repository, 'getCelebrationState', [plan.planId], '这次反馈状态暂时没有读取。')
+    ])
+    if (!occurrencesResult.ok || !seenResult.ok) {
+      page.setData({ actionNotice: '治疗记录已经保存，这次反馈状态暂时没有读取，因此没有重复播放动画。' })
+      return null
+    }
+    const completedCount = occurrencesResult.data.filter((item) => item.state === 'completed').length
+    const selected = selectTreatmentCelebration({
+      occurrenceId,
+      completedCount,
+      totalCount: schedule.data.totalCount,
+      remainingCount: schedule.data.totalCount - completedCount,
+      endedBy: 'completed',
+      isCompletionAction: true,
+      isHistoryBackfill: false,
+      seen: seenResult.data
+    })
+    return selected ? { ...selected, planId: plan.planId, occurrenceId } : null
+  }
+
+  function setDataAfterRender(page, patch) {
+    if (typeof page.setData !== 'function') return Promise.resolve()
+    return new Promise((resolve) => page.setData(patch, resolve))
+  }
+
+  async function renderCelebration(page, feedback) {
+    if (!feedback || !feedback.key || !feedback.planId || !feedback.occurrenceId) return null
+    if (!page._celebrationKeys) page._celebrationKeys = new Set()
+    if (page._celebrationKeys.has(feedback.key)) return null
+    page._celebrationKeys.add(feedback.key)
+    const currentPetFollow = page.data.petFollow || {}
+    const reducedMotion = Boolean(currentPetFollow.reducedMotion)
+    const motion = MILESTONE_CELEBRATIONS.has(feedback.kind)
+      ? 'treatment-milestone'
+      : 'treatment-celebrate'
+    const motionRun = Math.max(
+      Number.isSafeInteger(page._celebrationMotionRun) ? page._celebrationMotionRun : 0,
+      Number.isSafeInteger(currentPetFollow.motionRun) ? currentPetFollow.motionRun : 0
+    ) + 1
+    page._celebrationMotionRun = motionRun
+    const celebration = {
+      kind: feedback.kind,
+      key: feedback.key,
+      planId: feedback.planId,
+      occurrenceId: feedback.occurrenceId,
+      reducedMotion
+    }
+    await setDataAfterRender(page, {
+      celebration,
+      petFollow: {
+        ...currentPetFollow,
+        nickname: currentPetFollow.nickname || '小舟',
+        reducedMotion,
+        copy: celebrationCopy(feedback.kind),
+        taskState: 'today',
+        recordSaved: true,
+        occurrenceId: feedback.occurrenceId,
+        replyId: '',
+        motion: reducedMotion ? 'breathe' : motion,
+        motionRun
+      }
+    })
+    const acknowledged = await invoke(
+      getPlans(),
+      'markCelebrated',
+      [feedback.planId, feedback.key],
+      '这次反馈状态暂时没有保存。'
+    )
+    if (!acknowledged.ok) {
+      page.setData({ actionNotice: '回应已经显示，但这次反馈状态暂时没有保存；本次打开不会重复播放。' })
+    }
+    return acknowledged
+  }
+
   return {
     data: {
       viewState: 'loading',
@@ -399,7 +499,8 @@ function createTreatmentCalendarPageDefinition(options = {}) {
       legendItems: LEGEND_ITEMS,
       canNext: true,
       weekdayLabels: ['一', '二', '三', '四', '五', '六', '日'],
-      petFollow: null
+      petFollow: null,
+      celebration: null
     },
 
     onLoad(query = {}) {
@@ -420,16 +521,19 @@ function createTreatmentCalendarPageDefinition(options = {}) {
 
     onHide() {
       this._loadToken = (this._loadToken || 0) + 1
+      this._celebrationRevision = (this._celebrationRevision || 0) + 1
     },
 
     onUnload() {
       this._loadToken = (this._loadToken || 0) + 1
+      this._celebrationRevision = (this._celebrationRevision || 0) + 1
     },
 
     async loadCalendar(requestedDate) {
       const token = (this._loadToken || 0) + 1
       this._loadToken = token
-      this.setData({ viewState: 'loading', errorMessage: '' })
+      this._celebrationRevision = (this._celebrationRevision || 0) + 1
+      this.setData({ viewState: 'loading', errorMessage: '', celebration: null })
       const controller = createTreatmentCalendarController({
         journeyRepository: getJourney(),
         healthRepository: getHealth(),
@@ -478,7 +582,25 @@ function createTreatmentCalendarPageDefinition(options = {}) {
     },
 
     onDismissPetFollow() {
-      this.setData({ petFollow: null })
+      this._celebrationRevision = (this._celebrationRevision || 0) + 1
+      this.setData({ petFollow: null, celebration: null })
+    },
+
+    showCelebration(feedback) {
+      return renderCelebration(this, feedback)
+    },
+
+    onPetCelebrationMotionEnd(event) {
+      const motion = event?.detail?.motion
+      const motionRun = event?.detail?.motionRun
+      if (!this.data.celebration
+        || this.data.celebration.reducedMotion
+        || !['treatment-celebrate', 'treatment-milestone'].includes(motion)
+        || motionRun !== this.data.petFollow?.motionRun) return
+      this.setData({
+        celebration: null,
+        petFollow: { ...this.data.petFollow, motion: 'breathe' }
+      })
     },
 
     onPreviousMonth() {
@@ -677,9 +799,17 @@ function createTreatmentCalendarPageDefinition(options = {}) {
                 taskState: 'today',
                 recordSaved: true,
                 occurrenceId,
-                replyId: ''
+                replyId: '',
+                motion: 'gentle-nod',
+                motionRun: 0
               }
             })
+            const celebrationRevision = (this._celebrationRevision || 0) + 1
+            this._celebrationRevision = celebrationRevision
+            const feedback = await celebrationForCompletion(this, occurrenceId)
+            if (feedback && celebrationRevision === this._celebrationRevision) {
+              await renderCelebration(this, feedback)
+            }
           }
           return result
         }

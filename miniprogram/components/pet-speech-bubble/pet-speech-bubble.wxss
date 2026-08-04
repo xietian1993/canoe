@@ -1,7 +1,7 @@
 .pet-speech-bubble {
   position: relative;
   box-sizing: border-box;
-  width: 500rpx;
+  width: var(--pet-speech-bubble-width, 500rpx);
   max-width: 82vw;
   padding: 24rpx 26rpx 18rpx;
   border: 2rpx solid rgba(151, 129, 165, .34);
@@ -28,4 +28,8 @@
 @keyframes pet-speech-bubble-fade {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+@media (max-width: 340px) {
+  .pet-speech-bubble--right .pet-speech-bubble__pointer { right: -15rpx; left: auto; transform: rotate(135deg); }
 }

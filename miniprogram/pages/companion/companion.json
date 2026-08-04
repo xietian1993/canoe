@@ -1,6 +1,7 @@
 {
   "usingComponents": {
     "pet-avatar": "/components/pet-avatar/pet-avatar",
+    "pet-speech-bubble": "/components/pet-speech-bubble/pet-speech-bubble",
     "bottom-nav": "/components/bottom-nav/bottom-nav"
   },
   "navigationBarTitleText": "宠物小屋"

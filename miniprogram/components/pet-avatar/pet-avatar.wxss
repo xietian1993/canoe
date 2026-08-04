@@ -139,6 +139,27 @@
 .pet-avatar--welcome .pet-avatar__layer-group--arm-left { animation: pet-welcome-left 1.2s ease-in-out 1; }
 .pet-avatar--welcome .pet-avatar__layer-group--arm-right { animation: pet-welcome-right 1.2s ease-in-out 1; }
 
+.pet-avatar--treatment-celebrate .pet-avatar__reaction-layer {
+  animation: pet-treatment-celebrate 1.8s ease-out 1, pet-motion-clock 1.8s linear 1;
+}
+.pet-avatar--treatment-milestone .pet-avatar__reaction-layer {
+  animation: pet-treatment-milestone 2.3s ease-in-out 1, pet-motion-clock 2.3s linear 1;
+}
+.pet-avatar--treatment-celebrate .pet-avatar__layer--mouth-neutral,
+.pet-avatar--treatment-milestone .pet-avatar__layer--mouth-neutral { opacity: 0; }
+.pet-avatar--treatment-celebrate .pet-avatar__layer--mouth-smile,
+.pet-avatar--treatment-milestone .pet-avatar__layer--mouth-smile { opacity: 1; }
+.pet-avatar--treatment-celebrate .pet-avatar__layer-group--arm-left { animation: pet-treatment-arm-left 1.8s ease-out 1; }
+.pet-avatar--treatment-celebrate .pet-avatar__layer-group--arm-right { animation: pet-treatment-arm-right 1.8s ease-out 1; }
+.pet-avatar--treatment-celebrate .pet-avatar__layer-group--scarf { animation: pet-treatment-scarf 1.8s ease-out 1; }
+.pet-avatar--treatment-celebrate .pet-avatar__layer-group--ear-left,
+.pet-avatar--treatment-celebrate .pet-avatar__layer-group--ear-right { animation: pet-treatment-leaf 1.8s ease-out 1; }
+.pet-avatar--treatment-milestone .pet-avatar__layer-group--arm-left { animation: pet-milestone-arm-left 2.3s ease-in-out 1; }
+.pet-avatar--treatment-milestone .pet-avatar__layer-group--arm-right { animation: pet-milestone-arm-right 2.3s ease-in-out 1; }
+.pet-avatar--treatment-milestone .pet-avatar__layer-group--scarf { animation: pet-milestone-scarf 2.3s ease-in-out 1; }
+.pet-avatar--treatment-milestone .pet-avatar__layer-group--ear-left,
+.pet-avatar--treatment-milestone .pet-avatar__layer-group--ear-right { animation: pet-milestone-leaf 2.3s ease-in-out 1; }
+
 .pet-avatar--run-a.pet-avatar--blink .pet-avatar__reaction-layer,
 .pet-avatar--run-a.pet-avatar--smile .pet-avatar__reaction-layer,
 .pet-avatar--run-a.pet-avatar--lower-head .pet-avatar__reaction-layer,
@@ -162,6 +183,11 @@
 .pet-avatar--run-b.pet-avatar--leaf-stretch .pet-avatar__reaction-layer,
 .pet-avatar--run-b.pet-avatar--curl .pet-avatar__reaction-layer,
 .pet-avatar--run-b.pet-avatar--welcome .pet-avatar__reaction-layer { animation-name: pet-motion-clock-b; }
+
+.pet-avatar--run-a.pet-avatar--treatment-celebrate .pet-avatar__reaction-layer { animation-name: pet-treatment-celebrate, pet-motion-clock-a; }
+.pet-avatar--run-b.pet-avatar--treatment-celebrate .pet-avatar__reaction-layer { animation-name: pet-treatment-celebrate, pet-motion-clock-b; }
+.pet-avatar--run-a.pet-avatar--treatment-milestone .pet-avatar__reaction-layer { animation-name: pet-treatment-milestone, pet-motion-clock-a; }
+.pet-avatar--run-b.pet-avatar--treatment-milestone .pet-avatar__reaction-layer { animation-name: pet-treatment-milestone, pet-motion-clock-b; }
 
 .pet-avatar--run-a.pet-avatar--blink .pet-avatar__layer--eyes-open { animation-name: pet-eyes-open-blink-a; }
 .pet-avatar--run-b.pet-avatar--blink .pet-avatar__layer--eyes-open { animation-name: pet-eyes-open-blink-b; }
@@ -201,6 +227,10 @@
 .pet-avatar--reduced .pet-avatar__reaction-layer { animation: none !important; transform: none !important; }
 .pet-avatar--reduced.pet-avatar--blink .pet-avatar__layer--eyes-open { opacity: 0; }
 .pet-avatar--reduced.pet-avatar--blink .pet-avatar__layer--eyes-closed { opacity: 1; }
+.pet-avatar--reduced.pet-avatar--treatment-celebrate .pet-avatar__layer--mouth-neutral,
+.pet-avatar--reduced.pet-avatar--treatment-milestone .pet-avatar__layer--mouth-neutral { opacity: 0; }
+.pet-avatar--reduced.pet-avatar--treatment-celebrate .pet-avatar__layer--mouth-smile,
+.pet-avatar--reduced.pet-avatar--treatment-milestone .pet-avatar__layer--mouth-smile { opacity: 1; }
 
 @keyframes pet-motion-clock { 0%, 100% { opacity: 1; } 50% { opacity: .99; } }
 @keyframes pet-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.018); } }
@@ -219,6 +249,26 @@
 @keyframes pet-curl { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(6rpx) scale(.98); } }
 @keyframes pet-welcome-left { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-5rpx) rotate(-5deg); } }
 @keyframes pet-welcome-right { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-5rpx) rotate(5deg); } }
+@keyframes pet-treatment-celebrate {
+  0%, 100% { transform: translateY(0) scale(1) rotate(0); }
+  38% { transform: translateY(-24rpx) scale(1.07) rotate(7deg); }
+  66% { transform: translateY(-6rpx) scale(1.03) rotate(-6deg); }
+}
+@keyframes pet-treatment-milestone {
+  0%, 100% { transform: translateY(0) scale(1) rotate(0); }
+  22% { transform: translateY(-26rpx) scale(1.08) rotate(8deg); }
+  46% { transform: translateY(0) scale(1.02) rotate(-6deg); }
+  70% { transform: translateY(-20rpx) scale(1.06) rotate(-8deg); }
+  86% { transform: translateY(-4rpx) scale(1.02) rotate(5deg); }
+}
+@keyframes pet-treatment-arm-left { 0%, 100% { transform: rotate(0); } 38% { transform: translateY(-6rpx) rotate(-8deg); } }
+@keyframes pet-treatment-arm-right { 0%, 100% { transform: rotate(0); } 38% { transform: translateY(-6rpx) rotate(8deg); } }
+@keyframes pet-treatment-scarf { 0%, 100% { transform: rotate(0); } 38% { transform: translateY(-5rpx) rotate(8deg); } }
+@keyframes pet-treatment-leaf { 0%, 100% { transform: scale(1); } 38% { transform: translateY(-4rpx) scale(1.06); } }
+@keyframes pet-milestone-arm-left { 0%, 100% { transform: rotate(0); } 22% { transform: translateY(-7rpx) rotate(-8deg); } 70% { transform: translateY(-4rpx) rotate(8deg); } }
+@keyframes pet-milestone-arm-right { 0%, 100% { transform: rotate(0); } 22% { transform: translateY(-7rpx) rotate(8deg); } 70% { transform: translateY(-4rpx) rotate(-8deg); } }
+@keyframes pet-milestone-scarf { 0%, 100% { transform: rotate(0); } 22% { transform: translateY(-6rpx) rotate(8deg); } 70% { transform: translateY(-4rpx) rotate(-8deg); } }
+@keyframes pet-milestone-leaf { 0%, 100% { transform: scale(1); } 22%, 70% { transform: translateY(-5rpx) scale(1.08); } }
 
 @keyframes pet-motion-clock-a { 0%, 100% { opacity: 1; } 50% { opacity: .99; } }
 @keyframes pet-motion-clock-b { 0%, 100% { opacity: 1; } 50% { opacity: .99; } }

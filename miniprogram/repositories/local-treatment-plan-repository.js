@@ -1,5 +1,5 @@
 const { isAcceptedConsent, isValidConsent } = require('../domain/consent')
-const { MILESTONES } = require('../domain/treatment-celebration')
+const { isTreatmentCelebrationKey } = require('../domain/treatment-celebration')
 const {
   changeOccurrenceState,
   changePlanStatus,
@@ -61,12 +61,17 @@ function isOccurrenceArray(value) {
     && new Set(value.map((occurrence) => occurrence.occurrenceId)).size === value.length
 }
 
+function isCelebrationKeyForPlan(planId, key) {
+  return isTreatmentCelebrationKey(key)
+    && (!key.startsWith('occurrence:') || key.startsWith(`occurrence:toc_${planId}_`))
+}
+
 function isCelebrationMap(value) {
   return isPlainObject(value) && Object.entries(value).every(([planId, seen]) => (
     typeof planId === 'string'
     && Array.isArray(seen)
     && new Set(seen).size === seen.length
-    && seen.every((kind) => MILESTONES.includes(kind))
+    && seen.every((key) => isCelebrationKeyForPlan(planId, key))
   ))
 }
 
@@ -657,17 +662,17 @@ function createLocalTreatmentPlanRepository(options = {}) {
       return Promise.resolve(success(cloneValue(celebrations.data[planId] || [])))
     },
 
-    markCelebrated(planId, kind) {
+    markCelebrated(planId, key) {
       const consent = requireConsent()
       if (!consent.ok) return Promise.resolve(consent)
-      if (!MILESTONES.includes(kind)) return Promise.resolve(failure('INVALID_CELEBRATION', '庆祝状态无效。'))
+      if (!isCelebrationKeyForPlan(planId, key)) return Promise.resolve(failure('INVALID_CELEBRATION', '庆祝状态无效。'))
       const plans = readPlans()
       if (!plans.ok) return Promise.resolve(plans)
       if (!plans.data.some((plan) => plan.planId === planId)) return Promise.resolve(failure('NOT_FOUND', '没有找到这条治疗方案。'))
       const celebrations = readCelebrations()
       if (!celebrations.ok) return Promise.resolve(celebrations)
       const seen = celebrations.data[planId] || []
-      const nextSeen = seen.includes(kind) ? seen : seen.concat(kind)
+      const nextSeen = seen.includes(key) ? seen : seen.concat(key)
       const persisted = write(TREATMENT_PLAN_STORAGE_KEYS.celebrations, { ...celebrations.data, [planId]: nextSeen })
       return Promise.resolve(persisted.ok ? success(cloneValue(nextSeen)) : persisted)
     },

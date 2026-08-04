@@ -16,3 +16,31 @@ test('uses ordinary feedback only for an uncelebrated completion and summary onl
   assert.equal(selectTreatmentCelebration({ isHistoryBackfill: true, completedCount: 2, totalCount: 6, seen: [] }).kind, 'static-summary')
   assert.equal(selectTreatmentCelebration({ isHistoryBackfill: true, completedCount: 2, totalCount: 6, seen: ['static-summary'] }), null)
 })
+
+test('keys ordinary acknowledgement by occurrence while milestones remain per plan', () => {
+  const ordinary = selectTreatmentCelebration({
+    occurrenceId: 'toc_tpl_plan00001_0002',
+    completedCount: 2,
+    totalCount: 6,
+    isCompletionAction: true,
+    seen: ['first', 'occurrence:toc_tpl_plan00001_0001']
+  })
+  assert.deepEqual(ordinary, {
+    kind: 'ordinary',
+    key: 'occurrence:toc_tpl_plan00001_0002'
+  })
+  assert.equal(selectTreatmentCelebration({
+    occurrenceId: 'toc_tpl_plan00001_0002',
+    completedCount: 2,
+    totalCount: 6,
+    isCompletionAction: true,
+    seen: ['occurrence:toc_tpl_plan00001_0002']
+  }), null)
+  assert.deepEqual(selectTreatmentCelebration({
+    occurrenceId: 'toc_tpl_plan00001_0003',
+    completedCount: 3,
+    totalCount: 6,
+    isCompletionAction: true,
+    seen: ['first']
+  }), { kind: 'half', key: 'half' })
+})

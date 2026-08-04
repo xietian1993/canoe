@@ -2141,5 +2141,22 @@ test('pet home derives component items, large interactive bindings, visible alte
   assert.match(source, />\s*\u966a\u6211\u5750\u4f1a\u513f\s*</)
   assert.match(source, /gestureHintVisible[\s\S]*bindtap="onDismissGestureHint"/)
   assert.match(styles, /\.companion__pet-control[^{]*\{[^}]*min-height:\s*88rpx/)
-  assert.match(styles, /\.companion__reply text[^{]*\{[^}]*(white-space:\s*normal|overflow-wrap:\s*anywhere)[^}]*\}/)
+  assert.match(styles, /\.companion__speech-anchor/)
+})
+
+test('companion reply uses one mouth-anchored bubble and removes the old lower reply panel', () => {
+  const root = path.resolve(__dirname, '../..')
+  const wxml = fs.readFileSync(path.join(root, 'miniprogram/pages/companion/companion.wxml'), 'utf8')
+  const wxss = fs.readFileSync(path.join(root, 'miniprogram/pages/companion/companion.wxss'), 'utf8')
+  const config = JSON.parse(fs.readFileSync(path.join(root, 'miniprogram/pages/companion/companion.json'), 'utf8'))
+
+  assert.equal(config.usingComponents['pet-speech-bubble'], '/components/pet-speech-bubble/pet-speech-bubble')
+  assert.equal((wxml.match(/<pet-speech-bubble\b/g) || []).length, 1)
+  assert.match(wxml, /class="companion__speech-anchor"/)
+  assert.match(wxml, /bind:dismiss="onDismissReply"/)
+  assert.match(wxml, /companion__scene-dismiss[^"]*"[^>]*bindtap="onDismissReply"/)
+  assert.doesNotMatch(wxml, /class="companion__reply"/)
+  assert.match(wxss, /\.companion__speech-anchor/)
+  assert.match(wxss, /@media \(max-width: 340px\)[\s\S]*\.companion__speech-anchor/)
+  assert.match(wxss, /\.font-size--extra-large \.companion__pet-controls--reply-visible/)
 })
