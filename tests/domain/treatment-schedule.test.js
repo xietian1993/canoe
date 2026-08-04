@@ -78,6 +78,16 @@ test('includes a valid end date and caps generated dates at it', () => {
   assert.deepEqual(result.data.dates, ['2026-08-28', '2026-09-04'])
 })
 
+test('includes an end date exactly ten years after the start date', () => {
+  const result = buildSchedule({
+    startDate: '2024-01-01',
+    scheduleRule: { kind: 'daily' },
+    scheduleEnd: { kind: 'end-date', endDate: '2034-01-01' }
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.data.lastDate, '2034-01-01')
+})
+
 test('slices a stable 90-day materialization window without renumbering', () => {
   const schedule = buildSchedule({
     startDate: '2026-01-01',
@@ -88,6 +98,18 @@ test('slices a stable 90-day materialization window without renumbering', () => 
   assert.equal(window[0].sequence, 213)
   assert.equal(window.at(-1).localDate, '2026-10-29')
   assert.equal(window.length, MATERIALIZATION_WINDOW_DAYS)
+})
+
+test('caps materialization at 90 natural days while preserving original sequence numbers', () => {
+  const schedule = buildSchedule({
+    startDate: '2026-01-01',
+    scheduleRule: { kind: 'daily' },
+    scheduleEnd: { kind: 'end-date', endDate: '2027-12-31' }
+  }).data
+  const window = sliceScheduleWindow(schedule, '2026-08-01', '2027-07-31')
+  assert.equal(window.length, MATERIALIZATION_WINDOW_DAYS)
+  assert.equal(window[0].sequence, 213)
+  assert.equal(window.at(-1).localDate, '2026-10-29')
 })
 
 test('builds preview pages without changing schedule summary', () => {

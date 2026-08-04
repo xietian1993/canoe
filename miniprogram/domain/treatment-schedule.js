@@ -64,7 +64,14 @@ function validateEnd(scheduleEnd) {
 }
 
 function inPlanSpan(startDate, date) {
-  return dateOrdinal(date) - dateOrdinal(startDate) <= MAX_PLAN_SPAN_DAYS
+  return date <= maxPlanEndDate(startDate)
+}
+
+function maxPlanEndDate(startDate) {
+  const [year, month, day] = startDate.split('-').map(Number)
+  const endYear = year + 10
+  const lastDay = new Date(Date.UTC(endYear, month, 0)).getUTCDate()
+  return `${endYear}-${pad(month)}-${pad(Math.min(day, lastDay))}`
 }
 
 function dateWeekday(value) {
@@ -81,14 +88,14 @@ function pushDate(dates, startDate, date) {
 function buildRegularDates(startDate, rule, scheduleEnd) {
   if (scheduleEnd.kind === 'start-only') return { dates: [startDate] }
   const dates = []
-  const maxDate = addLocalDays(startDate, MAX_PLAN_SPAN_DAYS)
+  const maxDate = maxPlanEndDate(startDate)
   const shouldInclude = (date) => {
     if (scheduleEnd.kind === 'count') return dates.length < scheduleEnd.count
     return date <= scheduleEnd.endDate
   }
   const addCandidate = (date) => {
-    if (date > maxDate) return 'span'
     if (!shouldInclude(date)) return 'end'
+    if (date > maxDate) return 'span'
     pushDate(dates, startDate, date)
     return 'added'
   }
@@ -187,9 +194,11 @@ function buildSchedulePreview(input, options = {}) {
 
 function sliceScheduleWindow(schedule, fromDate, toDate) {
   if (!schedule || !Array.isArray(schedule.dates) || !validateLocalDate(fromDate) || !validateLocalDate(toDate) || fromDate > toDate) return []
+  const windowEnd = addLocalDays(fromDate, MATERIALIZATION_WINDOW_DAYS - 1)
+  const effectiveToDate = toDate < windowEnd ? toDate : windowEnd
   return schedule.dates
     .map((localDate, index) => ({ sequence: index + 1, localDate }))
-    .filter((occurrence) => occurrence.localDate >= fromDate && occurrence.localDate <= toDate)
+    .filter((occurrence) => occurrence.localDate >= fromDate && occurrence.localDate <= effectiveToDate)
 }
 
 module.exports = {
