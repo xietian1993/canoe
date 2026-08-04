@@ -120,6 +120,33 @@ test('does not emit five-digit dates when a schedule crosses the local-date limi
   assert.equal(result.error.code, 'MAX_PLAN_SPAN_EXCEEDED')
 })
 
+test('includes the final daily occurrence at the maximum local date', () => {
+  const result = buildSchedule({
+    startDate: '9999-12-30',
+    scheduleRule: { kind: 'daily' },
+    scheduleEnd: { kind: 'end-date', endDate: '9999-12-31' }
+  })
+  assert.deepEqual(result.data.dates, ['9999-12-30', '9999-12-31'])
+})
+
+test('includes selected weekday occurrences through the maximum local date', () => {
+  const result = buildSchedule({
+    startDate: '9999-12-30',
+    scheduleRule: { kind: 'weekdays', weekdays: [4, 5] },
+    scheduleEnd: { kind: 'end-date', endDate: '9999-12-31' }
+  })
+  assert.deepEqual(result.data.dates, ['9999-12-30', '9999-12-31'])
+})
+
+test('ends successfully on an unselected weekday end date at the local-date limit', () => {
+  const result = buildSchedule({
+    startDate: '9999-12-30',
+    scheduleRule: { kind: 'weekdays', weekdays: [4] },
+    scheduleEnd: { kind: 'end-date', endDate: '9999-12-31' }
+  })
+  assert.deepEqual(result.data.dates, ['9999-12-30'])
+})
+
 test('slices a stable 90-day materialization window without renumbering', () => {
   const schedule = buildSchedule({
     startDate: '2026-01-01',
@@ -142,6 +169,11 @@ test('caps materialization at 90 natural days while preserving original sequence
   assert.equal(window.length, MATERIALIZATION_WINDOW_DAYS)
   assert.equal(window[0].sequence, 213)
   assert.equal(window.at(-1).localDate, '2026-10-29')
+})
+
+test('slices an occurrence on the maximum local date', () => {
+  const window = sliceScheduleWindow({ dates: ['9999-12-31'] }, '9999-12-31', '9999-12-31')
+  assert.deepEqual(window, [{ sequence: 1, localDate: '9999-12-31' }])
 })
 
 test('builds preview pages without changing schedule summary', () => {

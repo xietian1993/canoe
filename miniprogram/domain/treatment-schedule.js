@@ -110,6 +110,7 @@ function buildRegularDates(startDate, rule, scheduleEnd) {
       if (state === 'end') return { dates }
       if (state === 'span') return { error: 'MAX_PLAN_SPAN_EXCEEDED' }
       if (scheduleEnd.kind === 'count' && dates.length === scheduleEnd.count) return { dates }
+      if (scheduleEnd.kind === 'end-date' && candidate === scheduleEnd.endDate) return { dates }
       candidate = addLocalDays(candidate, step)
       if (!candidate) return { error: 'MAX_PLAN_SPAN_EXCEEDED' }
     }
@@ -124,6 +125,7 @@ function buildRegularDates(startDate, rule, scheduleEnd) {
       if (state === 'end') return { dates }
       if (scheduleEnd.kind === 'count' && dates.length === scheduleEnd.count) return { dates }
     }
+    if (scheduleEnd.kind === 'end-date' && candidate === scheduleEnd.endDate) return { dates }
     candidate = addLocalDays(candidate, 1)
     if (!candidate) return { error: 'MAX_PLAN_SPAN_EXCEEDED' }
   }
@@ -198,7 +200,7 @@ function buildSchedulePreview(input, options = {}) {
 
 function sliceScheduleWindow(schedule, fromDate, toDate) {
   if (!schedule || !Array.isArray(schedule.dates) || !validateLocalDate(fromDate) || !validateLocalDate(toDate) || fromDate > toDate) return []
-  const windowEnd = addLocalDays(fromDate, MATERIALIZATION_WINDOW_DAYS - 1)
+  const windowEnd = addLocalDays(fromDate, MATERIALIZATION_WINDOW_DAYS - 1) || '9999-12-31'
   const effectiveToDate = toDate < windowEnd ? toDate : windowEnd
   return schedule.dates
     .map((localDate, index) => ({ sequence: index + 1, localDate }))
