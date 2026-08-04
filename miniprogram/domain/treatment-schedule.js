@@ -164,7 +164,9 @@ function buildSchedule(input) {
   }
 
   const generated = buildRegularDates(input.startDate, normalizedRule, scheduleEnd)
-  return generated.error ? failure(generated.error) : success(generated.dates)
+  if (generated.error) return failure(generated.error)
+  if (!generated.dates.length) return failure('SCHEDULE_HAS_NO_DATES')
+  return success(generated.dates)
 }
 
 function success(dates) {

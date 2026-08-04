@@ -255,7 +255,7 @@ function createLocalTreatmentPlanRepository(options = {}) {
       ? sliceScheduleWindow(schedule.data, fromDate, toDate)
         .filter((item) => item.localDate >= today)
       : []
-    const historical = includeInferredHistory && plan.planStateAtCreation !== 'not-started'
+    const historical = includeInferredHistory
       ? schedule.data.dates
         .map((localDate, index) => ({ localDate, sequence: index + 1 }))
         .filter((item) => item.localDate < today)

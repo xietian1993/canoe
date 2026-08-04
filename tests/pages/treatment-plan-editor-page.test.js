@@ -472,6 +472,12 @@ test('preview rejects impossible state and completed-count combinations against 
   const futureStart = await controller.preview({ ...daily, startDate: '2026-08-05' }, { completedCount: 1 })
   assert.equal(futureStart.error.code, 'PLAN_STATE_STARTS_IN_FUTURE')
 
+  const notStartedInPast = await controller.preview({
+    ...daily,
+    planStateAtCreation: 'not-started'
+  })
+  assert.equal(notStartedInPast.error.code, 'NOT_STARTED_HAS_PAST_DATES')
+
   const tooManyCompleted = await controller.preview(daily, { completedCount: 5 })
   assert.equal(tooManyCompleted.error.code, 'COMPLETED_COUNT_EXCEEDS_TODAY')
 

@@ -125,6 +125,29 @@ test('in-progress and completed-at-creation plans require review for every infer
   }
 })
 
+test('never drops past dates when a not-started plan bypasses the editor guard', async () => {
+  const { repo } = readyRepository()
+  const created = await repo.createPlan(validPlanInput({
+    planStateAtCreation: 'not-started',
+    startDate: '2026-07-01',
+    scheduleRule: { kind: 'interval', everyDays: 21 },
+    scheduleEnd: { kind: 'count', count: 3 }
+  }), { today: '2026-08-05' })
+
+  assert.equal(created.ok, true)
+  const occurrences = (await repo.listOccurrences({
+    planId: created.data.plan.planId,
+    fromDate: '2026-07-01',
+    toDate: '2026-08-12',
+    today: '2026-08-05'
+  })).data
+  assert.deepEqual(occurrences.map((item) => [item.scheduledDate, item.state]), [
+    ['2026-07-01', 'needs-review'],
+    ['2026-07-22', 'needs-review'],
+    ['2026-08-12', 'pending']
+  ])
+})
+
 test('enforces revisions and does not overwrite completed occurrences during plan updates', async () => {
   const { repo } = readyRepository()
   const created = (await repo.createPlan(validPlanInput({ planStateAtCreation: 'in-progress', startDate: '2026-08-01' }), { today: '2026-08-04' })).data.plan

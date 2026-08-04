@@ -37,6 +37,17 @@ test('generates weekday radiation entries until the selected count', () => {
   ])
 })
 
+test('rejects an end-date weekday schedule that contains no treatment date', () => {
+  const result = buildSchedule({
+    startDate: '2026-08-03',
+    scheduleRule: { kind: 'weekdays', weekdays: [0] },
+    scheduleEnd: { kind: 'end-date', endDate: '2026-08-03' }
+  })
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'SCHEDULE_HAS_NO_DATES')
+})
+
 test('rejects infinite, malformed and over-ten-year schedules', () => {
   assert.equal(buildSchedule({ startDate: '2026-08-01', scheduleRule: { kind: 'daily' } }).error.code, 'SCHEDULE_END_REQUIRED')
   assert.equal(buildSchedule({ startDate: '2026-02-30', scheduleRule: { kind: 'daily' }, scheduleEnd: { kind: 'count', count: 2 } }).error.code, 'INVALID_LOCAL_DATE')

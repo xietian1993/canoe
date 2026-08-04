@@ -48,9 +48,11 @@ const ERROR_MESSAGES = Object.freeze({
   SCHEDULE_END_REQUIRED: '请在次数和结束日期中选择一种。',
   INVALID_SCHEDULE_COUNT: '请填写大于 0 的计划次数。',
   INVALID_END_DATE: '请确认结束日期不早于开始日期。',
+  SCHEDULE_HAS_NO_DATES: '当前日期范围内没有符合规则的治疗日期，请调整星期或结束日期。',
   INVALID_TITLE: '方案名称最多填写 60 个字符。',
   MAX_PLAN_SPAN_EXCEEDED: '单条方案的日期范围最长为十年，可以缩短后再试。',
   PLAN_STATE_STARTS_IN_FUTURE: '正在进行或已经完成的方案，开始日期不能晚于今天。',
+  NOT_STARTED_HAS_PAST_DATES: '尚未开始的方案不能包含今天之前的治疗日期；如果治疗已经开始，请选择“正在进行”。',
   COMPLETED_COUNT_REQUIRED: '请填写截至今天已完成的次数；保存后还会逐项核对。',
   COMPLETED_COUNT_EXCEEDS_TODAY: '已完成次数不能超过截至今天已经安排的日期数。',
   COMPLETED_PLAN_HAS_FUTURE_DATES: '已经完成的方案不能包含今天之后的日期。',
@@ -174,7 +176,11 @@ function normalizedPlanInput(input) {
 }
 
 function validateStateAgainstSchedule(input, schedule, completedCount, today) {
-  if (input.planStateAtCreation === 'not-started') return { ok: true, data: null }
+  if (input.planStateAtCreation === 'not-started') {
+    return schedule.dates.some((date) => date < today)
+      ? failure('NOT_STARTED_HAS_PAST_DATES')
+      : { ok: true, data: null }
+  }
   if (input.startDate > today) return failure('PLAN_STATE_STARTS_IN_FUTURE')
   const count = parsePositiveInteger(completedCount)
   if (!count) return failure('COMPLETED_COUNT_REQUIRED')
