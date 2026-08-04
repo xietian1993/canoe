@@ -256,6 +256,24 @@ function changePlanStatus(plan, status, now = Date.now()) {
   return { ok: true, data: { ...plan, status, updatedAt: now, revision: plan.revision + 1 } }
 }
 
+function compareDuplicateOccurrencePriority(left, right) {
+  const leftPriority = [
+    left.scheduledDate !== left.plannedDate ? 1 : 0,
+    left.state === 'needs-review' ? 1 : 0,
+    -left.sequence
+  ]
+  const rightPriority = [
+    right.scheduledDate !== right.plannedDate ? 1 : 0,
+    right.state === 'needs-review' ? 1 : 0,
+    -right.sequence
+  ]
+  for (let index = 0; index < leftPriority.length; index += 1) {
+    if (leftPriority[index] === rightPriority[index]) continue
+    return leftPriority[index] > rightPriority[index] ? 1 : -1
+  }
+  return 0
+}
+
 function previewPlanUpdate(plan, occurrences, input, today) {
   if (!isStoredTreatmentPlan(plan)) return failure('INVALID_STORED_PLAN')
   if (!Array.isArray(occurrences) || occurrences.some((item) => !isStoredTreatmentOccurrence(item) || item.planId !== plan.planId)) return failure('INVALID_OCCURRENCES')
@@ -276,11 +294,7 @@ function previewPlanUpdate(plan, occurrences, input, today) {
       const mutableFuture = item.scheduledDate > today && ['pending', 'needs-review'].includes(item.state)
       if (!mutableFuture || !targetDates.has(item.scheduledDate)) continue
       const existing = preferredFutureOccurrence.get(item.scheduledDate)
-      const itemPriority = [item.scheduledDate !== item.plannedDate ? 1 : 0, item.state === 'needs-review' ? 1 : 0, -item.sequence]
-      const existingPriority = existing
-        ? [existing.scheduledDate !== existing.plannedDate ? 1 : 0, existing.state === 'needs-review' ? 1 : 0, -existing.sequence]
-        : null
-      if (!existing || itemPriority.some((value, index) => value !== existingPriority[index] && value > existingPriority[index])) {
+      if (!existing || compareDuplicateOccurrencePriority(item, existing) > 0) {
         preferredFutureOccurrence.set(item.scheduledDate, item)
       }
     }

@@ -177,6 +177,37 @@ test('keeps the rescheduled occurrence and cancels the duplicate when a changed 
   assert.deepEqual(diff.data.added, [])
 })
 
+test('selects the same rescheduled duplicate regardless of occurrence storage order', () => {
+  const fourDateInput = {
+    ...planInput,
+    startDate: '2026-08-04',
+    scheduleRule: { kind: 'daily' },
+    scheduleEnd: { kind: 'count', count: 4 }
+  }
+  const fourDatePlan = createTreatmentPlan(fourDateInput, {
+    now: 1000, planId: 'tpl_20260804_permutation01'
+  }).data
+  const occurrences = ['2026-08-04', '2026-08-05', '2026-08-06', '2026-08-07']
+    .map((date, index) => createOccurrence(fourDatePlan, index + 1, date, { now: 1000 }).data)
+  occurrences[3] = rescheduleOccurrence(occurrences[3], '2026-08-05', 2000).data
+  const nextInput = {
+    ...fourDateInput,
+    startDate: '2026-08-05',
+    scheduleEnd: { kind: 'count', count: 1 }
+  }
+
+  for (const permutation of [
+    occurrences,
+    [occurrences[3], occurrences[0], occurrences[1], occurrences[2]]
+  ]) {
+    const diff = previewPlanUpdate(fourDatePlan, permutation, nextInput, '2026-08-03')
+
+    assert.deepEqual(diff.data.preserved.map((item) => item.sequence), [4])
+    assert.deepEqual(diff.data.cancelled.map((item) => item.sequence).sort((left, right) => left - right), [1, 2, 3])
+    assert.deepEqual(diff.data.added, [])
+  }
+})
+
 test('allows only documented plan status transitions and never reopens an archive', () => {
   const paused = changePlanStatus(plan(), 'paused', 2000).data
   const active = changePlanStatus(paused, 'active', 3000).data
