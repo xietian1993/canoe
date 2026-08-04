@@ -17,7 +17,9 @@ const DEFAULT_PRESENTATION = Object.freeze({
 })
 
 function deriveFeelingPresentation(feelingId) {
-  return PRESENTATIONS[feelingId] || DEFAULT_PRESENTATION
+  return typeof feelingId === 'string' && Object.hasOwn(PRESENTATIONS, feelingId)
+    ? PRESENTATIONS[feelingId]
+    : DEFAULT_PRESENTATION
 }
 
 function isNegativeEncouragementReplyId(replyId) {
@@ -25,7 +27,14 @@ function isNegativeEncouragementReplyId(replyId) {
 }
 
 function latestEncouragementShownAt(entries, now) {
-  return entries.flatMap(unpackReplyHistoryEntry)
+  const unpackedEntries = []
+  for (const entry of entries) {
+    if (!entry || typeof entry.replyId !== 'string' || !Number.isSafeInteger(entry.shownAt) || entry.shownAt < 0) return null
+    const unpacked = unpackReplyHistoryEntry(entry)
+    if (!unpacked.length || (entry.replyId.startsWith('seen_v2_') && unpacked.some((atom) => atom.replyId === entry.replyId))) return null
+    unpackedEntries.push(...unpacked)
+  }
+  return unpackedEntries
     .filter((entry) => isNegativeEncouragementReplyId(entry.replyId) && entry.shownAt <= now)
     .reduce((latest, entry) => Math.max(latest, entry.shownAt), -1)
 }
@@ -42,7 +51,7 @@ function shouldShowNegativeEncouragement(value) {
     || !dialogueHistory
     || !Array.isArray(dialogueHistory.entries)) return false
   const latest = latestEncouragementShownAt(dialogueHistory.entries, now)
-  return latest < 0 || now - latest >= NEGATIVE_ENCOURAGEMENT_COOLDOWN_MS
+  return latest !== null && (latest < 0 || now - latest >= NEGATIVE_ENCOURAGEMENT_COOLDOWN_MS)
 }
 
 module.exports = {

@@ -28,7 +28,7 @@ test('every supported feeling derives one exact stable presentation', () => {
       needsEncouragement
     })
   }
-  for (const value of [null, undefined, '', 'unknown', {}, 3]) {
+  for (const value of [null, undefined, '', 'unknown', '__proto__', 'constructor', 'toString', {}, 3]) {
     assert.deepEqual(deriveFeelingPresentation(value), {
       expression: 'neutral', idleMotion: 'breathe', needsEncouragement: false
     })
@@ -106,4 +106,18 @@ test('invalid counts, time, and history fail closed without throwing', () => {
     { feelingId: 'sad', successfulInteractionCount: 3, sessionShown: false, dialogueHistory: { entries: 'bad' }, now: NOW },
     { feelingId: 'sad', successfulInteractionCount: 3, sessionShown: false, dialogueHistory: { entries: [] }, now: NaN }
   ]) assert.equal(shouldShowNegativeEncouragement(input), false)
+})
+
+test('malformed individual history entries fail closed without throwing', () => {
+  for (const entry of [
+    { replyId: 'pe-negative-shared-1' },
+    { replyId: 'pe-negative-shared-1', shownAt: NaN },
+    { replyId: 'seen_v2_bad', shownAt: NOW },
+    { replyId: 3, shownAt: NOW }
+  ]) {
+    assert.equal(shouldShowNegativeEncouragement({
+      feelingId: 'sad', successfulInteractionCount: 3, sessionShown: false,
+      dialogueHistory: { entries: [entry] }, now: NOW
+    }), false)
+  }
 })
