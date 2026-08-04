@@ -31,13 +31,21 @@
           <image class="pet-avatar__layer pet-avatar__layer--arm-right" src="{{assets.armRight}}" mode="aspectFit" binderror="onAssetError" />
         </view>
         <view class="pet-avatar__layer-group pet-avatar__layer-group--eyes">
-          <image class="pet-avatar__layer pet-avatar__layer--eyes-open" src="{{assets.eyesOpen}}" mode="aspectFit" binderror="onAssetError" />
-          <image class="pet-avatar__layer pet-avatar__layer--eyes-closed" src="{{assets.eyesClosed}}" mode="aspectFit" binderror="onAssetError" />
+          <view class="pet-avatar__feature-offset pet-avatar__feature-offset--eyes">
+            <image class="pet-avatar__layer pet-avatar__layer--eyes-open" src="{{assets.eyesOpen}}" mode="aspectFit" binderror="onAssetError" />
+            <image class="pet-avatar__layer pet-avatar__layer--eyes-closed" src="{{assets.eyesClosed}}" mode="aspectFit" binderror="onAssetError" />
+          </view>
         </view>
         <view class="pet-avatar__layer-group pet-avatar__layer-group--mouth">
-          <image class="pet-avatar__layer pet-avatar__layer--mouth-neutral" src="{{assets.mouthNeutral}}" mode="aspectFit" binderror="onAssetError" />
-          <image class="pet-avatar__layer pet-avatar__layer--mouth-smile" src="{{assets.mouthSmile}}" mode="aspectFit" binderror="onAssetError" />
-          <image class="pet-avatar__layer pet-avatar__layer--mouth-concerned" src="{{assets.mouthConcerned}}" mode="aspectFit" binderror="onAssetError" />
+          <view class="pet-avatar__feature-offset pet-avatar__feature-offset--mouth-neutral">
+            <image class="pet-avatar__layer pet-avatar__layer--mouth-neutral" src="{{assets.mouthNeutral}}" mode="aspectFit" binderror="onAssetError" />
+          </view>
+          <view class="pet-avatar__feature-offset pet-avatar__feature-offset--mouth-smile">
+            <image class="pet-avatar__layer pet-avatar__layer--mouth-smile" src="{{assets.mouthSmile}}" mode="aspectFit" binderror="onAssetError" />
+          </view>
+          <view class="pet-avatar__feature-offset pet-avatar__feature-offset--mouth-concerned">
+            <image class="pet-avatar__layer pet-avatar__layer--mouth-concerned" src="{{assets.mouthConcerned}}" mode="aspectFit" binderror="onAssetError" />
+          </view>
         </view>
         <view class="pet-avatar__layer-group pet-avatar__layer-group--cheeks">
           <image class="pet-avatar__layer pet-avatar__layer--cheeks" src="{{assets.cheeks}}" mode="aspectFit" binderror="onAssetError" />

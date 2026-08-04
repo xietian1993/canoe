@@ -33,6 +33,18 @@
 }
 
 .pet-avatar__layer-group { transform-origin: 50% 50%; }
+.pet-avatar__feature-offset {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pet-avatar__feature-offset--eyes { transform: translateX(4rpx); }
+.pet-avatar__feature-offset--mouth-neutral,
+.pet-avatar__feature-offset--mouth-concerned { transform: translateX(1rpx); }
+.pet-avatar__feature-offset--mouth-smile { transform: translateX(-6rpx); }
+
 .pet-avatar__layer--eyes-closed,
 .pet-avatar__layer--mouth-smile,
 .pet-avatar__layer--mouth-concerned { opacity: 0; }

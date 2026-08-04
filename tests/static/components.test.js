@@ -163,6 +163,22 @@ test('pet avatar renders only registered watercolor layers and a same-character 
   assert.doesNotMatch(style, /\.pet-avatar__body\b|\.pet-avatar__(?:eye|mouth)\b|radial-gradient|linear-gradient/)
 })
 
+test('pet facial features share the measured watercolor face axis without animation transform conflicts', () => {
+  const root = path.resolve(__dirname, '../../miniprogram/components/pet-avatar/pet-avatar')
+  const markup = fs.readFileSync(`${root}.wxml`, 'utf8')
+  const style = fs.readFileSync(`${root}.wxss`, 'utf8')
+
+  assert.match(markup, /pet-avatar__layer-group--eyes[\s\S]*pet-avatar__feature-offset--eyes[\s\S]*assets\.eyesOpen[\s\S]*assets\.eyesClosed/)
+  assert.match(markup, /pet-avatar__layer-group--mouth[\s\S]*pet-avatar__feature-offset--mouth-neutral[\s\S]*assets\.mouthNeutral/)
+  assert.match(markup, /pet-avatar__feature-offset--mouth-smile[\s\S]*assets\.mouthSmile/)
+  assert.match(markup, /pet-avatar__feature-offset--mouth-concerned[\s\S]*assets\.mouthConcerned/)
+  assert.match(style, /\.pet-avatar__feature-offset--eyes\s*\{[^}]*transform:\s*translateX\(4rpx\)/s)
+  assert.match(style, /\.pet-avatar__feature-offset--mouth-neutral[^}]*translateX\(1rpx\)/s)
+  assert.match(style, /\.pet-avatar__feature-offset--mouth-concerned[^}]*translateX\(1rpx\)/s)
+  assert.match(style, /\.pet-avatar__feature-offset--mouth-smile\s*\{[^}]*translateX\(-6rpx\)/s)
+  assert.doesNotMatch(style, /pet-avatar--reduced[^}]*pet-avatar__feature-offset/)
+})
+
 test('pet avatar exposes and normalizes the complete public component API', () => {
   const definition = createPetAvatarDefinition()
 
