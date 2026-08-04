@@ -5,6 +5,8 @@ const {
   NEGATIVE_ENCOURAGEMENT_COOLDOWN_MS,
   deriveFeelingPresentation,
   isNegativeEncouragementReplyId,
+  normalizeNegativeEncouragementContext,
+  selectNegativeEncouragementReply,
   shouldShowNegativeEncouragement
 } = require('../../miniprogram/domain/pet-feeling-presentation')
 
@@ -135,4 +137,61 @@ test('mixed malformed packed history and empty ordinary reply IDs fail closed', 
       now: NOW + NEGATIVE_ENCOURAGEMENT_COOLDOWN_MS
     }), false)
   }
+})
+
+test('encouragement selection uses only its four-field privacy allowlist', () => {
+  const input = {
+    nickname: '  小舟  ', feelingId: 'sad', interactionType: 'stroke', timeBand: 'evening',
+    note: '私密备注', labelSnapshot: '私密检查名', dose: '私密剂量', result: '私密结果', phone: '13800138000'
+  }
+  assert.deepEqual(normalizeNegativeEncouragementContext(input), {
+    nickname: '小舟', feelingId: 'sad', interactionType: 'stroke', timeBand: 'evening'
+  })
+  const result = selectNegativeEncouragementReply(input, { entries: [], now: NOW })
+  assert.equal(result.ok, true)
+  assert.match(result.data.replyId, /^pe-negative-[a-z]+-\d$/)
+  assert.match(result.data.text, /^小舟，/)
+  for (const privateValue of ['私密备注', '私密检查名', '私密剂量', '私密结果', '13800138000']) {
+    assert.equal(JSON.stringify(result).includes(privateValue), false)
+  }
+})
+
+test('encouragement replies skip complete IDs seen within seven days', () => {
+  const context = { nickname: '小舟', feelingId: 'sad', interactionType: 'tap', timeBand: 'morning' }
+  const first = selectNegativeEncouragementReply(context, { entries: [], now: NOW })
+  const second = selectNegativeEncouragementReply(context, {
+    entries: [{ replyId: first.data.replyId, shownAt: NOW - 60 * 1000 }], now: NOW
+  })
+  assert.equal(first.ok, true)
+  assert.equal(second.ok, true)
+  assert.notEqual(second.data.replyId, first.data.replyId)
+})
+
+test('an encouragement reply becomes selectable again exactly seven days later', () => {
+  const context = { nickname: '小舟', feelingId: 'sad', interactionType: 'tap', timeBand: 'morning' }
+  const first = selectNegativeEncouragementReply(context, { entries: [], now: NOW })
+  const afterSevenDays = selectNegativeEncouragementReply(context, {
+    entries: [{ replyId: first.data.replyId, shownAt: NOW - 7 * 24 * 60 * 60 * 1000 }],
+    now: NOW
+  })
+  assert.equal(afterSevenDays.ok, true)
+  assert.equal(afterSevenDays.data.replyId, first.data.replyId)
+})
+
+test('encouragement selection fails closed for positive feelings or exhausted candidates', () => {
+  assert.equal(selectNegativeEncouragementReply({
+    nickname: '小舟', feelingId: 'calm', interactionType: 'tap', timeBand: 'morning'
+  }, { entries: [], now: NOW }).ok, false)
+
+  const context = { nickname: '小舟', feelingId: 'quiet', interactionType: 'long-press', timeBand: 'evening' }
+  const entries = []
+  for (let index = 0; index < 4; index += 1) {
+    const reply = selectNegativeEncouragementReply(context, { entries, now: NOW })
+    assert.equal(reply.ok, true)
+    entries.push({ replyId: reply.data.replyId, shownAt: NOW })
+  }
+  assert.deepEqual(selectNegativeEncouragementReply(context, { entries, now: NOW }), {
+    ok: false,
+    error: { code: 'NO_COMPATIBLE_NEGATIVE_ENCOURAGEMENT', message: '小舟会继续安静陪在这里。' }
+  })
 })

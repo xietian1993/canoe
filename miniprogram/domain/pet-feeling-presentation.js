@@ -1,7 +1,11 @@
-const { unpackReplyHistoryEntry } = require('./pet-reply-history')
+const { normalizePetNickname } = require('./pet-companion')
+const { recentReplyIds, unpackReplyHistoryEntry } = require('./pet-reply-history')
+const { PET_NEGATIVE_ENCOURAGEMENTS } = require('../content/pet-negative-encouragement-content')
 
 const NEGATIVE_ENCOURAGEMENT_COOLDOWN_MS = 6 * 60 * 60 * 1000
 const NEGATIVE_FEELING_IDS = new Set(['afraid', 'sad', 'tired', 'quiet'])
+const DIRECT_INTERACTION_TYPES = new Set(['tap', 'long-press', 'stroke', 'item'])
+const TIME_BANDS = new Set(['morning', 'evening'])
 const PRESENTATIONS = Object.freeze({
   afraid: Object.freeze({ expression: 'concerned', idleMotion: 'breathe', needsEncouragement: true }),
   sad: Object.freeze({ expression: 'concerned', idleMotion: 'breathe', needsEncouragement: true }),
@@ -59,9 +63,47 @@ function shouldShowNegativeEncouragement(value) {
   return latest !== null && (latest < 0 || now - latest >= NEGATIVE_ENCOURAGEMENT_COOLDOWN_MS)
 }
 
+function normalizeNegativeEncouragementContext(value) {
+  const source = value && typeof value === 'object' ? value : {}
+  return {
+    nickname: normalizePetNickname(source.nickname).data,
+    feelingId: NEGATIVE_FEELING_IDS.has(source.feelingId) ? source.feelingId : null,
+    interactionType: DIRECT_INTERACTION_TYPES.has(source.interactionType) ? source.interactionType : null,
+    timeBand: TIME_BANDS.has(source.timeBand) ? source.timeBand : null
+  }
+}
+
+function selectNegativeEncouragementReply(context, history = {}) {
+  const normalized = normalizeNegativeEncouragementContext(context)
+  const failure = {
+    ok: false,
+    error: {
+      code: 'NO_COMPATIBLE_NEGATIVE_ENCOURAGEMENT',
+      message: `${normalized.nickname}会继续安静陪在这里。`
+    }
+  }
+  if (!normalized.feelingId || !normalized.interactionType) return failure
+  const now = Number.isSafeInteger(history.now) && history.now >= 0 ? history.now : Date.now()
+  const seen = recentReplyIds(history.entries, now)
+  const selected = PET_NEGATIVE_ENCOURAGEMENTS.find((item) => (
+    item.feelingIds.includes(normalized.feelingId) && !seen.has(`pe-${item.id}`)
+  ))
+  if (!selected) return failure
+  return {
+    ok: true,
+    data: {
+      replyId: `pe-${selected.id}`,
+      fragmentIds: [selected.id],
+      text: `${normalized.nickname}，${selected.text}`
+    }
+  }
+}
+
 module.exports = {
   NEGATIVE_ENCOURAGEMENT_COOLDOWN_MS,
   deriveFeelingPresentation,
   isNegativeEncouragementReplyId,
+  normalizeNegativeEncouragementContext,
+  selectNegativeEncouragementReply,
   shouldShowNegativeEncouragement
 }
