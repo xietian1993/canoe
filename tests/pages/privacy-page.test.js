@@ -5,6 +5,10 @@ const path = require('node:path')
 
 const { createPrivacyPageDefinition } = require('../../miniprogram/pages/privacy/privacy')
 
+function sourceAt(relativePath) {
+  return fs.readFileSync(path.resolve(__dirname, '../..', relativePath), 'utf8')
+}
+
 function pageFor(definition) {
   return {
     data: Object.assign({}, definition.data),
@@ -63,4 +67,28 @@ test('privacy contract denial or unavailable API produces an explicit recoverabl
   const deniedPage = pageFor(denied)
   denied.onOpenOfficialContract.call(deniedPage)
   assert.match(deniedPage.data.contractNotice, /请检查网络后重试/)
+})
+
+test('privacy and release copy direct all-local clear only to the two real UI entries', () => {
+  const privacySource = sourceAt('miniprogram/pages/privacy/privacy.wxml')
+  const profileSource = sourceAt('miniprogram/pages/profile/profile.wxml')
+  const onboardingSource = sourceAt('miniprogram/pages/onboarding/onboarding.wxml')
+  const filingSource = sourceAt('docs/release/wechat-backend-filing-copy.md')
+  const screenshotSource = sourceAt('docs/release/screenshots-1.2.0/README.md')
+
+  assert.match(profileSource, /<button[^>]*bindtap="onClearLocalData"[^>]*>清除本机数据<\/button>/)
+  assert.match(onboardingSource, /本机数据与隐私/)
+  assert.match(onboardingSource, /<button[^>]*bindtap="onClearLocalData"[^>]*>清除本机数据<\/button>/)
+
+  for (const source of [privacySource, filingSource]) {
+    assert.doesNotMatch(source, /“我的”或记录页/)
+    assert.match(source, /底部导航的“我的”页/)
+    assert.match(source, /首次使用页面底部的“本机数据与隐私”区域/)
+    assert.match(source, /“清除本机数据”/)
+  }
+
+  assert.match(screenshotSource, /“我的”页/)
+  assert.match(screenshotSource, /“隐私与数据说明”入口/)
+  assert.match(screenshotSource, /“清除本机数据”按钮/)
+  assert.doesNotMatch(screenshotSource, /记录页[^\n]*清除/)
 })

@@ -15,7 +15,7 @@
 | `05-completion-celebration.png` | 完成反馈、嘴边气泡和背景庆祝层 | 待实测 |
 | `06-reduced-motion.png` | 减少动态的静态暖光替代 | 待实测 |
 | `07-extra-large-text.png` | 特大文字下的方案与日历操作 | 待实测 |
-| `08-privacy-and-clear.png` | 治疗方案隐私边界和全量本机清除 | 待实测 |
+| `08-privacy-and-clear.png` | “我的”页的“隐私与数据说明”入口、“清除本机数据”按钮和 1.2.0 版本号 | 待实测 |
 
 ## 模拟器验收（待执行）
 
