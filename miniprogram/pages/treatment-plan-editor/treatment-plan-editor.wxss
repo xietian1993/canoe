@@ -18,6 +18,7 @@
 .treatment-plan-editor__choice--active { border-color: #8f7aa3; background: #f0eaf3; box-shadow: inset 0 0 0 2rpx rgba(143,122,163,.12); }
 .treatment-plan-editor__choice-title { font-size: var(--font-26); font-weight: 600; }
 .treatment-plan-editor__choice-hint { margin-top: 7rpx; color: #7b6f67; font-size: var(--font-21); line-height: 1.55; }
+.treatment-plan-editor__selected { display: inline-block; margin: 8rpx 0 0 12rpx; padding: 3rpx 10rpx; border-radius: 99rpx; background: #685676; color: #fff; font-size: var(--font-19); font-weight: 600; line-height: 1.45; }
 .treatment-plan-editor__custom, .treatment-plan-editor__field, .treatment-plan-editor__support-card { margin-top: 24rpx; }
 .treatment-plan-editor__chips, .treatment-plan-editor__pager, .treatment-plan-editor__actions { display: flex; flex-wrap: wrap; gap: 14rpx; }
 .treatment-plan-editor__chip, .treatment-plan-editor__pager button { min-height: var(--touch-target); height: auto; padding: 14rpx 24rpx; border: 1rpx solid #cfc3d4; border-radius: 99rpx; background: #fff; color: #685b70; font-size: var(--font-22); line-height: 1.4; }
@@ -33,6 +34,9 @@
 .treatment-plan-editor__summary-item text { color: #6d7868; font-size: var(--font-21); }
 .treatment-plan-editor__summary-item .treatment-plan-editor__summary-value { margin-top: 8rpx; color: #4f594c; font-size: var(--font-26); font-weight: 600; }
 .treatment-plan-editor__dates { margin-top: 20rpx; }
+.treatment-plan-editor__changes { display: grid; gap: 12rpx; margin-top: 20rpx; }
+.treatment-plan-editor__change-row { display: flex; flex-wrap: wrap; gap: 8rpx 16rpx; padding: 16rpx 18rpx; border-radius: 18rpx; background: #f3edf6; color: #66586e; font-size: var(--font-21); line-height: 1.55; }
+.treatment-plan-editor__change-row text:first-child { width: 100%; color: #514559; font-weight: 600; }
 .treatment-plan-editor__date-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12rpx 24rpx; min-height: var(--touch-target); box-sizing: border-box; padding: 20rpx 12rpx; border-bottom: 1rpx solid #e4ddd7; color: #5d514a; font-size: var(--font-24); }
 .treatment-plan-editor__pager { align-items: center; justify-content: space-between; margin-top: 22rpx; color: #6f636d; font-size: var(--font-22); }
 .treatment-plan-editor__error { display: block; margin-top: 20rpx; padding: 18rpx 20rpx; border-radius: 18rpx; background: #fae9e5; color: #934f43; font-size: var(--font-23); line-height: 1.55; }

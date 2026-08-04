@@ -7,8 +7,13 @@ const {
   HISTORY_ROUTE,
   createInitialPlanDraft,
   createTreatmentPlanEditorController,
-  createTreatmentPlanEditorPageDefinition
+  createTreatmentPlanEditorPageDefinition,
+  inputFromDraft
 } = require('../../miniprogram/pages/treatment-plan-editor/treatment-plan-editor')
+const {
+  TREATMENT_PLAN_STORAGE_KEYS,
+  createLocalTreatmentPlanRepository
+} = require('../../miniprogram/repositories/local-treatment-plan-repository')
 
 const PAGE_ROOT = path.resolve(__dirname, '../../miniprogram/pages/treatment-plan-editor/treatment-plan-editor')
 const wxml = fs.readFileSync(`${PAGE_ROOT}.wxml`, 'utf8')
@@ -30,6 +35,26 @@ function pageFor(definition, patch = {}) {
   }
 }
 
+function controlledOccurrenceStorage() {
+  const values = new Map([['canoe:v1:consent', { accepted: true, version: 'v1', updatedAt: 1 }]])
+  let remainingOccurrenceFailures = 0
+  return {
+    storage: {
+      get: (key) => values.get(key),
+      set(key, value) {
+        if (key === TREATMENT_PLAN_STORAGE_KEYS.occurrences && remainingOccurrenceFailures > 0) {
+          remainingOccurrenceFailures -= 1
+          throw new Error('occurrence write failed')
+        }
+        values.set(key, value)
+      },
+      remove: (key) => values.delete(key)
+    },
+    failOccurrenceWrites(count) { remainingOccurrenceFailures = count },
+    get: (key) => values.get(key)
+  }
+}
+
 test('editor previews without writing and saves exactly once after confirmation', async () => {
   const createPlanInputs = []
   const repository = {
@@ -43,7 +68,7 @@ test('editor previews without writing and saves exactly once after confirmation'
     today: () => '2026-08-04'
   })
 
-  const preview = await controller.preview(VALID_INPUT, { page: 1, pageSize: 2 })
+  const preview = await controller.preview(VALID_INPUT, { page: 1, pageSize: 2, completedCount: 3 })
   assert.equal(preview.ok, true)
   assert.equal(createPlanInputs.length, 0)
   assert.deepEqual(preview.data.dates, ['2026-06-01', '2026-06-22'])
@@ -53,7 +78,7 @@ test('editor previews without writing and saves exactly once after confirmation'
   )
   assert.equal(preview.data.input.stageId, 'radio-chemo-adjuvant')
 
-  const saved = await controller.save(preview.data.input)
+  const saved = await controller.save(preview.data.input, { completedCount: 3 })
   assert.equal(saved.ok, true)
   assert.equal(createPlanInputs.length, 1)
   assert.deepEqual(createPlanInputs[0], preview.data.input)
@@ -76,7 +101,7 @@ test('invalid previews and repository failures stay controlled and recoverable',
   assert.equal(invalid.error.code, 'INVALID_SCHEDULE_COUNT')
   assert.equal(createPlanCalls, 0)
 
-  const failed = await controller.save({ ...VALID_INPUT, stageId: 'radio-chemo-adjuvant' })
+  const failed = await controller.save({ ...VALID_INPUT, stageId: 'radio-chemo-adjuvant' }, { completedCount: 3 })
   assert.equal(failed.ok, false)
   assert.equal(failed.error.code, 'REQUEST_FAILED')
   assert.match(failed.error.message, /没有保存成功/)
@@ -123,6 +148,13 @@ test('page renders exactly four decisions, accessible controls and static-only p
   assert.doesNotMatch(wxml, /\.indexOf\(|\.includes\(/)
   assert.doesNotMatch(wxml, /<\/?strong\b/)
   assert.doesNotMatch(wxss, /width:\s*min\(/)
+
+  for (const label of ['治疗类型', '当前状态', '周期模板', '自定义规则', '结束方式']) {
+    assert.match(wxml, new RegExp(`role="radiogroup" aria-label="${label}"[\\s\\S]*?role="radio"[\\s\\S]*?aria-checked=`))
+  }
+  assert.match(wxml, /role="group" aria-label="每周日期"[\s\S]*?role="checkbox"[\s\S]*?aria-checked=/)
+  assert.ok((wxml.match(/treatment-plan-editor__selected">已选/g) || []).length >= 6)
+  assert.ok(wxml.indexOf('class="treatment-plan-editor__changes"') > wxml.indexOf('step === 4'))
 })
 
 test('in-progress save routes to explicit history review with count and keeps draft on failure', async () => {
@@ -149,7 +181,8 @@ test('in-progress save routes to explicit history review with count and keeps dr
     completedCount: 3,
     title: '本机方案名'
   }
-  const preview = await createTreatmentPlanEditorController({ repository, today: () => '2026-08-04' }).preview(VALID_INPUT)
+  const preview = await createTreatmentPlanEditorController({ repository, today: () => '2026-08-04' })
+    .preview(VALID_INPUT, { completedCount: 3 })
   const page = pageFor(definition, { step: 4, draft, preview: preview.data, viewState: 'ready' })
 
   await definition.onSave.call(page)
@@ -164,4 +197,186 @@ test('in-progress save routes to explicit history review with count and keeps dr
   assert.deepEqual(page.data.draft, before)
   assert.equal(page.data.inlineError, '方案已发生变化，请重试。')
   assert.deepEqual(routes, [])
+})
+
+test('page exposes a repair action for partial success and navigates only after repair', async () => {
+  const routes = []
+  let occurrenceCalls = 0
+  const plan = { planId: 'tpl_20260804_partialui', revision: 1, ...VALID_INPUT, stageId: 'radio-chemo-adjuvant' }
+  const repository = {
+    createPlan: async () => ({
+      ok: false,
+      error: { code: 'PLAN_CREATE_PARTIAL', message: '方案已保存，但日期安排还没有补齐。' },
+      data: { plan, recovery: { kind: 'create', planId: plan.planId, expectedRevision: 1 } }
+    }),
+    getPlan: async () => ({ ok: true, data: plan }),
+    listOccurrences: async () => {
+      occurrenceCalls += 1
+      return occurrenceCalls === 1
+        ? { ok: false, error: { code: 'STORAGE_WRITE_FAILED', message: '写入失败' } }
+        : { ok: true, data: [] }
+    }
+  }
+  const definition = createTreatmentPlanEditorPageDefinition({
+    getTreatmentPlanRepository: () => repository,
+    today: () => '2026-08-04',
+    navigateTo: ({ url }) => routes.push(url)
+  })
+  const draft = {
+    ...createInitialPlanDraft({ treatmentType: 'chemotherapy', startDate: '2026-06-01' }),
+    ...VALID_INPUT,
+    completedCount: 3
+  }
+  const preview = (await createTreatmentPlanEditorController({ repository, today: () => '2026-08-04' })
+    .preview(VALID_INPUT, { completedCount: 3 })).data
+  const page = pageFor(definition, { step: 4, draft, preview, viewState: 'ready' })
+
+  const partial = await definition.onSave.call(page)
+  assert.equal(partial.error.code, 'PLAN_MATERIALIZATION_PENDING')
+  assert.equal(page.data.saveRecovery.planId, plan.planId)
+  assert.match(page.data.inlineError, /已保存/)
+  assert.deepEqual(routes, [])
+  definition.onPrevious.call(page)
+  assert.equal(page.data.step, 4)
+
+  const repaired = await definition.onSave.call(page)
+  assert.equal(repaired.ok, true)
+  assert.match(routes[0], new RegExp(`planId=${plan.planId}`))
+})
+
+test('page revalidates completed count immediately before save and history navigation', async () => {
+  let createCalls = 0
+  const routes = []
+  const repository = {
+    createPlan: async () => {
+      createCalls += 1
+      return { ok: true, data: { plan: { planId: 'tpl_should_not_save' } } }
+    }
+  }
+  const definition = createTreatmentPlanEditorPageDefinition({
+    getTreatmentPlanRepository: () => repository,
+    today: () => '2026-08-04',
+    navigateTo: ({ url }) => routes.push(url)
+  })
+  const draft = {
+    ...createInitialPlanDraft({ treatmentType: 'chemotherapy', startDate: '2026-08-01' }),
+    treatmentType: 'chemotherapy',
+    planStateAtCreation: 'in-progress',
+    scheduleRule: { kind: 'daily' },
+    scheduleEnd: { kind: 'count', count: 6 },
+    scheduleEndMode: 'count',
+    scheduleCount: 6,
+    completedCount: 5
+  }
+  const preview = { input: inputFromDraft(draft), expectedRevision: null }
+  const page = pageFor(definition, { step: 4, draft, preview, viewState: 'ready' })
+
+  const result = await definition.onSave.call(page)
+  assert.equal(result.error.code, 'COMPLETED_COUNT_EXCEEDS_TODAY')
+  assert.equal(createCalls, 0)
+  assert.deepEqual(routes, [])
+})
+
+test('create partial-write retry repairs the persisted plan without creating a duplicate', async () => {
+  const flaky = controlledOccurrenceStorage()
+  const repository = createLocalTreatmentPlanRepository({
+    storage: flaky.storage,
+    now: () => Date.UTC(2026, 7, 4, 8, 0),
+    randomText: () => 'editorpartial1'
+  })
+  const controller = createTreatmentPlanEditorController({ repository, today: () => '2026-08-04' })
+  flaky.failOccurrenceWrites(2)
+
+  const first = await controller.save({ ...VALID_INPUT, stageId: 'radio-chemo-adjuvant' }, { completedCount: 3 })
+  assert.equal(first.ok, false)
+  assert.equal(first.error.code, 'PLAN_MATERIALIZATION_PENDING')
+  assert.equal(first.data.recovery.kind, 'create')
+  assert.equal(flaky.get(TREATMENT_PLAN_STORAGE_KEYS.plans).length, 1)
+
+  const retried = await controller.save(VALID_INPUT, { recovery: first.data.recovery })
+  assert.equal(retried.ok, true)
+  assert.equal(retried.data.plan.planId, first.data.plan.planId)
+  assert.equal(flaky.get(TREATMENT_PLAN_STORAGE_KEYS.plans).length, 1)
+})
+
+test('edit partial-write retry repairs the saved revision without issuing a stale update', async () => {
+  const flaky = controlledOccurrenceStorage()
+  const repository = createLocalTreatmentPlanRepository({
+    storage: flaky.storage,
+    now: () => Date.UTC(2026, 7, 3, 8, 0),
+    randomText: () => 'editorpartial2'
+  })
+  const originalInput = {
+    ...VALID_INPUT,
+    planStateAtCreation: 'not-started',
+    startDate: '2026-08-04',
+    scheduleRule: { kind: 'daily' },
+    scheduleEnd: { kind: 'count', count: 4 }
+  }
+  const original = (await repository.createPlan({ ...originalInput, stageId: 'radio-chemo-adjuvant' }, { today: '2026-08-03' })).data.plan
+  const changed = { ...originalInput, scheduleEnd: { kind: 'count', count: 2 } }
+  const controller = createTreatmentPlanEditorController({ repository, today: () => '2026-08-03' })
+  flaky.failOccurrenceWrites(2)
+
+  const first = await controller.save(changed, { planId: original.planId, expectedRevision: original.revision })
+  assert.equal(first.error.code, 'PLAN_MATERIALIZATION_PENDING')
+  assert.equal(first.data.recovery.expectedRevision, original.revision + 1)
+
+  const retried = await controller.save(changed, { recovery: first.data.recovery })
+  assert.equal(retried.ok, true)
+  assert.equal(retried.data.plan.revision, original.revision + 1)
+  assert.equal((await repository.getPlan(original.planId)).data.revision, original.revision + 1)
+})
+
+test('edit preview uses repository diff and keeps an existing rescheduled date', async () => {
+  const flaky = controlledOccurrenceStorage()
+  const repository = createLocalTreatmentPlanRepository({
+    storage: flaky.storage,
+    now: () => Date.UTC(2026, 7, 3, 8, 0),
+    randomText: () => 'editorpreview1'
+  })
+  const input = {
+    treatmentType: 'chemotherapy',
+    planStateAtCreation: 'not-started',
+    startDate: '2026-08-04',
+    scheduleRule: { kind: 'daily' },
+    scheduleEnd: { kind: 'count', count: 4 },
+    title: '原方案'
+  }
+  const plan = (await repository.createPlan({ ...input, stageId: 'radio-chemo-adjuvant' }, { today: '2026-08-03' })).data.plan
+  const occurrences = (await repository.listOccurrences({ planId: plan.planId, today: '2026-08-03' })).data
+  await repository.rescheduleOccurrence(occurrences[2].occurrenceId, '2026-08-10', occurrences[2].revision)
+
+  const preview = await createTreatmentPlanEditorController({ repository, today: () => '2026-08-03' }).preview(
+    { ...input, title: '新方案名' },
+    { planId: plan.planId, expectedRevision: plan.revision, page: 1, pageSize: 12 }
+  )
+
+  assert.equal(preview.ok, true)
+  assert.deepEqual(preview.data.dates, ['2026-08-04', '2026-08-05', '2026-08-07', '2026-08-10'])
+  assert.deepEqual(preview.data.changeSummary.preservedDates, preview.data.dates)
+  assert.deepEqual(preview.data.changeSummary.addedDates, [])
+  assert.deepEqual(preview.data.changeSummary.cancelledDates, [])
+  assert.equal(preview.data.expectedRevision, plan.revision)
+})
+
+test('preview rejects impossible state and completed-count combinations against today', async () => {
+  const controller = createTreatmentPlanEditorController({ repository: {}, today: () => '2026-08-04' })
+  const daily = {
+    treatmentType: 'chemotherapy',
+    planStateAtCreation: 'in-progress',
+    startDate: '2026-08-01',
+    scheduleRule: { kind: 'daily' },
+    scheduleEnd: { kind: 'count', count: 6 },
+    title: ''
+  }
+
+  const futureStart = await controller.preview({ ...daily, startDate: '2026-08-05' }, { completedCount: 1 })
+  assert.equal(futureStart.error.code, 'PLAN_STATE_STARTS_IN_FUTURE')
+
+  const tooManyCompleted = await controller.preview(daily, { completedCount: 5 })
+  assert.equal(tooManyCompleted.error.code, 'COMPLETED_COUNT_EXCEEDS_TODAY')
+
+  const completedWithFuture = await controller.preview({ ...daily, planStateAtCreation: 'completed' }, { completedCount: 4 })
+  assert.equal(completedWithFuture.error.code, 'COMPLETED_PLAN_HAS_FUTURE_DATES')
 })

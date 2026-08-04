@@ -1,6 +1,6 @@
 const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { createTreatmentPlan, PLAN_STATES_AT_CREATION } = require('../../domain/treatment-plan')
-const { addLocalDays, buildSchedulePreview, TREATMENT_TYPES, validateLocalDate } = require('../../domain/treatment-schedule')
+const { addLocalDays, buildSchedule, buildSchedulePreview, TREATMENT_TYPES, validateLocalDate } = require('../../domain/treatment-schedule')
 const { getTreatmentPlanRepository } = require('../../repositories/treatment-plan-repository')
 const { getPetRepository } = require('../../repositories/pet-repository')
 const {
@@ -49,7 +49,12 @@ const ERROR_MESSAGES = Object.freeze({
   INVALID_SCHEDULE_COUNT: '请填写大于 0 的计划次数。',
   INVALID_END_DATE: '请确认结束日期不早于开始日期。',
   INVALID_TITLE: '方案名称最多填写 60 个字符。',
-  MAX_PLAN_SPAN_EXCEEDED: '单条方案的日期范围最长为十年，可以缩短后再试。'
+  MAX_PLAN_SPAN_EXCEEDED: '单条方案的日期范围最长为十年，可以缩短后再试。',
+  PLAN_STATE_STARTS_IN_FUTURE: '正在进行或已经完成的方案，开始日期不能晚于今天。',
+  COMPLETED_COUNT_REQUIRED: '请填写截至今天已完成的次数；保存后还会逐项核对。',
+  COMPLETED_COUNT_EXCEEDS_TODAY: '已完成次数不能超过截至今天已经安排的日期数。',
+  COMPLETED_PLAN_HAS_FUTURE_DATES: '已经完成的方案不能包含今天之后的日期。',
+  PLAN_MATERIALIZATION_PENDING: '方案内容已保存，日期安排待补齐。请点“重试修复”，不会重复创建方案。'
 })
 
 function clone(value) {
@@ -71,14 +76,16 @@ function validToday(value) {
     : validateLocalDate(value) ? value : currentLocalDate()
 }
 
-function failure(code, message) {
-  return { ok: false, error: { code, message: message || ERROR_MESSAGES[code] || '这一页的信息还不完整，请核对后再试。' } }
+function failure(code, message, data) {
+  const result = { ok: false, error: { code, message: message || ERROR_MESSAGES[code] || '这一页的信息还不完整，请核对后再试。' } }
+  if (data !== undefined) result.data = data
+  return result
 }
 
 function safeResult(result, fallbackMessage) {
   if (result && result.ok === true) return result
   if (result && result.error && typeof result.error.code === 'string') {
-    return failure(result.error.code, result.error.message)
+    return failure(result.error.code, result.error.message, result.data)
   }
   return failure('REQUEST_FAILED', fallbackMessage)
 }
@@ -166,9 +173,80 @@ function normalizedPlanInput(input) {
   }
 }
 
+function validateStateAgainstSchedule(input, schedule, completedCount, today) {
+  if (input.planStateAtCreation === 'not-started') return { ok: true, data: null }
+  if (input.startDate > today) return failure('PLAN_STATE_STARTS_IN_FUTURE')
+  const count = parsePositiveInteger(completedCount)
+  if (!count) return failure('COMPLETED_COUNT_REQUIRED')
+  const throughToday = schedule.dates.filter((date) => date <= today).length
+  if (count > throughToday) return failure('COMPLETED_COUNT_EXCEEDS_TODAY')
+  if (input.planStateAtCreation === 'completed' && schedule.dates.some((date) => date > today)) {
+    return failure('COMPLETED_PLAN_HAS_FUTURE_DATES')
+  }
+  return { ok: true, data: { completedCount: count, throughToday } }
+}
+
+function uniqueDates(values) {
+  return [...new Set(values.filter(validateLocalDate))].sort()
+}
+
+function editPreviewFromDiff(diff, page, pageSize, expectedRevision) {
+  const preservedDates = uniqueDates(diff.preserved.map((item) => item.scheduledDate))
+  const rescheduledDates = uniqueDates(diff.preserved
+    .filter((item) => item.scheduledDate !== item.plannedDate)
+    .map((item) => item.scheduledDate))
+  const addedDates = uniqueDates(diff.added.map((item) => item.scheduledDate))
+  const cancelledDates = uniqueDates(diff.cancelled.map((item) => item.scheduledDate))
+  const effectiveDates = new Set(diff.schedule.dates)
+  for (const item of diff.preserved) {
+    if (item.scheduledDate !== item.plannedDate) effectiveDates.delete(item.plannedDate)
+    effectiveDates.add(item.scheduledDate)
+  }
+  for (const item of diff.added) effectiveDates.add(item.scheduledDate)
+  const dates = [...effectiveDates].sort()
+  const effectivePage = Number.isInteger(page) && page > 0 ? page : 1
+  const effectivePageSize = Number.isInteger(pageSize) && pageSize > 0 ? pageSize : PREVIEW_PAGE_SIZE
+  const totalPages = Math.max(1, Math.ceil(dates.length / effectivePageSize))
+  const start = (effectivePage - 1) * effectivePageSize
+  return {
+    dates: dates.slice(start, start + effectivePageSize),
+    totalCount: dates.length,
+    firstDate: dates[0] || null,
+    lastDate: dates.at(-1) || null,
+    page: effectivePage,
+    pageSize: effectivePageSize,
+    totalPages,
+    input: diff.input,
+    expectedRevision,
+    changeSummary: {
+      preservedCount: preservedDates.length,
+      preservedDates,
+      rescheduledCount: rescheduledDates.length,
+      rescheduledDates,
+      addedCount: addedDates.length,
+      addedDates,
+      cancelledCount: cancelledDates.length,
+      cancelledDates
+    }
+  }
+}
+
 function createTreatmentPlanEditorController(options = {}) {
   const repository = options.repository
   const today = () => validToday(options.today)
+
+  async function repairSavedPlan(recovery) {
+    const current = await invoke(repository, 'getPlan', [recovery.planId], '暂时没能读取已保存的方案，请再试一次。')
+    if (!current.ok) return failure('PLAN_MATERIALIZATION_PENDING', undefined, { recovery })
+    if (current.data.revision !== recovery.expectedRevision) {
+      return failure('REVISION_CONFLICT', '治疗方案已经发生变化，请重新打开后再修改。')
+    }
+    const repaired = await invoke(repository, 'listOccurrences', [{
+      planId: recovery.planId, today: today(), includeInactive: true
+    }], '日期安排还没有补齐，请重试修复。')
+    if (!repaired.ok) return failure('PLAN_MATERIALIZATION_PENDING', undefined, { plan: current.data, recovery })
+    return { ok: true, data: { plan: current.data, occurrences: repaired.data, recovered: true } }
+  }
 
   return {
     async load(query = {}) {
@@ -189,6 +267,24 @@ function createTreatmentPlanEditorController(options = {}) {
     async preview(input, previewOptions = {}) {
       const normalized = normalizedPlanInput(input)
       if (!normalized.ok) return normalized
+      const schedule = buildSchedule(normalized.data)
+      if (!schedule.ok) return failure(schedule.error.code)
+      const stateValidation = validateStateAgainstSchedule(normalized.data, schedule.data, previewOptions.completedCount, today())
+      if (!stateValidation.ok) return stateValidation
+      if (previewOptions.planId) {
+        const current = await invoke(repository, 'getPlan', [previewOptions.planId], '暂时没能读取这条治疗方案，请重新打开。')
+        if (!current.ok) return current
+        if (previewOptions.expectedRevision !== undefined && current.data.revision !== previewOptions.expectedRevision) {
+          return failure('REVISION_CONFLICT', '治疗方案已经发生变化，请重新打开后再修改。')
+        }
+        const diff = await invoke(repository, 'previewPlanUpdate', [
+          previewOptions.planId, normalized.data, { today: today(), expectedRevision: current.data.revision }
+        ], '暂时没能生成修改预览，请再试一次。')
+        if (!diff.ok) return diff
+        return { ok: true, data: editPreviewFromDiff(
+          diff.data, previewOptions.page, previewOptions.pageSize, current.data.revision
+        ) }
+      }
       const result = buildSchedulePreview(normalized.data, {
         page: previewOptions.page,
         pageSize: previewOptions.pageSize || PREVIEW_PAGE_SIZE
@@ -198,17 +294,28 @@ function createTreatmentPlanEditorController(options = {}) {
     },
 
     async save(input, saveOptions = {}) {
+      if (saveOptions.recovery) return repairSavedPlan(saveOptions.recovery)
       const normalized = normalizedPlanInput(input)
       if (!normalized.ok) return normalized
+      const schedule = buildSchedule(normalized.data)
+      if (!schedule.ok) return failure(schedule.error.code)
+      const stateValidation = validateStateAgainstSchedule(normalized.data, schedule.data, saveOptions.completedCount, today())
+      if (!stateValidation.ok) return stateValidation
+      let persisted
       if (saveOptions.planId) {
-        return invoke(repository, 'updatePlan', [
+        persisted = await invoke(repository, 'updatePlan', [
           saveOptions.planId,
           normalized.data,
           saveOptions.expectedRevision,
           { today: today() }
         ], '治疗方案没有保存成功，请再试一次。')
+      } else {
+        persisted = await invoke(repository, 'createPlan', [normalized.data, { today: today() }], '治疗方案没有保存成功，请再试一次。')
       }
-      return invoke(repository, 'createPlan', [normalized.data, { today: today() }], '治疗方案没有保存成功，请再试一次。')
+      if (persisted.ok || !['PLAN_CREATE_PARTIAL', 'PLAN_UPDATE_PARTIAL'].includes(persisted.error.code) || !persisted.data?.recovery) {
+        return persisted
+      }
+      return repairSavedPlan(persisted.data.recovery)
     }
   }
 }
@@ -292,6 +399,7 @@ function createTreatmentPlanEditorPageDefinition(options = {}) {
       weekdayOptions: presentWeekdayOptions(),
       safetyCopy: SAFETY_COPY,
       preview: null,
+      saveRecovery: null,
       inlineError: '',
       isSaving: false,
       stepExplanation: '',
@@ -339,6 +447,7 @@ function createTreatmentPlanEditorPageDefinition(options = {}) {
         templates: templatesForTreatmentType(draft.treatmentType),
         weekdayOptions: presentWeekdayOptions(draft.scheduleRule?.weekdays || []),
         reducedMotion: Boolean(petProfile.ok && petProfile.data && petProfile.data.reducedMotion),
+        saveRecovery: null,
         inlineError: ''
       })
     },
@@ -488,6 +597,10 @@ function createTreatmentPlanEditorPageDefinition(options = {}) {
 
     onPrevious() {
       if (this.data.isSaving || this.data.step <= 1) return
+      if (this.data.saveRecovery) {
+        this.setData({ inlineError: ERROR_MESSAGES.PLAN_MATERIALIZATION_PENDING })
+        return
+      }
       this.setData({ step: this.data.step - 1, inlineError: '', explanationVisible: false })
     },
 
@@ -522,17 +635,18 @@ function createTreatmentPlanEditorPageDefinition(options = {}) {
         return
       }
       const controller = createTreatmentPlanEditorController({ repository: getRepository(), today })
-      const result = await controller.preview(inputFromDraft(this.data.draft), { page: 1, pageSize: PREVIEW_PAGE_SIZE })
+      const result = await controller.preview(inputFromDraft(this.data.draft), {
+        page: 1,
+        pageSize: PREVIEW_PAGE_SIZE,
+        completedCount: this.data.draft.completedCount,
+        planId: this.data.mode === 'edit' ? this.data.planId : undefined,
+        expectedRevision: this.data.mode === 'edit' ? this.data.expectedRevision : undefined
+      })
       if (!result.ok) {
         this.setData({ inlineError: result.error.message })
         return result
       }
-      const completedCount = parsePositiveInteger(this.data.draft.completedCount) || 0
-      if (completedCount > result.data.totalCount) {
-        this.setData({ inlineError: '已完成次数不能超过日期预览的总次数。' })
-        return failure('INVALID_COMPLETED_COUNT', '已完成次数超出方案总次数。')
-      }
-      this.setData({ step: 4, preview: result.data, inlineError: '', explanationVisible: false })
+      this.setData({ step: 4, preview: result.data, saveRecovery: null, inlineError: '', explanationVisible: false })
       return result
     },
 
@@ -544,7 +658,13 @@ function createTreatmentPlanEditorPageDefinition(options = {}) {
       const page = this.data.preview.page + direction
       if (!Number.isInteger(page) || page < 1 || page > this.data.preview.totalPages) return
       const result = await createTreatmentPlanEditorController({ repository: getRepository(), today })
-        .preview(this.data.preview.input, { page, pageSize: PREVIEW_PAGE_SIZE })
+        .preview(this.data.preview.input, {
+          page,
+          pageSize: PREVIEW_PAGE_SIZE,
+          completedCount: this.data.draft.completedCount,
+          planId: this.data.mode === 'edit' ? this.data.planId : undefined,
+          expectedRevision: this.data.mode === 'edit' ? this.data.preview.expectedRevision : undefined
+        })
       if (result.ok) this.setData({ preview: result.data, inlineError: '' })
       else this.setData({ inlineError: result.error.message })
     },
@@ -552,20 +672,30 @@ function createTreatmentPlanEditorPageDefinition(options = {}) {
     async onSave() {
       if (this.data.isSaving || this.data.step !== 4 || !this.data.preview) return
       this.setData({ isSaving: true, inlineError: '' })
+      const completedCount = parsePositiveInteger(this.data.draft.completedCount) || 0
+      const saveOptions = this.data.saveRecovery
+        ? { recovery: this.data.saveRecovery }
+        : this.data.mode === 'edit'
+          ? { planId: this.data.planId, expectedRevision: this.data.preview.expectedRevision, completedCount }
+          : { completedCount }
       const result = await createTreatmentPlanEditorController({ repository: getRepository(), today }).save(
         this.data.preview.input,
-        this.data.mode === 'edit'
-          ? { planId: this.data.planId, expectedRevision: this.data.expectedRevision }
-          : {}
+        saveOptions
       )
       if (!result.ok) {
-        this.setData({ isSaving: false, inlineError: result.error.message })
+        const repairable = result.error.code === 'PLAN_MATERIALIZATION_PENDING' && result.data?.recovery
+        this.setData({
+          isSaving: false,
+          inlineError: result.error.message,
+          saveRecovery: repairable ? result.data.recovery : this.data.saveRecovery,
+          planId: repairable ? result.data.recovery.planId : this.data.planId,
+          expectedRevision: repairable ? result.data.recovery.expectedRevision : this.data.expectedRevision
+        })
         return result
       }
       const plan = result.data.plan || result.data
-      this.setData({ isSaving: false })
+      this.setData({ isSaving: false, saveRecovery: null })
       if (this.data.draft.planStateAtCreation !== 'not-started') {
-        const completedCount = parsePositiveInteger(this.data.draft.completedCount) || 0
         navigateTo({ url: `${HISTORY_ROUTE}?planId=${encodeURIComponent(plan.planId)}&completedCount=${completedCount}` })
       } else {
         navigateBack()

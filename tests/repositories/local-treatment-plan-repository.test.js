@@ -139,6 +139,15 @@ test('enforces revisions and does not overwrite completed occurrences during pla
   assert.equal((await repo.getOccurrence(history[0].occurrenceId)).data.state, 'completed')
 })
 
+test('edit preview rejects a revision that changed before confirmation', async () => {
+  const { repo } = readyRepository()
+  const plan = (await repo.createPlan(validPlanInput(), { today: '2026-08-04' })).data.plan
+  const preview = await repo.previewPlanUpdate(plan.planId, validPlanInput({ title: '修改名称' }), {
+    today: '2026-08-04', expectedRevision: plan.revision + 1
+  })
+  assert.equal(preview.error.code, 'REVISION_CONFLICT')
+})
+
 test('repairs cancelled future rows after a plan-first update write fails', async () => {
   const flaky = createFlakyOccurrenceStorage({
     'canoe:v1:consent': { accepted: true, version: 'v1', updatedAt: 1 }
@@ -149,7 +158,12 @@ test('repairs cancelled future rows after a plan-first update write fails', asyn
   const failed = await repo.updatePlan(plan.planId, validPlanInput({
     scheduleEnd: { kind: 'count', count: 2 }
   }), plan.revision, { today: '2026-08-04' })
-  assert.equal(failed.error.code, 'STORAGE_WRITE_FAILED')
+  assert.equal(failed.error.code, 'PLAN_UPDATE_PARTIAL')
+  assert.equal(failed.data.plan.planId, plan.planId)
+  assert.equal(failed.data.plan.revision, plan.revision + 1)
+  assert.deepEqual(failed.data.recovery, {
+    kind: 'edit', planId: plan.planId, expectedRevision: plan.revision + 1
+  })
   assert.equal(flaky.get(TREATMENT_PLAN_STORAGE_KEYS.plans)[0].scheduleEnd.count, 2)
 
   const repaired = await repo.listOccurrences({
@@ -169,7 +183,7 @@ test('repairs cancellation history for a paused plan after its occurrence write 
   const failed = await repo.updatePlan(plan.planId, validPlanInput({
     scheduleEnd: { kind: 'count', count: 2 }
   }), paused.data.revision, { today: '2026-08-04' })
-  assert.equal(failed.error.code, 'STORAGE_WRITE_FAILED')
+  assert.equal(failed.error.code, 'PLAN_UPDATE_PARTIAL')
 
   const repaired = await repo.listOccurrences({
     planId: plan.planId, today: '2026-08-04', includeInactive: true
@@ -228,8 +242,11 @@ test('repairs every inferred historical needs-review row after creation occurren
   const repo = repositoryWith(flaky.storage)
   flaky.failNextOccurrenceWrite()
   const failed = await repo.createPlan(inProgressPlan(), { today: '2026-08-04' })
-  assert.equal(failed.error.code, 'STORAGE_WRITE_FAILED')
+  assert.equal(failed.error.code, 'PLAN_CREATE_PARTIAL')
   const planId = flaky.get(TREATMENT_PLAN_STORAGE_KEYS.plans)[0].planId
+  assert.equal(failed.data.plan.planId, planId)
+  assert.equal(failed.data.plan.revision, 1)
+  assert.deepEqual(failed.data.recovery, { kind: 'create', planId, expectedRevision: 1 })
   const repaired = await repo.listOccurrences({ planId, today: '2026-08-04', toDate: '2026-08-03' })
   assert.deepEqual(repaired.data.map((item) => item.scheduledDate), ['2026-08-01', '2026-08-02', '2026-08-03'])
   assert.ok(repaired.data.every((item) => item.state === 'needs-review'))

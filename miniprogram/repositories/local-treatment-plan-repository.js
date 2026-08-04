@@ -25,8 +25,10 @@ function success(data) {
   return { ok: true, data }
 }
 
-function failure(code, message) {
-  return { ok: false, error: { code, message } }
+function failure(code, message, data) {
+  const result = { ok: false, error: { code, message } }
+  if (data !== undefined) result.data = data
+  return result
 }
 
 function cloneValue(value) {
@@ -287,18 +289,22 @@ function createLocalTreatmentPlanRepository(options = {}) {
       const nextPlans = plans.data.concat(created.data)
       const planWrite = write(TREATMENT_PLAN_STORAGE_KEYS.plans, nextPlans)
       if (!planWrite.ok) return Promise.resolve(planWrite)
+      const partial = (code, message) => failure(code, message, {
+        plan: cloneValue(created.data),
+        recovery: { kind: 'create', planId: created.data.planId, expectedRevision: created.data.revision }
+      })
       const celebrations = readCelebrations()
-      if (!celebrations.ok) return Promise.resolve(celebrations)
+      if (!celebrations.ok) return Promise.resolve(partial('PLAN_CREATE_PARTIAL', '方案已保存，但日期安排还没有补齐。'))
       if (!Object.prototype.hasOwnProperty.call(celebrations.data, created.data.planId)) {
         const celebrationWrite = write(TREATMENT_PLAN_STORAGE_KEYS.celebrations, celebrations.data)
-        if (!celebrationWrite.ok) return Promise.resolve(celebrationWrite)
+        if (!celebrationWrite.ok) return Promise.resolve(partial('PLAN_CREATE_PARTIAL', '方案已保存，但日期安排还没有补齐。'))
       }
       const materialized = materializePlan(created.data, occurrences.data, today, today, addLocalDays(today, 89), true)
-      if (!materialized.ok) return Promise.resolve(materialized)
+      if (!materialized.ok) return Promise.resolve(partial('PLAN_CREATE_PARTIAL', '方案已保存，但日期安排还没有补齐。'))
       const occurrenceWrite = writeOccurrencesIfChanged(materialized.data.occurrences, materialized.data.changed)
       return Promise.resolve(occurrenceWrite.ok
         ? success({ plan: cloneValue(created.data), occurrences: cloneValue(materialized.data.occurrences.filter((item) => item.planId === created.data.planId)) })
-        : occurrenceWrite)
+        : partial('PLAN_CREATE_PARTIAL', '方案已保存，但日期安排还没有补齐。'))
     },
 
     getPlan(planId) {
@@ -322,6 +328,9 @@ function createLocalTreatmentPlanRepository(options = {}) {
       if (!state.ok) return Promise.resolve(state)
       const plan = state.data.plans.find((item) => item.planId === planId)
       if (!plan) return Promise.resolve(failure('NOT_FOUND', '没有找到这条治疗方案。'))
+      if (options.expectedRevision !== undefined && plan.revision !== options.expectedRevision) {
+        return Promise.resolve(failure('REVISION_CONFLICT', '治疗方案已经发生变化，请重新打开后再修改。'))
+      }
       const today = todayFrom(options)
       if (!today) return Promise.resolve(failure('INVALID_LOCAL_DATE', '日期格式无效。'))
       return Promise.resolve(previewStoredPlanUpdate(plan, state.data.occurrences.filter((item) => item.planId === planId), input, today))
@@ -356,13 +365,17 @@ function createLocalTreatmentPlanRepository(options = {}) {
       nextPlans[planIndex] = updatedPlan
       const planWrite = write(TREATMENT_PLAN_STORAGE_KEYS.plans, nextPlans)
       if (!planWrite.ok) return Promise.resolve(planWrite)
+      const partial = () => failure('PLAN_UPDATE_PARTIAL', '方案修改已保存，但日期安排还没有补齐。', {
+        plan: cloneValue(updatedPlan),
+        recovery: { kind: 'edit', planId, expectedRevision: updatedPlan.revision }
+      })
       const replacements = new Map([...preview.data.preserved, ...preview.data.cancelled].map((item) => [item.occurrenceId, item]))
       let nextOccurrences = state.data.occurrences.map((item) => replacements.get(item.occurrenceId) || item)
       const materialized = materializePlan(updatedPlan, nextOccurrences, today, today, addLocalDays(today, 89), false)
-      if (!materialized.ok) return Promise.resolve(materialized)
+      if (!materialized.ok) return Promise.resolve(partial())
       nextOccurrences = materialized.data.occurrences
       const occurrenceWrite = write(TREATMENT_PLAN_STORAGE_KEYS.occurrences, nextOccurrences)
-      return Promise.resolve(occurrenceWrite.ok ? success(cloneValue(updatedPlan)) : occurrenceWrite)
+      return Promise.resolve(occurrenceWrite.ok ? success(cloneValue(updatedPlan)) : partial())
     },
 
     setPlanStatus(planId, status, expectedRevision) {
