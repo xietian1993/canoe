@@ -291,7 +291,7 @@ function previewPlanUpdate(plan, occurrences, input, today) {
   const preferredFutureOccurrence = new Map()
   if (!preservesSchedule) {
     for (const item of occurrences) {
-      const mutableFuture = item.scheduledDate > today && ['pending', 'needs-review'].includes(item.state)
+      const mutableFuture = item.scheduledDate >= today && ['pending', 'needs-review'].includes(item.state)
       if (!mutableFuture || !targetDates.has(item.scheduledDate)) continue
       const existing = preferredFutureOccurrence.get(item.scheduledDate)
       if (!existing || compareDuplicateOccurrencePriority(item, existing) > 0) {
@@ -302,7 +302,7 @@ function previewPlanUpdate(plan, occurrences, input, today) {
   const preserved = []
   const cancelled = []
   for (const item of occurrences) {
-    const mutableFuture = item.scheduledDate > today && ['pending', 'needs-review'].includes(item.state)
+    const mutableFuture = item.scheduledDate >= today && ['pending', 'needs-review'].includes(item.state)
     const selectedForDate = preferredFutureOccurrence.get(item.scheduledDate)
     if (!mutableFuture || preservesSchedule || (targetDates.has(item.scheduledDate) && selectedForDate === item)) {
       preserved.push(item)
@@ -313,7 +313,7 @@ function previewPlanUpdate(plan, occurrences, input, today) {
   const largestSequence = occurrences.reduce((maximum, item) => Math.max(maximum, item.sequence), 0)
   let nextSequence = largestSequence + 1
   const added = (preservesSchedule ? [] : schedule.data.dates)
-    .filter((date) => date > today && !occupiedDates.has(date))
+    .filter((date) => date >= today && !occupiedDates.has(date))
     .map((date) => ({ sequence: nextSequence++, plannedDate: date, scheduledDate: date }))
   return { ok: true, data: { preserved, added, cancelled, schedule: schedule.data, input: normalized.data } }
 }

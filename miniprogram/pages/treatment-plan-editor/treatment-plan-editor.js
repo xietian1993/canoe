@@ -236,32 +236,46 @@ function createTreatmentPlanEditorController(options = {}) {
   const today = () => validToday(options.today)
 
   async function repairSavedPlan(recovery) {
-    const current = await invoke(repository, 'getPlan', [recovery.planId], '暂时没能读取已保存的方案，请再试一次。')
-    if (!current.ok) return failure('PLAN_MATERIALIZATION_PENDING', undefined, { recovery })
-    if (current.data.revision !== recovery.expectedRevision) {
-      return failure('REVISION_CONFLICT', '治疗方案已经发生变化，请重新打开后再修改。')
+    const repaired = await invoke(repository, 'repairPlanWrite', [recovery], '日期安排还没有补齐，请重试修复。')
+    if (repaired.ok || repaired.error.code === 'PLAN_RECOVERY_STALE') return repaired
+    const nextRecovery = repaired.data?.recovery || recovery
+    return failure('PLAN_MATERIALIZATION_PENDING', undefined, {
+      plan: repaired.data?.plan,
+      recovery: nextRecovery
+    })
+  }
+
+  function loadedPlan(plan, extra = {}) {
+    return {
+      ok: true,
+      data: {
+        mode: 'edit',
+        planId: plan.planId,
+        expectedRevision: plan.revision,
+        draft: draftFromPlan(plan),
+        ...extra
+      }
     }
-    const repaired = await invoke(repository, 'listOccurrences', [{
-      planId: recovery.planId, today: today(), includeInactive: true
-    }], '日期安排还没有补齐，请重试修复。')
-    if (!repaired.ok) return failure('PLAN_MATERIALIZATION_PENDING', undefined, { plan: current.data, recovery })
-    return { ok: true, data: { plan: current.data, occurrences: repaired.data, recovered: true } }
   }
 
   return {
     async load(query = {}) {
+      if (repository && typeof repository.getPendingPlanRecovery === 'function') {
+        const pending = await invoke(repository, 'getPendingPlanRecovery', [], '暂时没能读取待修复的日期安排。')
+        if (!pending.ok) return pending
+        if (pending.data) {
+          const repaired = await repairSavedPlan(pending.data)
+          if (repaired.ok) return loadedPlan(repaired.data.plan, { recovered: true })
+          if (repaired.error.code === 'PLAN_RECOVERY_STALE' && repaired.data?.plan) {
+            return loadedPlan(repaired.data.plan, { recoveryConflict: true })
+          }
+          return repaired
+        }
+      }
       if (!query.planId) return { ok: true, data: { mode: 'create', draft: createInitialPlanDraft({ ...query, today: today() }) } }
       const result = await invoke(repository, 'getPlan', [query.planId], '暂时没能读取这条治疗方案，请重新打开。')
       if (!result.ok) return result
-      return {
-        ok: true,
-        data: {
-          mode: 'edit',
-          planId: result.data.planId,
-          expectedRevision: result.data.revision,
-          draft: draftFromPlan(result.data)
-        }
-      }
+      return loadedPlan(result.data)
     },
 
     async preview(input, previewOptions = {}) {
@@ -312,7 +326,7 @@ function createTreatmentPlanEditorController(options = {}) {
       } else {
         persisted = await invoke(repository, 'createPlan', [normalized.data, { today: today() }], '治疗方案没有保存成功，请再试一次。')
       }
-      if (persisted.ok || !['PLAN_CREATE_PARTIAL', 'PLAN_UPDATE_PARTIAL'].includes(persisted.error.code) || !persisted.data?.recovery) {
+      if (persisted.ok || !['PLAN_CREATE_PARTIAL', 'PLAN_UPDATE_PARTIAL', 'PLAN_RECOVERY_REQUIRED'].includes(persisted.error.code) || !persisted.data?.recovery) {
         return persisted
       }
       return repairSavedPlan(persisted.data.recovery)
@@ -448,7 +462,9 @@ function createTreatmentPlanEditorPageDefinition(options = {}) {
         weekdayOptions: presentWeekdayOptions(draft.scheduleRule?.weekdays || []),
         reducedMotion: Boolean(petProfile.ok && petProfile.data && petProfile.data.reducedMotion),
         saveRecovery: null,
-        inlineError: ''
+        inlineError: result.data.recoveryConflict
+          ? '方案已在其他位置发生变化，已载入最新内容，请重新核对。'
+          : result.data.recovered ? '已修复上次未完成的日期安排。' : ''
       })
     },
 
@@ -683,6 +699,24 @@ function createTreatmentPlanEditorPageDefinition(options = {}) {
         saveOptions
       )
       if (!result.ok) {
+        if (result.error.code === 'PLAN_RECOVERY_STALE') {
+          const plan = result.data?.plan
+          const draft = plan ? draftFromPlan(plan) : this.data.draft
+          this.setData({
+            isSaving: false,
+            mode: plan ? 'edit' : 'create',
+            planId: plan ? plan.planId : '',
+            expectedRevision: plan ? plan.revision : null,
+            draft,
+            templates: templatesForTreatmentType(draft.treatmentType),
+            weekdayOptions: presentWeekdayOptions(draft.scheduleRule?.weekdays || []),
+            preview: null,
+            saveRecovery: null,
+            step: 3,
+            inlineError: result.error.message
+          })
+          return result
+        }
         const repairable = result.error.code === 'PLAN_MATERIALIZATION_PENDING' && result.data?.recovery
         this.setData({
           isSaving: false,

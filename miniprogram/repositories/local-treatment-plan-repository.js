@@ -16,7 +16,8 @@ const { addLocalDays, buildSchedule, sliceScheduleWindow, validateLocalDate } = 
 const TREATMENT_PLAN_STORAGE_KEYS = Object.freeze({
   plans: 'canoe:v1:treatment-plans',
   occurrences: 'canoe:v1:treatment-occurrences',
-  celebrations: 'canoe:v1:treatment-celebrations'
+  celebrations: 'canoe:v1:treatment-celebrations',
+  recovery: 'canoe:v1:treatment-plan-recovery'
 })
 
 const CONSENT_KEY = 'canoe:v1:consent'
@@ -41,6 +42,13 @@ function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
+function hasExactKeys(value, fields) {
+  if (!isPlainObject(value)) return false
+  const actual = Object.keys(value).sort()
+  const expected = fields.slice().sort()
+  return actual.length === expected.length && actual.every((key, index) => key === expected[index])
+}
+
 function isPlanArray(value) {
   return Array.isArray(value)
     && value.every(isStoredTreatmentPlan)
@@ -60,6 +68,23 @@ function isCelebrationMap(value) {
     && new Set(seen).size === seen.length
     && seen.every((kind) => MILESTONES.includes(kind))
   ))
+}
+
+const RECOVERY_FIELDS = Object.freeze([
+  'schemaVersion', 'kind', 'planId', 'expectedRevision', 'plan', 'occurrences', 'createdAt'
+])
+
+function isPlanRecovery(value) {
+  return hasExactKeys(value, RECOVERY_FIELDS)
+    && value.schemaVersion === 1
+    && ['create', 'edit'].includes(value.kind)
+    && isStoredTreatmentPlan(value.plan)
+    && value.planId === value.plan.planId
+    && value.expectedRevision === value.plan.revision
+    && Number.isSafeInteger(value.createdAt)
+    && value.createdAt >= 0
+    && isOccurrenceArray(value.occurrences)
+    && value.occurrences.every((item) => item.planId === value.planId)
 }
 
 function localDateFromTimestamp(value) {
@@ -129,6 +154,69 @@ function createLocalTreatmentPlanRepository(options = {}) {
     return read(TREATMENT_PLAN_STORAGE_KEYS.celebrations, {}, isCelebrationMap)
   }
 
+  function readRecovery() {
+    return read(TREATMENT_PLAN_STORAGE_KEYS.recovery, null, isPlanRecovery)
+  }
+
+  function recoveryToken(record) {
+    return {
+      kind: record.kind,
+      planId: record.planId,
+      expectedRevision: record.expectedRevision
+    }
+  }
+
+  function clearRecovery() {
+    try {
+      if (!storage || typeof storage.remove !== 'function' || typeof storage.get !== 'function') throw new Error('Storage unavailable')
+      storage.remove(TREATMENT_PLAN_STORAGE_KEYS.recovery)
+      const remaining = storage.get(TREATMENT_PLAN_STORAGE_KEYS.recovery)
+      return remaining === undefined || remaining === null || remaining === ''
+        ? success(null)
+        : failure('STORAGE_WRITE_FAILED', '日期安排恢复状态没有清除成功，请再试一次。')
+    } catch (error) {
+      return failure('STORAGE_WRITE_FAILED', '日期安排恢复状态没有清除成功，请再试一次。')
+    }
+  }
+
+  function pendingRecoveryFailure(record) {
+    return failure('PLAN_RECOVERY_REQUIRED', '上一条方案的日期安排仍待修复。', {
+      plan: cloneValue(record.plan),
+      recovery: recoveryToken(record)
+    })
+  }
+
+  function partialFailure(record) {
+    const code = record.kind === 'create' ? 'PLAN_CREATE_PARTIAL' : 'PLAN_UPDATE_PARTIAL'
+    const message = record.kind === 'create'
+      ? '方案已保存，但日期安排还没有补齐。'
+      : '方案修改已保存，但日期安排还没有补齐。'
+    return failure(code, message, {
+      plan: cloneValue(record.plan),
+      recovery: recoveryToken(record)
+    })
+  }
+
+  function recoveryRecord(kind, plan, occurrences, createdAt) {
+    return {
+      schemaVersion: 1,
+      kind,
+      planId: plan.planId,
+      expectedRevision: plan.revision,
+      plan: cloneValue(plan),
+      occurrences: cloneValue(occurrences.filter((item) => item.planId === plan.planId)),
+      createdAt
+    }
+  }
+
+  function samePlanDefinition(left, right) {
+    const fields = [
+      'schemaVersion', 'planId', 'stageId', 'treatmentType', 'title', 'planStateAtCreation',
+      'startDate', 'scheduleRule', 'scheduleEnd', 'visibility', 'createdAt'
+    ]
+    return fields.every((field) => JSON.stringify(left[field]) === JSON.stringify(right[field]))
+  }
+
   function readState() {
     const plans = readPlans()
     if (!plans.ok) return plans
@@ -173,10 +261,10 @@ function createLocalTreatmentPlanRepository(options = {}) {
       return cancelled.ok ? cancelled.data : item
     })
     const existingByPlannedDate = new Map(repaired
-      .filter((item) => item.planId === plan.planId)
+      .filter((item) => item.planId === plan.planId && !['cancelled', 'skipped'].includes(item.state))
       .map((item) => [item.plannedDate, item]))
     const existingByScheduledDate = new Map(repaired
-      .filter((item) => item.planId === plan.planId)
+      .filter((item) => item.planId === plan.planId && !['cancelled', 'skipped'].includes(item.state))
       .map((item) => [item.scheduledDate, item]))
     const usedSequences = new Set(repaired.filter((item) => item.planId === plan.planId).map((item) => item.sequence))
     let nextSequence = Math.max(0, ...usedSequences) + 1
@@ -270,6 +358,9 @@ function createLocalTreatmentPlanRepository(options = {}) {
     createPlan(input, options = {}) {
       const consent = requireConsent()
       if (!consent.ok) return Promise.resolve(consent)
+      const pending = readRecovery()
+      if (!pending.ok) return Promise.resolve(pending)
+      if (pending.data) return Promise.resolve(pendingRecoveryFailure(pending.data))
       const plans = readPlans()
       if (!plans.ok) return Promise.resolve(plans)
       const occurrences = readOccurrences()
@@ -286,25 +377,85 @@ function createLocalTreatmentPlanRepository(options = {}) {
       if (!created.ok || plans.data.some((plan) => plan.planId === created.data.planId)) {
         return Promise.resolve(failure('PLAN_ID_CONFLICT', '治疗方案标识发生冲突，请再试一次。'))
       }
+      const materialized = materializePlan(created.data, occurrences.data, today, today, addLocalDays(today, 89), true)
+      if (!materialized.ok) return Promise.resolve(materialized)
+      const recovery = recoveryRecord('create', created.data, materialized.data.occurrences, current)
+      const recoveryWrite = write(TREATMENT_PLAN_STORAGE_KEYS.recovery, recovery)
+      if (!recoveryWrite.ok) return Promise.resolve(recoveryWrite)
       const nextPlans = plans.data.concat(created.data)
       const planWrite = write(TREATMENT_PLAN_STORAGE_KEYS.plans, nextPlans)
-      if (!planWrite.ok) return Promise.resolve(planWrite)
-      const partial = (code, message) => failure(code, message, {
-        plan: cloneValue(created.data),
-        recovery: { kind: 'create', planId: created.data.planId, expectedRevision: created.data.revision }
-      })
+      if (!planWrite.ok) {
+        clearRecovery()
+        return Promise.resolve(planWrite)
+      }
       const celebrations = readCelebrations()
-      if (!celebrations.ok) return Promise.resolve(partial('PLAN_CREATE_PARTIAL', '方案已保存，但日期安排还没有补齐。'))
+      if (!celebrations.ok) return Promise.resolve(partialFailure(recovery))
       if (!Object.prototype.hasOwnProperty.call(celebrations.data, created.data.planId)) {
         const celebrationWrite = write(TREATMENT_PLAN_STORAGE_KEYS.celebrations, celebrations.data)
-        if (!celebrationWrite.ok) return Promise.resolve(partial('PLAN_CREATE_PARTIAL', '方案已保存，但日期安排还没有补齐。'))
+        if (!celebrationWrite.ok) return Promise.resolve(partialFailure(recovery))
       }
-      const materialized = materializePlan(created.data, occurrences.data, today, today, addLocalDays(today, 89), true)
-      if (!materialized.ok) return Promise.resolve(partial('PLAN_CREATE_PARTIAL', '方案已保存，但日期安排还没有补齐。'))
       const occurrenceWrite = writeOccurrencesIfChanged(materialized.data.occurrences, materialized.data.changed)
-      return Promise.resolve(occurrenceWrite.ok
-        ? success({ plan: cloneValue(created.data), occurrences: cloneValue(materialized.data.occurrences.filter((item) => item.planId === created.data.planId)) })
-        : partial('PLAN_CREATE_PARTIAL', '方案已保存，但日期安排还没有补齐。'))
+      if (!occurrenceWrite.ok) return Promise.resolve(partialFailure(recovery))
+      const recoveryClear = clearRecovery()
+      return Promise.resolve(recoveryClear.ok
+        ? success({ plan: cloneValue(created.data), occurrences: cloneValue(recovery.occurrences) })
+        : partialFailure(recovery))
+    },
+
+    getPendingPlanRecovery() {
+      const pending = readRecovery()
+      if (!pending.ok) return Promise.resolve(pending)
+      return Promise.resolve(success(pending.data
+        ? { ...recoveryToken(pending.data), plan: cloneValue(pending.data.plan) }
+        : null))
+    },
+
+    repairPlanWrite(token) {
+      const consent = requireConsent()
+      if (!consent.ok) return Promise.resolve(consent)
+      const pending = readRecovery()
+      if (!pending.ok) return Promise.resolve(pending)
+      if (!pending.data) return Promise.resolve(failure('NOT_FOUND', '没有待修复的日期安排。'))
+      const record = pending.data
+      if (!token || token.kind !== record.kind || token.planId !== record.planId || token.expectedRevision !== record.expectedRevision) {
+        return Promise.resolve(pendingRecoveryFailure(record))
+      }
+      const state = readState()
+      if (!state.ok) return Promise.resolve(state)
+      const plan = state.data.plans.find((item) => item.planId === record.planId)
+      const exactPlan = plan && JSON.stringify(plan) === JSON.stringify(record.plan)
+      const statusOnlyAdvance = plan
+        && plan.revision > record.expectedRevision
+        && samePlanDefinition(plan, record.plan)
+      if (!exactPlan && !statusOnlyAdvance) {
+        const cleared = clearRecovery()
+        if (!cleared.ok) return Promise.resolve(cleared)
+        return Promise.resolve(failure('PLAN_RECOVERY_STALE', '方案已发生变化，请重新核对后再保存。', {
+          plan: plan ? cloneValue(plan) : null,
+          recovery: null
+        }))
+      }
+      const currentById = new Map(state.data.occurrences
+        .filter((item) => item.planId === record.planId)
+        .map((item) => [item.occurrenceId, item]))
+      const intendedIds = new Set(record.occurrences.map((item) => item.occurrenceId))
+      const reconciled = record.occurrences.map((intended) => {
+        const current = currentById.get(intended.occurrenceId)
+        if (!current) return intended
+        if (['completed', 'skipped'].includes(current.state) || current.revision >= intended.revision) return current
+        return intended
+      })
+      for (const current of currentById.values()) {
+        if (!intendedIds.has(current.occurrenceId) && ['completed', 'skipped'].includes(current.state)) reconciled.push(current)
+      }
+      const nextOccurrences = state.data.occurrences
+        .filter((item) => item.planId !== record.planId)
+        .concat(reconciled)
+      const occurrenceWrite = write(TREATMENT_PLAN_STORAGE_KEYS.occurrences, nextOccurrences)
+      if (!occurrenceWrite.ok) return Promise.resolve(partialFailure(record))
+      const recoveryClear = clearRecovery()
+      if (!recoveryClear.ok) return Promise.resolve(partialFailure(record))
+      return Promise.resolve(success({ plan: cloneValue(plan), occurrences: cloneValue(reconciled), recovered: true }))
     },
 
     getPlan(planId) {
@@ -339,6 +490,9 @@ function createLocalTreatmentPlanRepository(options = {}) {
     updatePlan(planId, input, expectedRevision, options = {}) {
       const consent = requireConsent()
       if (!consent.ok) return Promise.resolve(consent)
+      const pending = readRecovery()
+      if (!pending.ok) return Promise.resolve(pending)
+      if (pending.data) return Promise.resolve(pendingRecoveryFailure(pending.data))
       const state = readState()
       if (!state.ok) return Promise.resolve(state)
       const planIndex = state.data.plans.findIndex((item) => item.planId === planId)
@@ -363,19 +517,23 @@ function createLocalTreatmentPlanRepository(options = {}) {
       }
       const nextPlans = state.data.plans.slice()
       nextPlans[planIndex] = updatedPlan
-      const planWrite = write(TREATMENT_PLAN_STORAGE_KEYS.plans, nextPlans)
-      if (!planWrite.ok) return Promise.resolve(planWrite)
-      const partial = () => failure('PLAN_UPDATE_PARTIAL', '方案修改已保存，但日期安排还没有补齐。', {
-        plan: cloneValue(updatedPlan),
-        recovery: { kind: 'edit', planId, expectedRevision: updatedPlan.revision }
-      })
       const replacements = new Map([...preview.data.preserved, ...preview.data.cancelled].map((item) => [item.occurrenceId, item]))
       let nextOccurrences = state.data.occurrences.map((item) => replacements.get(item.occurrenceId) || item)
       const materialized = materializePlan(updatedPlan, nextOccurrences, today, today, addLocalDays(today, 89), false)
-      if (!materialized.ok) return Promise.resolve(partial())
+      if (!materialized.ok) return Promise.resolve(materialized)
       nextOccurrences = materialized.data.occurrences
+      const recovery = recoveryRecord('edit', updatedPlan, nextOccurrences, current)
+      const recoveryWrite = write(TREATMENT_PLAN_STORAGE_KEYS.recovery, recovery)
+      if (!recoveryWrite.ok) return Promise.resolve(recoveryWrite)
+      const planWrite = write(TREATMENT_PLAN_STORAGE_KEYS.plans, nextPlans)
+      if (!planWrite.ok) {
+        clearRecovery()
+        return Promise.resolve(planWrite)
+      }
       const occurrenceWrite = write(TREATMENT_PLAN_STORAGE_KEYS.occurrences, nextOccurrences)
-      return Promise.resolve(occurrenceWrite.ok ? success(cloneValue(updatedPlan)) : partial())
+      if (!occurrenceWrite.ok) return Promise.resolve(partialFailure(recovery))
+      const recoveryClear = clearRecovery()
+      return Promise.resolve(recoveryClear.ok ? success(cloneValue(updatedPlan)) : partialFailure(recovery))
     },
 
     setPlanStatus(planId, status, expectedRevision) {

@@ -152,6 +152,26 @@ test('preserves a future reschedule when an update changes only plan metadata', 
   assert.deepEqual(diff.data.added, [])
 })
 
+test('classifies a newly introduced occurrence on today as added', () => {
+  const originalInput = {
+    ...planInput,
+    startDate: '2026-08-05',
+    scheduleRule: { kind: 'daily' },
+    scheduleEnd: { kind: 'count', count: 1 }
+  }
+  const originalPlan = createTreatmentPlan(originalInput, {
+    now: 1000, planId: 'tpl_20260804_todayboundary'
+  }).data
+  const diff = previewPlanUpdate(originalPlan, [], {
+    ...originalInput,
+    startDate: '2026-08-04'
+  }, '2026-08-04')
+
+  assert.deepEqual(diff.data.added, [{
+    sequence: 1, plannedDate: '2026-08-04', scheduledDate: '2026-08-04'
+  }])
+})
+
 test('keeps the rescheduled occurrence and cancels the duplicate when a changed rule adopts its date', () => {
   const fourDateInput = {
     ...planInput,

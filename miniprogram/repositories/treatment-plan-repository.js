@@ -4,7 +4,8 @@ const { createLocalTreatmentPlanRepository } = require('./local-treatment-plan-r
 let singleton
 
 const PUBLIC_METHODS = Object.freeze([
-  'createPlan', 'getPlan', 'listPlans', 'previewPlanUpdate', 'updatePlan', 'setPlanStatus',
+  'createPlan', 'getPlan', 'listPlans', 'getPendingPlanRecovery', 'repairPlanWrite',
+  'previewPlanUpdate', 'updatePlan', 'setPlanStatus',
   'listOccurrences', 'getOccurrence', 'rescheduleOccurrence', 'setOccurrenceState',
   'completeOccurrence', 'reconcileCompletedEvents', 'getCelebrationState', 'markCelebrated',
   'clearLocalTreatmentPlanData'

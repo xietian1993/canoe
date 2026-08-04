@@ -222,6 +222,93 @@ test('cancels a duplicate original row when a changed rule adopts a rescheduled 
   assert.deepEqual(all.data.filter((item) => item.state === 'cancelled').map((item) => item.sequence), [2, 3, 4])
 })
 
+test('rule change replaces a moved row with one actionable occurrence on its planned date', async () => {
+  const { repo } = readyRepository()
+  const plan = (await repo.createPlan(validPlanInput({
+    scheduleEnd: { kind: 'count', count: 1 }
+  }), { today: '2026-08-03' })).data.plan
+  const original = (await repo.listOccurrences({ planId: plan.planId, today: '2026-08-03' })).data[0]
+  await repo.rescheduleOccurrence(original.occurrenceId, '2026-08-10', original.revision)
+  const nextInput = validPlanInput({
+    scheduleRule: { kind: 'explicit-dates', dates: ['2026-08-04'] },
+    scheduleEnd: undefined
+  })
+
+  const preview = await repo.previewPlanUpdate(plan.planId, nextInput, {
+    today: '2026-08-03', expectedRevision: plan.revision
+  })
+  assert.deepEqual(preview.data.added.map((item) => item.scheduledDate), ['2026-08-04'])
+  assert.deepEqual(preview.data.cancelled.map((item) => item.scheduledDate), ['2026-08-10'])
+  const updated = await repo.updatePlan(plan.planId, nextInput, plan.revision, { today: '2026-08-03' })
+  assert.equal(updated.ok, true)
+
+  const all = (await repo.listOccurrences({
+    planId: plan.planId, today: '2026-08-03', includeInactive: true
+  })).data
+  assert.deepEqual(all.filter((item) => item.state === 'pending').map((item) => item.scheduledDate), ['2026-08-04'])
+  assert.deepEqual(all.filter((item) => item.state === 'cancelled').map((item) => item.scheduledDate), ['2026-08-10'])
+})
+
+test('partial update repair converges to the same moved-row transition as normal save', async () => {
+  const flaky = createFlakyOccurrenceStorage({
+    'canoe:v1:consent': { accepted: true, version: 'v1', updatedAt: 1 }
+  })
+  const repo = repositoryWith(flaky.storage, Date.UTC(2026, 7, 3, 8, 0))
+  const plan = (await repo.createPlan(validPlanInput({
+    scheduleEnd: { kind: 'count', count: 1 }
+  }), { today: '2026-08-03' })).data.plan
+  const original = (await repo.listOccurrences({ planId: plan.planId, today: '2026-08-03' })).data[0]
+  await repo.rescheduleOccurrence(original.occurrenceId, '2026-08-10', original.revision)
+  const nextInput = validPlanInput({
+    scheduleRule: { kind: 'explicit-dates', dates: ['2026-08-04'] },
+    scheduleEnd: undefined
+  })
+  flaky.failNextOccurrenceWrite()
+
+  const partial = await repo.updatePlan(plan.planId, nextInput, plan.revision, { today: '2026-08-03' })
+  assert.equal(partial.error.code, 'PLAN_UPDATE_PARTIAL')
+  const recoveryRecord = flaky.get(TREATMENT_PLAN_STORAGE_KEYS.recovery)
+  assert.deepEqual(Object.keys(recoveryRecord).sort(), [
+    'createdAt', 'expectedRevision', 'kind', 'occurrences', 'plan', 'planId', 'schemaVersion'
+  ])
+  assert.equal(recoveryRecord.schemaVersion, 1)
+  const repaired = typeof repo.repairPlanWrite === 'function'
+    ? await repo.repairPlanWrite(partial.data.recovery)
+    : { ok: false }
+  assert.equal(repaired.ok, true)
+
+  const all = (await repo.listOccurrences({
+    planId: plan.planId, today: '2026-08-03', includeInactive: true
+  })).data
+  assert.deepEqual(all.filter((item) => item.state === 'pending').map((item) => item.scheduledDate), ['2026-08-04'])
+  assert.deepEqual(all.filter((item) => item.state === 'cancelled').map((item) => item.scheduledDate), ['2026-08-10'])
+  assert.equal(flaky.get(TREATMENT_PLAN_STORAGE_KEYS.recovery), undefined)
+})
+
+test('durable edit recovery safely converges after a status-only plan mutation', async () => {
+  const flaky = createFlakyOccurrenceStorage({
+    'canoe:v1:consent': { accepted: true, version: 'v1', updatedAt: 1 }
+  })
+  const repo = repositoryWith(flaky.storage)
+  const plan = (await repo.createPlan(validPlanInput(), { today: '2026-08-04' })).data.plan
+  flaky.failNextOccurrenceWrite()
+  const partial = await repo.updatePlan(plan.planId, validPlanInput({
+    scheduleEnd: { kind: 'count', count: 2 }
+  }), plan.revision, { today: '2026-08-04' })
+  assert.ok(flaky.get(TREATMENT_PLAN_STORAGE_KEYS.recovery))
+  const changed = await repo.setPlanStatus(plan.planId, 'paused', partial.data.recovery.expectedRevision)
+  assert.equal(changed.ok, true)
+
+  const repaired = typeof repo.repairPlanWrite === 'function'
+    ? await repo.repairPlanWrite(partial.data.recovery)
+    : { ok: false, error: { code: 'MISSING_REPAIR_API' } }
+  assert.equal(repaired.ok, true)
+  assert.equal(repaired.data.plan.revision, changed.data.revision)
+  assert.equal(repaired.data.plan.status, 'paused')
+  assert.deepEqual(repaired.data.occurrences.filter((item) => item.state === 'cancelled').map((item) => item.sequence), [3, 4])
+  assert.equal(flaky.get(TREATMENT_PLAN_STORAGE_KEYS.recovery), undefined)
+})
+
 test('materializes the relevant future edge of a broad history-to-future query', async () => {
   const { storage, repo } = readyRepository()
   const plan = (await repo.createPlan(validPlanInput({
@@ -297,9 +384,20 @@ test('stores acknowledged celebrations per plan and validates malformed local do
   assert.equal((await malformed.repo.listPlans()).error.code, 'STORAGE_READ_FAILED')
 })
 
-test('clear removes and verifies all three treatment plan keys', async () => {
+test('rejects a durable recovery document with unknown fields', async () => {
+  const { repo } = readyRepository({
+    'canoe:v1:treatment-plan-recovery': { schemaVersion: 1, unexpected: true }
+  })
+  const result = typeof repo.getPendingPlanRecovery === 'function'
+    ? await repo.getPendingPlanRecovery()
+    : { ok: false, error: { code: 'MISSING_RECOVERY_API' } }
+  assert.equal(result.error.code, 'STORAGE_READ_FAILED')
+})
+
+test('clear removes and verifies every treatment plan key including durable recovery', async () => {
   const { storage, repo } = readyRepository()
   await repo.createPlan(validPlanInput(), { today: '2026-08-04' })
+  storage.set(TREATMENT_PLAN_STORAGE_KEYS.recovery, { malformed: true })
   assert.deepEqual(await repo.clearLocalTreatmentPlanData(), { ok: true, data: null })
   for (const key of Object.values(TREATMENT_PLAN_STORAGE_KEYS)) assert.equal(storage.get(key), undefined)
 })

@@ -150,9 +150,10 @@ test('page renders exactly four decisions, accessible controls and static-only p
   assert.doesNotMatch(wxss, /width:\s*min\(/)
 
   for (const label of ['治疗类型', '当前状态', '周期模板', '自定义规则', '结束方式']) {
-    assert.match(wxml, new RegExp(`role="radiogroup" aria-label="${label}"[\\s\\S]*?role="radio"[\\s\\S]*?aria-checked=`))
+    assert.match(wxml, new RegExp(`aria-role="radiogroup" aria-label="${label}"[\\s\\S]*?aria-role="radio"[\\s\\S]*?aria-checked=`))
   }
-  assert.match(wxml, /role="group" aria-label="每周日期"[\s\S]*?role="checkbox"[\s\S]*?aria-checked=/)
+  assert.match(wxml, /aria-role="group" aria-label="每周日期"[\s\S]*?aria-role="checkbox"[\s\S]*?aria-checked=/)
+  assert.doesNotMatch(wxml, /\srole="(?:radiogroup|radio|group|checkbox)"/)
   assert.ok((wxml.match(/treatment-plan-editor__selected">已选/g) || []).length >= 6)
   assert.ok(wxml.indexOf('class="treatment-plan-editor__changes"') > wxml.indexOf('step === 4'))
 })
@@ -209,12 +210,11 @@ test('page exposes a repair action for partial success and navigates only after 
       error: { code: 'PLAN_CREATE_PARTIAL', message: '方案已保存，但日期安排还没有补齐。' },
       data: { plan, recovery: { kind: 'create', planId: plan.planId, expectedRevision: 1 } }
     }),
-    getPlan: async () => ({ ok: true, data: plan }),
-    listOccurrences: async () => {
+    repairPlanWrite: async () => {
       occurrenceCalls += 1
       return occurrenceCalls === 1
         ? { ok: false, error: { code: 'STORAGE_WRITE_FAILED', message: '写入失败' } }
-        : { ok: true, data: [] }
+        : { ok: true, data: { plan, occurrences: [], recovered: true } }
     }
   }
   const definition = createTreatmentPlanEditorPageDefinition({
@@ -297,6 +297,103 @@ test('create partial-write retry repairs the persisted plan without creating a d
   assert.equal(retried.ok, true)
   assert.equal(retried.data.plan.planId, first.data.plan.planId)
   assert.equal(flaky.get(TREATMENT_PLAN_STORAGE_KEYS.plans).length, 1)
+})
+
+test('a reloaded editor discovers durable create recovery and repairs the same plan', async () => {
+  const flaky = controlledOccurrenceStorage()
+  const repository = createLocalTreatmentPlanRepository({
+    storage: flaky.storage,
+    now: () => Date.UTC(2026, 7, 4, 8, 0),
+    randomText: () => 'reloadpartial1'
+  })
+  flaky.failOccurrenceWrites(2)
+  const firstController = createTreatmentPlanEditorController({ repository, today: () => '2026-08-04' })
+  const partial = await firstController.save(VALID_INPUT, { completedCount: 3 })
+  assert.equal(partial.error.code, 'PLAN_MATERIALIZATION_PENDING')
+  assert.ok(flaky.get(TREATMENT_PLAN_STORAGE_KEYS.recovery))
+
+  const reloaded = await createTreatmentPlanEditorController({ repository, today: () => '2026-08-04' }).load({})
+  assert.equal(reloaded.ok, true)
+  assert.equal(reloaded.data.mode, 'edit')
+  assert.equal(reloaded.data.planId, partial.data.plan.planId)
+  assert.equal(flaky.get(TREATMENT_PLAN_STORAGE_KEYS.plans).length, 1)
+  assert.equal(flaky.get(TREATMENT_PLAN_STORAGE_KEYS.recovery), undefined)
+})
+
+test('stale recovery refreshes the canonical edit and no longer blocks Previous', async () => {
+  const canonical = {
+    planId: 'tpl_20260804_stalerecovery',
+    revision: 3,
+    stageId: 'radio-chemo-adjuvant',
+    treatmentType: 'chemotherapy',
+    planStateAtCreation: 'not-started',
+    startDate: '2026-08-04',
+    scheduleRule: { kind: 'daily' },
+    scheduleEnd: { kind: 'count', count: 2 },
+    title: '别人已修改',
+    status: 'paused'
+  }
+  const repository = {
+    repairPlanWrite: async () => ({
+      ok: false,
+      error: { code: 'PLAN_RECOVERY_STALE', message: '方案已发生变化，请重新核对。' },
+      data: { plan: canonical }
+    })
+  }
+  const definition = createTreatmentPlanEditorPageDefinition({
+    getTreatmentPlanRepository: () => repository,
+    today: () => '2026-08-04'
+  })
+  const recovery = { kind: 'edit', planId: canonical.planId, expectedRevision: 2 }
+  const page = pageFor(definition, {
+    viewState: 'ready',
+    mode: 'edit',
+    planId: canonical.planId,
+    expectedRevision: 1,
+    step: 4,
+    preview: { input: VALID_INPUT, expectedRevision: 1 },
+    saveRecovery: recovery
+  })
+
+  const result = await definition.onSave.call(page)
+  assert.equal(result.error.code, 'PLAN_RECOVERY_STALE')
+  assert.equal(page.data.saveRecovery, null)
+  assert.equal(page.data.expectedRevision, 3)
+  assert.equal(page.data.draft.title, '别人已修改')
+  assert.equal(page.data.step, 3)
+  definition.onPrevious.call(page)
+  assert.equal(page.data.step, 2)
+})
+
+test('stale recovery without a remaining plan clears the token and returns to editable input', async () => {
+  const repository = {
+    repairPlanWrite: async () => ({
+      ok: false,
+      error: { code: 'PLAN_RECOVERY_STALE', message: '原方案已不存在，请重新核对。' },
+      data: { plan: null, recovery: null }
+    })
+  }
+  const definition = createTreatmentPlanEditorPageDefinition({
+    getTreatmentPlanRepository: () => repository,
+    today: () => '2026-08-04'
+  })
+  const page = pageFor(definition, {
+    viewState: 'ready',
+    mode: 'edit',
+    planId: 'tpl_20260804_missingplan',
+    step: 4,
+    preview: { input: VALID_INPUT, expectedRevision: 2 },
+    saveRecovery: { kind: 'edit', planId: 'tpl_20260804_missingplan', expectedRevision: 2 }
+  })
+
+  const result = await definition.onSave.call(page)
+  assert.equal(result.error.code, 'PLAN_RECOVERY_STALE')
+  assert.equal(page.data.saveRecovery, null)
+  assert.equal(page.data.preview, null)
+  assert.equal(page.data.mode, 'create')
+  assert.equal(page.data.step, 3)
+  definition.onPrevious.call(page)
+  assert.equal(page.data.step, 2)
 })
 
 test('edit partial-write retry repairs the saved revision without issuing a stale update', async () => {

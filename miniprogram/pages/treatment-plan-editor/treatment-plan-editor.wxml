@@ -20,16 +20,16 @@
     <view wx:if="{{step === 1}}" class="treatment-plan-editor__step">
       <text class="treatment-plan-editor__step-title">1. 选择治疗类型与当前状态</text>
       <text class="treatment-plan-editor__label">治疗类型</text>
-      <view class="treatment-plan-editor__choice-grid" role="radiogroup" aria-label="治疗类型">
-        <button wx:for="{{treatmentTypeOptions}}" wx:key="id" class="treatment-plan-editor__choice {{draft.treatmentType === item.id ? 'treatment-plan-editor__choice--active' : ''}}" data-type="{{item.id}}" bindtap="onTreatmentTypeSelect" role="radio" aria-checked="{{draft.treatmentType === item.id}}" aria-label="{{item.label}}：{{item.hint}}">
+      <view class="treatment-plan-editor__choice-grid" aria-role="radiogroup" aria-label="治疗类型">
+        <button wx:for="{{treatmentTypeOptions}}" wx:key="id" class="treatment-plan-editor__choice {{draft.treatmentType === item.id ? 'treatment-plan-editor__choice--active' : ''}}" data-type="{{item.id}}" bindtap="onTreatmentTypeSelect" aria-role="radio" aria-checked="{{draft.treatmentType === item.id}}" aria-label="{{item.label}}：{{item.hint}}">
           <text class="treatment-plan-editor__choice-title">{{item.label}}</text>
           <text class="treatment-plan-editor__choice-hint">{{item.hint}}</text>
           <text wx:if="{{draft.treatmentType === item.id}}" class="treatment-plan-editor__selected">已选</text>
         </button>
       </view>
       <text class="treatment-plan-editor__label">当前状态</text>
-      <view class="treatment-plan-editor__choice-grid" role="radiogroup" aria-label="当前状态">
-        <button wx:for="{{planStateOptions}}" wx:key="id" class="treatment-plan-editor__choice {{draft.planStateAtCreation === item.id ? 'treatment-plan-editor__choice--active' : ''}}" data-state="{{item.id}}" bindtap="onPlanStateSelect" role="radio" aria-checked="{{draft.planStateAtCreation === item.id}}" aria-label="{{item.label}}：{{item.hint}}">
+      <view class="treatment-plan-editor__choice-grid" aria-role="radiogroup" aria-label="当前状态">
+        <button wx:for="{{planStateOptions}}" wx:key="id" class="treatment-plan-editor__choice {{draft.planStateAtCreation === item.id ? 'treatment-plan-editor__choice--active' : ''}}" data-state="{{item.id}}" bindtap="onPlanStateSelect" aria-role="radio" aria-checked="{{draft.planStateAtCreation === item.id}}" aria-label="{{item.label}}：{{item.hint}}">
           <text class="treatment-plan-editor__choice-title">{{item.label}}</text>
           <text class="treatment-plan-editor__choice-hint">{{item.hint}}</text>
           <text wx:if="{{draft.planStateAtCreation === item.id}}" class="treatment-plan-editor__selected">已选</text>
@@ -40,8 +40,8 @@
     <view wx:elif="{{step === 2}}" class="treatment-plan-editor__step">
       <text class="treatment-plan-editor__step-title">2. 选择周期模板或自定义规则</text>
       <text class="treatment-plan-editor__support">这些只是录入捷径，不会根据个人信息自动选中。</text>
-      <view class="treatment-plan-editor__choice-grid" role="radiogroup" aria-label="周期模板">
-        <button wx:for="{{templates}}" wx:key="id" class="treatment-plan-editor__choice {{draft.templateId === item.id ? 'treatment-plan-editor__choice--active' : ''}}" data-template-id="{{item.id}}" bindtap="onTemplateSelect" role="radio" aria-checked="{{draft.templateId === item.id}}">
+      <view class="treatment-plan-editor__choice-grid" aria-role="radiogroup" aria-label="周期模板">
+        <button wx:for="{{templates}}" wx:key="id" class="treatment-plan-editor__choice {{draft.templateId === item.id ? 'treatment-plan-editor__choice--active' : ''}}" data-template-id="{{item.id}}" bindtap="onTemplateSelect" aria-role="radio" aria-checked="{{draft.templateId === item.id}}">
           <text class="treatment-plan-editor__choice-title">{{item.label}}</text>
           <text class="treatment-plan-editor__choice-hint">{{item.hint}}</text>
           <text wx:if="{{draft.templateId === item.id}}" class="treatment-plan-editor__selected">已选</text>
@@ -49,8 +49,8 @@
       </view>
       <view wx:if="{{draft.customRule}}" class="treatment-plan-editor__custom">
         <text class="treatment-plan-editor__label">自定义规则类型</text>
-        <view class="treatment-plan-editor__chips" role="radiogroup" aria-label="自定义规则">
-          <button wx:for="{{availableCustomRuleOptions}}" wx:key="id" class="treatment-plan-editor__chip {{draft.scheduleRule.kind === item.id ? 'treatment-plan-editor__chip--active' : ''}}" data-kind="{{item.id}}" bindtap="onCustomRuleKindSelect" role="radio" aria-checked="{{draft.scheduleRule.kind === item.id}}">
+        <view class="treatment-plan-editor__chips" aria-role="radiogroup" aria-label="自定义规则">
+          <button wx:for="{{availableCustomRuleOptions}}" wx:key="id" class="treatment-plan-editor__chip {{draft.scheduleRule.kind === item.id ? 'treatment-plan-editor__chip--active' : ''}}" data-kind="{{item.id}}" bindtap="onCustomRuleKindSelect" aria-role="radio" aria-checked="{{draft.scheduleRule.kind === item.id}}">
             <text>{{item.label}}</text><text wx:if="{{draft.scheduleRule.kind === item.id}}" class="treatment-plan-editor__selected">已选</text>
           </button>
         </view>
@@ -61,8 +61,8 @@
       </view>
       <view wx:if="{{draft.scheduleRule.kind === 'weekdays'}}" class="treatment-plan-editor__field">
         <text class="treatment-plan-editor__label">每周哪些天</text>
-        <view class="treatment-plan-editor__chips" role="group" aria-label="每周日期">
-          <button wx:for="{{weekdayOptions}}" wx:key="id" class="treatment-plan-editor__chip {{item.selected ? 'treatment-plan-editor__chip--active' : ''}}" data-weekday="{{item.id}}" bindtap="onWeekdayToggle" role="checkbox" aria-checked="{{item.selected}}">
+        <view class="treatment-plan-editor__chips" aria-role="group" aria-label="每周日期">
+          <button wx:for="{{weekdayOptions}}" wx:key="id" class="treatment-plan-editor__chip {{item.selected ? 'treatment-plan-editor__chip--active' : ''}}" data-weekday="{{item.id}}" bindtap="onWeekdayToggle" aria-role="checkbox" aria-checked="{{item.selected}}">
             <text>{{item.label}}</text><text wx:if="{{item.selected}}" class="treatment-plan-editor__selected">已选</text>
           </button>
         </view>
@@ -88,10 +88,10 @@
 
       <view wx:else class="treatment-plan-editor__field">
         <text class="treatment-plan-editor__label">计划次数或结束日期</text>
-        <view class="treatment-plan-editor__chips" role="radiogroup" aria-label="结束方式">
-          <button class="treatment-plan-editor__chip {{draft.scheduleEndMode === 'count' ? 'treatment-plan-editor__chip--active' : ''}}" data-mode="count" bindtap="onScheduleEndModeSelect" role="radio" aria-checked="{{draft.scheduleEndMode === 'count'}}">计划次数<text wx:if="{{draft.scheduleEndMode === 'count'}}" class="treatment-plan-editor__selected">已选</text></button>
-          <button class="treatment-plan-editor__chip {{draft.scheduleEndMode === 'end-date' ? 'treatment-plan-editor__chip--active' : ''}}" data-mode="end-date" bindtap="onScheduleEndModeSelect" role="radio" aria-checked="{{draft.scheduleEndMode === 'end-date'}}">结束日期<text wx:if="{{draft.scheduleEndMode === 'end-date'}}" class="treatment-plan-editor__selected">已选</text></button>
-          <button wx:if="{{draft.scheduleRule.kind === 'weekdays'}}" class="treatment-plan-editor__chip {{draft.scheduleEndMode === 'weeks' ? 'treatment-plan-editor__chip--active' : ''}}" data-mode="weeks" bindtap="onScheduleEndModeSelect" role="radio" aria-checked="{{draft.scheduleEndMode === 'weeks'}}">持续周数<text wx:if="{{draft.scheduleEndMode === 'weeks'}}" class="treatment-plan-editor__selected">已选</text></button>
+        <view class="treatment-plan-editor__chips" aria-role="radiogroup" aria-label="结束方式">
+          <button class="treatment-plan-editor__chip {{draft.scheduleEndMode === 'count' ? 'treatment-plan-editor__chip--active' : ''}}" data-mode="count" bindtap="onScheduleEndModeSelect" aria-role="radio" aria-checked="{{draft.scheduleEndMode === 'count'}}">计划次数<text wx:if="{{draft.scheduleEndMode === 'count'}}" class="treatment-plan-editor__selected">已选</text></button>
+          <button class="treatment-plan-editor__chip {{draft.scheduleEndMode === 'end-date' ? 'treatment-plan-editor__chip--active' : ''}}" data-mode="end-date" bindtap="onScheduleEndModeSelect" aria-role="radio" aria-checked="{{draft.scheduleEndMode === 'end-date'}}">结束日期<text wx:if="{{draft.scheduleEndMode === 'end-date'}}" class="treatment-plan-editor__selected">已选</text></button>
+          <button wx:if="{{draft.scheduleRule.kind === 'weekdays'}}" class="treatment-plan-editor__chip {{draft.scheduleEndMode === 'weeks' ? 'treatment-plan-editor__chip--active' : ''}}" data-mode="weeks" bindtap="onScheduleEndModeSelect" aria-role="radio" aria-checked="{{draft.scheduleEndMode === 'weeks'}}">持续周数<text wx:if="{{draft.scheduleEndMode === 'weeks'}}" class="treatment-plan-editor__selected">已选</text></button>
         </view>
         <input wx:if="{{draft.scheduleEndMode === 'count'}}" class="treatment-plan-editor__input" type="number" value="{{draft.scheduleCount}}" placeholder="填写计划次数" bindinput="onScheduleCountInput" />
         <picker wx:elif="{{draft.scheduleEndMode === 'end-date'}}" mode="date" value="{{draft.endDate}}" start="{{draft.startDate}}" bindchange="onEndDateChange">
