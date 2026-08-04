@@ -9,6 +9,7 @@ test('native shell declares onboarding and valid miniprogramRoot', () => {
   assert.equal(result.ok, true, result.errors.join('\n'))
   assert.equal(result.pages.includes('pages/onboarding/onboarding'), true)
   assert.equal(result.pages.includes('pages/treatment-plan-editor/treatment-plan-editor'), true)
+  assert.equal(result.pages.includes('pages/treatment-plan-history/treatment-plan-history'), true)
   assert.equal(result.pages.includes('pages/treatment-plan-list/treatment-plan-list'), true)
   assert.equal(result.pages.includes('pages/treatment-reminder/treatment-reminder'), true)
   assert.equal(result.pages.includes('pages/treatment-reminder-detail/treatment-reminder-detail'), true)

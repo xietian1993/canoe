@@ -34,6 +34,7 @@ const EXPECTED_PAGES = [
   'pages/treatment-reminder/treatment-reminder',
   'pages/treatment-reminder-detail/treatment-reminder-detail',
   'pages/treatment-plan-editor/treatment-plan-editor',
+  'pages/treatment-plan-history/treatment-plan-history',
   'pages/treatment-plan-list/treatment-plan-list',
   'pages/science-article/science-article'
 ]

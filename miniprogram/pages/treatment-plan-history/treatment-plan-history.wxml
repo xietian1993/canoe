@@ -1,0 +1,92 @@
+<view class="treatment-plan-history {{fontSizeClass}}">
+  <image class="treatment-plan-history__botanical" src="/assets/botanicals/corner-sage.png" mode="aspectFit" />
+
+  <view wx:if="{{viewState === 'loading'}}" class="treatment-plan-history__loading" role="status">正在读取待核对日期…</view>
+
+  <view wx:elif="{{viewState === 'error'}}" class="treatment-plan-history__state" role="alert">
+    <text class="treatment-plan-history__state-title">历史日期暂时没有打开</text>
+    <text class="treatment-plan-history__copy">{{inlineError}}</text>
+    <button class="treatment-plan-history__primary" bindtap="onRetry">重新加载</button>
+  </view>
+
+  <block wx:else>
+    <view class="treatment-plan-history__header">
+      <text class="treatment-plan-history__eyebrow">治疗方案 · 本机核对</text>
+      <text class="treatment-plan-history__title">历史日期核对</text>
+      <text class="treatment-plan-history__plan-title">{{planTitle}}</text>
+      <text class="treatment-plan-history__copy">这些日期是按你填写的规则推算的，现在都还没有标记为已完成。请按实际情况逐项确认。</text>
+      <text wx:if="{{completedCountHint > 0}}" class="treatment-plan-history__hint">你之前填写“截至今天已完成 {{completedCountHint}} 次”，这里仍需选择准确日期，不会自动勾选。</text>
+    </view>
+
+    <view wx:if="{{rows.length === 0}}" class="treatment-plan-history__state" role="status">
+      <text class="treatment-plan-history__state-title">{{planCompleted ? '历史日期已全部核对' : '没有待核对的历史日期'}}</text>
+      <text class="treatment-plan-history__copy">已完成、跳过和取消的历史都会继续保留在本机。</text>
+    </view>
+
+    <block wx:else>
+      <button class="treatment-plan-history__select-all {{allSelected ? 'treatment-plan-history__select-all--selected' : ''}}" bindtap="onToggleAll" aria-role="checkbox" aria-checked="{{allSelected}}">
+        <text>选择全部推算日期</text>
+        <text class="treatment-plan-history__selection-state">{{allSelected ? '已全选' : '已选 ' + selectedCount + ' 条'}}</text>
+      </button>
+
+      <view wx:for="{{rows}}" wx:key="occurrenceId" class="treatment-plan-history__row {{item.selected ? 'treatment-plan-history__row--selected' : ''}}">
+        <view class="treatment-plan-history__row-heading">
+          <view class="treatment-plan-history__row-copy">
+            <text class="treatment-plan-history__sequence">{{item.sequenceLabel}}</text>
+            <text class="treatment-plan-history__state-label">状态：{{item.stateLabel}} · {{item.decisionLabel}}</text>
+          </view>
+          <button class="treatment-plan-history__checkbox" data-occurrence-id="{{item.occurrenceId}}" bindtap="onToggleRow" aria-role="checkbox" aria-checked="{{item.selected}}" aria-label="{{item.sequenceLabel}}，确认已完成">
+            {{item.selected ? '已选' : '选择'}}
+          </button>
+        </view>
+
+        <view class="treatment-plan-history__dates">
+          <view class="treatment-plan-history__date-field">
+            <text class="treatment-plan-history__label">计划日期</text>
+            <text class="treatment-plan-history__date-value">{{item.plannedDate}}</text>
+          </view>
+          <view class="treatment-plan-history__date-field">
+            <text class="treatment-plan-history__label">实际日期</text>
+            <picker mode="date" value="{{item.actualDate}}" end="{{today}}" data-occurrence-id="{{item.occurrenceId}}" bindchange="onActualDateChange">
+              <view class="treatment-plan-history__date-picker" aria-label="{{item.sequenceLabel}}的实际日期 {{item.actualDate}}">{{item.actualDate}} · 点击修改</view>
+            </picker>
+            <text wx:if="{{item.dateError}}" class="treatment-plan-history__row-error" role="alert">{{item.dateError}}</text>
+          </view>
+        </view>
+
+        <view class="treatment-plan-history__decisions" aria-role="radiogroup" aria-label="{{item.sequenceLabel}}的其他处理方式">
+          <button class="treatment-plan-history__decision {{item.decision === 'skipped' ? 'treatment-plan-history__decision--selected' : ''}}" data-occurrence-id="{{item.occurrenceId}}" data-decision="skipped" bindtap="onDecisionSelect" aria-role="radio" aria-checked="{{item.decision === 'skipped'}}">跳过</button>
+          <button class="treatment-plan-history__decision {{item.decision === 'cancelled' ? 'treatment-plan-history__decision--selected' : ''}}" data-occurrence-id="{{item.occurrenceId}}" data-decision="cancelled" bindtap="onDecisionSelect" aria-role="radio" aria-checked="{{item.decision === 'cancelled'}}">取消</button>
+          <button class="treatment-plan-history__decision {{item.decision === 'needs-review' ? 'treatment-plan-history__decision--selected' : ''}}" data-occurrence-id="{{item.occurrenceId}}" data-decision="needs-review" bindtap="onDecisionSelect" aria-role="radio" aria-checked="{{item.decision === 'needs-review'}}">保留待补记</button>
+        </view>
+      </view>
+
+      <text wx:if="{{inlineError}}" class="treatment-plan-history__error" role="alert">{{inlineError}}</text>
+      <view class="treatment-plan-history__sticky-actions">
+        <text class="treatment-plan-history__count">已选 {{selectedCount}} 个日期，提交前会再确认记录数量。</text>
+        <button class="treatment-plan-history__primary" disabled="{{isSubmitting}}" bindtap="onReviewSubmit">核对并继续</button>
+      </view>
+    </block>
+
+    <view wx:if="{{feedback}}" class="treatment-plan-history__summary" role="status">
+      <text class="treatment-plan-history__summary-title">已经帮你整理好了</text>
+      <text class="treatment-plan-history__copy">{{feedback.text}}</text>
+      <text wx:if="{{failedDates.length > 0}}" class="treatment-plan-history__failure-title">这些日期可以保留选中后重试：</text>
+      <text wx:for="{{failedDates}}" wx:key="*this" class="treatment-plan-history__failure-date">{{item}}</text>
+    </view>
+
+    <button class="treatment-plan-history__secondary" disabled="{{isSubmitting}}" bindtap="onDone">返回方案管理</button>
+  </block>
+
+  <view wx:if="{{confirmationVisible}}" class="treatment-plan-history__dialog-mask">
+    <view class="treatment-plan-history__dialog" role="dialog" aria-label="确认历史补记数量">
+      <text class="treatment-plan-history__dialog-title">确认本次核对</text>
+      <text class="treatment-plan-history__dialog-count">本次将创建 {{confirmationCount}} 条历史健康记录</text>
+      <text class="treatment-plan-history__copy">{{confirmationCopy}}跳过、取消和保留待补记不会创建健康记录，也不会播放庆祝动画。</text>
+      <view class="treatment-plan-history__dialog-actions">
+        <button class="treatment-plan-history__secondary" disabled="{{isSubmitting}}" bindtap="onCancelConfirmation">返回核对</button>
+        <button class="treatment-plan-history__primary" loading="{{isSubmitting}}" disabled="{{isSubmitting}}" bindtap="onConfirmSubmit">确认提交</button>
+      </view>
+    </view>
+  </view>
+</view>
