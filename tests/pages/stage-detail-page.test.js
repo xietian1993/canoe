@@ -6,6 +6,8 @@ const path = require('node:path')
 const {
   PLAN_EDITOR_ROUTE,
   PLAN_LIST_ROUTE,
+  TREATMENT_PLAN_ENTRY_QUEUE_KEY,
+  clearTreatmentPlanEntryQueue,
   createStageDetailPageDefinition
 } = require('../../miniprogram/pages/stage-detail/stage-detail')
 
@@ -18,6 +20,18 @@ function pageFor(definition) {
     ...definition,
     data: JSON.parse(JSON.stringify(definition.data)),
     setData(patch) { Object.assign(this.data, patch) }
+  }
+}
+
+function memoryQueueStorage() {
+  const values = new Map()
+  return {
+    storage: {
+      get: (key) => values.get(key),
+      set: (key, value) => values.set(key, JSON.parse(JSON.stringify(value))),
+      remove: (key) => values.delete(key)
+    },
+    values
   }
 }
 
@@ -63,8 +77,11 @@ test('other stages never show subtype setup and repository failures preserve rea
 test('multi-select queues independent editor routes and offers the next type only after a save', async () => {
   const routes = []
   let plans = []
+  const { storage } = memoryQueueStorage()
   const page = pageFor(createStageDetailPageDefinition({
     listPlans: async () => ({ ok: true, data: plans }),
+    queueStorage: storage,
+    now: () => 1000,
     navigateTo: ({ url }) => {
       routes.push(url)
       return true
@@ -90,6 +107,84 @@ test('multi-select queues independent editor routes and offers the next type onl
   page.onSkipRemainingTreatmentPlans()
   assert.deepEqual(page.data.pendingTreatmentTypes, [])
   assert.equal(page.data.viewState, 'ready')
+})
+
+test('saved subtype queue survives page reconstruction and offers the next independent type', async () => {
+  const { storage, values } = memoryQueueStorage()
+  const routes = []
+  let plans = []
+  const dependencies = {
+    listPlans: async () => ({ ok: true, data: plans }),
+    queueStorage: storage,
+    now: () => 1000,
+    navigateTo: ({ url }) => { routes.push(url); return true }
+  }
+  const firstPage = pageFor(createStageDetailPageDefinition(dependencies))
+  await firstPage.loadStage('radio-chemo-adjuvant')
+  firstPage.onOpenTreatmentTypeSheet()
+  firstPage.onTreatmentTypeToggle({ currentTarget: { dataset: { treatmentType: 'chemotherapy' } } })
+  firstPage.onTreatmentTypeToggle({ currentTarget: { dataset: { treatmentType: 'radiotherapy' } } })
+  await firstPage.onStartSelectedTreatmentPlans()
+  assert.equal(values.get(TREATMENT_PLAN_ENTRY_QUEUE_KEY).phase, 'awaiting-save')
+
+  plans = [{ planId: 'tpl_20260804_reloaded1', treatmentType: 'chemotherapy' }]
+  const reconstructed = pageFor(createStageDetailPageDefinition(dependencies))
+  await reconstructed.loadStage('radio-chemo-adjuvant')
+  assert.equal(reconstructed.data.nextTreatmentType, 'radiotherapy')
+  assert.equal(reconstructed.data.nextTreatmentTypeLabel, '放疗')
+  assert.equal(values.get(TREATMENT_PLAN_ENTRY_QUEUE_KEY).phase, 'offer-next')
+
+  reconstructed.onSkipRemainingTreatmentPlans()
+  assert.equal(values.has(TREATMENT_PLAN_ENTRY_QUEUE_KEY), false)
+})
+
+test('corrupt or stage-mismatched subtype queues fail closed and expose a verified clear contract', async () => {
+  const { storage, values } = memoryQueueStorage()
+  values.set(TREATMENT_PLAN_ENTRY_QUEUE_KEY, { schemaVersion: 1, unexpected: true })
+  const radioPage = pageFor(createStageDetailPageDefinition({
+    listPlans: async () => ({ ok: true, data: [] }),
+    queueStorage: storage,
+    now: () => 1000
+  }))
+  await radioPage.loadStage('radio-chemo-adjuvant')
+  assert.equal(radioPage.data.viewState, 'ready')
+  assert.equal(radioPage.data.nextTreatmentType, '')
+  assert.equal(values.has(TREATMENT_PLAN_ENTRY_QUEUE_KEY), false)
+
+  values.set(TREATMENT_PLAN_ENTRY_QUEUE_KEY, {
+    schemaVersion: 1,
+    stageId: 'radio-chemo-adjuvant',
+    phase: 'offer-next',
+    remainingTypes: ['radiotherapy'],
+    awaitingType: null,
+    baselinePlanIds: ['tpl_20260804_oldqueue'],
+    updatedAt: 1000
+  })
+  const otherStage = pageFor(createStageDetailPageDefinition({ queueStorage: storage, now: () => 1000 }))
+  await otherStage.loadStage('surgery-recovery')
+  assert.equal(values.has(TREATMENT_PLAN_ENTRY_QUEUE_KEY), false)
+
+  values.set(TREATMENT_PLAN_ENTRY_QUEUE_KEY, {
+    schemaVersion: 1,
+    stageId: 'radio-chemo-adjuvant',
+    phase: 'offer-next',
+    remainingTypes: ['radiotherapy'],
+    awaitingType: null,
+    baselinePlanIds: [],
+    updatedAt: 1
+  })
+  const expiredPage = pageFor(createStageDetailPageDefinition({
+    listPlans: async () => ({ ok: true, data: [] }),
+    queueStorage: storage,
+    now: () => 8 * 24 * 60 * 60 * 1000
+  }))
+  await expiredPage.loadStage('radio-chemo-adjuvant')
+  assert.equal(expiredPage.data.nextTreatmentType, '')
+  assert.equal(values.has(TREATMENT_PLAN_ENTRY_QUEUE_KEY), false)
+
+  values.set(TREATMENT_PLAN_ENTRY_QUEUE_KEY, { stale: true })
+  assert.deepEqual(clearTreatmentPlanEntryQueue(storage), { ok: true, data: null })
+  assert.equal(values.has(TREATMENT_PLAN_ENTRY_QUEUE_KEY), false)
 })
 
 test('stage plan entry exposes accessible multi-select state and management routes', () => {

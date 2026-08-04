@@ -6,6 +6,7 @@ const { getTreatmentPlanRepository } = require('../../repositories/treatment-pla
 
 const PLAN_EDITOR_ROUTE = '/pages/treatment-plan-editor/treatment-plan-editor'
 const CALENDAR_ROUTE = '/pages/treatment-calendar/treatment-calendar'
+const STATUS_PREVIEW_DATE_LIMIT = 90
 
 const STATUS_LABELS = Object.freeze({
   active: '进行中',
@@ -57,6 +58,11 @@ function presentPlanCard(plan, occurrences = [], today = currentLocalDate()) {
   const schedule = buildSchedule(plan)
   const totalCount = schedule.ok ? schedule.data.totalCount : relevant.length
   const completedCount = relevant.filter((item) => item.state === 'completed').length
+  const progressOverflow = completedCount > totalCount
+  const progressLabel = progressOverflow
+    ? `已记录 ${completedCount} 次 · 当前方案共 ${totalCount} 次`
+    : `第 ${completedCount} / ${totalCount} 次`
+  const progressAriaLabel = `已记录 ${completedCount} 次，当前方案共 ${totalCount} 次`
   const next = relevant
     .filter((item) => ['pending', 'needs-review'].includes(item.state) && item.scheduledDate >= today)
     .sort((left, right) => left.scheduledDate.localeCompare(right.scheduledDate) || left.sequence - right.sequence)[0]
@@ -72,12 +78,74 @@ function presentPlanCard(plan, occurrences = [], today = currentLocalDate()) {
     nextDateLabel: next ? `下一次：${next.scheduledDate}` : '暂无未来待核对日期',
     completedCount,
     totalCount,
-    progressLabel: `第 ${completedCount} / ${totalCount} 次`,
+    progressLabel,
+    progressAriaLabel,
     canPause: plan.status === 'active',
     canResume: plan.status === 'paused',
     canEdit: ['active', 'paused'].includes(plan.status),
     canArchive: ['active', 'paused'].includes(plan.status)
   }
+}
+
+function fnv1a(value) {
+  let hash = 2166136261
+  for (const character of value) {
+    hash ^= character.codePointAt(0)
+    hash = Math.imul(hash, 16777619)
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+function statusPreviewToken(plan, occurrences, today) {
+  const relevant = occurrences
+    .filter((item) => item.planId === plan.planId && (item.plannedDate >= today || item.scheduledDate >= today))
+    .sort((left, right) => left.occurrenceId.localeCompare(right.occurrenceId))
+    .map((item) => [item.occurrenceId, item.revision, item.state, item.plannedDate, item.scheduledDate])
+  const serialized = JSON.stringify({
+    plan: [
+      plan.planId, plan.revision, plan.status, plan.startDate,
+      plan.scheduleRule, plan.scheduleEnd
+    ],
+    occurrences: relevant
+  })
+  return `${fnv1a(`0|${serialized}`)}${fnv1a(`1|${serialized}`)}`
+}
+
+function fullAffectedDates(plan, occurrences, today) {
+  const schedule = buildSchedule(plan)
+  if (!schedule.ok) return schedule
+  const relevant = occurrences.filter((item) => item.planId === plan.planId)
+  const byPlannedDate = new Map()
+  const byScheduledDate = new Map()
+  for (const occurrence of relevant) {
+    if (!byPlannedDate.has(occurrence.plannedDate)) byPlannedDate.set(occurrence.plannedDate, [])
+    if (!byScheduledDate.has(occurrence.scheduledDate)) byScheduledDate.set(occurrence.scheduledDate, [])
+    byPlannedDate.get(occurrence.plannedDate).push(occurrence)
+    byScheduledDate.get(occurrence.scheduledDate).push(occurrence)
+  }
+  const logicalFutureDates = schedule.data.dates.filter((date) => date >= today)
+  const logicalFutureSet = new Set(logicalFutureDates)
+  const affected = []
+  for (const date of logicalFutureDates) {
+    const candidates = byPlannedDate.get(date) || byScheduledDate.get(date) || []
+    if (!candidates.length) {
+      affected.push(date)
+      continue
+    }
+    for (const occurrence of candidates) {
+      if (['pending', 'needs-review'].includes(occurrence.state) && occurrence.scheduledDate >= today) {
+        affected.push(occurrence.scheduledDate)
+      }
+    }
+  }
+  for (const occurrence of relevant) {
+    if (
+      ['pending', 'needs-review'].includes(occurrence.state)
+      && occurrence.scheduledDate >= today
+      && !logicalFutureSet.has(occurrence.plannedDate)
+    ) affected.push(occurrence.scheduledDate)
+  }
+  return { ok: true, data: [...new Set(affected)].sort() }
 }
 
 function createTreatmentPlanListController(options = {}) {
@@ -94,9 +162,10 @@ function createTreatmentPlanListController(options = {}) {
     const occurrenceResult = await occurrencesFor(plan.planId)
     if (!occurrenceResult.ok) return occurrenceResult
     const today = getToday()
-    const affectedDates = [...new Set(occurrenceResult.data
-      .filter((item) => ['pending', 'needs-review'].includes(item.state) && item.scheduledDate >= today)
-      .map((item) => item.scheduledDate))].sort()
+    const affectedResult = fullAffectedDates(plan, occurrenceResult.data, today)
+    if (!affectedResult.ok) return failure(affectedResult.error.code, '方案日期规则暂时无法预览。')
+    const fullDates = affectedResult.data
+    const affectedDates = fullDates.slice(0, STATUS_PREVIEW_DATE_LIMIT)
     return {
       ok: true,
       data: {
@@ -108,23 +177,44 @@ function createTreatmentPlanListController(options = {}) {
         nextStatus,
         nextStatusLabel: STATUS_LABELS[nextStatus],
         expectedRevision: plan.revision,
+        previewToken: statusPreviewToken(plan, occurrenceResult.data, today),
         affectedDates,
-        affectedCount: affectedDates.length,
+        affectedCount: fullDates.length,
+        affectedFirstDate: fullDates[0] || '',
+        affectedLastDate: fullDates.at(-1) || '',
+        affectedDatesTruncated: fullDates.length > affectedDates.length,
         requiresConfirmation: true
       }
     }
   }
 
-  async function mutateStatus(planId, nextStatus, expectedRevision) {
+  async function mutateStatus(planId, nextStatus, expectedRevision, expectedPreviewToken) {
+    const latest = await invoke(repository, 'getPlan', [planId], '暂时没能读取这条治疗方案，请重新打开。')
+    if (!latest.ok) return latest
+    const preview = await statusPreviewFromPlan(latest.data, nextStatus)
+    if (latest.data.revision !== expectedRevision) {
+      return failure('REVISION_CONFLICT', '方案已经发生变化，请重新核对影响日期后再确认。', preview.ok ? preview.data : undefined)
+    }
+    if (!preview.ok) return preview
+    if (typeof expectedPreviewToken !== 'string' || preview.data.previewToken !== expectedPreviewToken) {
+      return failure('PREVIEW_STALE', '未来日期已经发生变化，请重新核对后再确认。', preview.data)
+    }
+    const transition = changePlanStatus(latest.data, nextStatus, latest.data.updatedAt)
+    if (!transition.ok) return failure('INVALID_STATUS_TRANSITION', '这条方案当前不能进行这项更改。')
+    return invoke(repository, 'setPlanStatus', [planId, nextStatus, latest.data.revision], '方案状态没有保存成功，请再试一次。')
+  }
+
+  async function mutateWithCurrentPreview(planId, nextStatus, expectedRevision) {
     const latest = await invoke(repository, 'getPlan', [planId], '暂时没能读取这条治疗方案，请重新打开。')
     if (!latest.ok) return latest
     if (latest.data.revision !== expectedRevision) {
       const preview = await statusPreviewFromPlan(latest.data, nextStatus)
       return failure('REVISION_CONFLICT', '方案已经发生变化，请重新核对影响日期后再确认。', preview.ok ? preview.data : undefined)
     }
-    const transition = changePlanStatus(latest.data, nextStatus, latest.data.updatedAt)
-    if (!transition.ok) return failure('INVALID_STATUS_TRANSITION', '这条方案当前不能进行这项更改。')
-    return invoke(repository, 'setPlanStatus', [planId, nextStatus, latest.data.revision], '方案状态没有保存成功，请再试一次。')
+    const preview = await statusPreviewFromPlan(latest.data, nextStatus)
+    return preview.ok
+      ? mutateStatus(planId, nextStatus, expectedRevision, preview.data.previewToken)
+      : preview
   }
 
   return {
@@ -151,19 +241,19 @@ function createTreatmentPlanListController(options = {}) {
       if (!preview || preview.requiresConfirmation !== true || typeof preview.planId !== 'string') {
         return Promise.resolve(failure('CONFIRMATION_REQUIRED', '请先查看受影响的未来日期。'))
       }
-      return mutateStatus(preview.planId, preview.nextStatus, preview.expectedRevision)
+      return mutateStatus(preview.planId, preview.nextStatus, preview.expectedRevision, preview.previewToken)
     },
 
     archive(planId, expectedRevision) {
-      return mutateStatus(planId, 'archived', expectedRevision)
+      return mutateWithCurrentPreview(planId, 'archived', expectedRevision)
     },
 
     pause(planId, expectedRevision) {
-      return mutateStatus(planId, 'paused', expectedRevision)
+      return mutateWithCurrentPreview(planId, 'paused', expectedRevision)
     },
 
     resume(planId, expectedRevision) {
-      return mutateStatus(planId, 'active', expectedRevision)
+      return mutateWithCurrentPreview(planId, 'active', expectedRevision)
     }
   }
 }
@@ -304,7 +394,9 @@ module.exports = {
   CALENDAR_ROUTE,
   PLAN_EDITOR_ROUTE,
   STATUS_LABELS,
+  STATUS_PREVIEW_DATE_LIMIT,
   createTreatmentPlanListController,
   createTreatmentPlanListPageDefinition,
+  fullAffectedDates,
   presentPlanCard
 }

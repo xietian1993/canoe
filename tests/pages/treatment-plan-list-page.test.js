@@ -101,6 +101,59 @@ test('lists concurrent plans and previews affected future dates before update', 
   assert.equal(preview.data.affectedDates[0], TODAY)
 })
 
+test('status preview covers the full logical range while respecting stored terminal and moved rows', async () => {
+  const { repository, values } = memoryRepository()
+  const created = await repository.createPlan({
+    ...input('endocrine', '长期日程'),
+    scheduleRule: { kind: 'daily' },
+    scheduleEnd: { kind: 'count', count: 365 }
+  }, { today: TODAY })
+  assert.equal(created.ok, true)
+  assert.ok(values.get(TREATMENT_PLAN_STORAGE_KEYS.occurrences).length <= 90)
+
+  const materialized = (await repository.listOccurrences({ planId: created.data.plan.planId, today: TODAY })).data
+  await repository.setOccurrenceState(materialized[0].occurrenceId, 'skipped', materialized[0].revision)
+  await repository.rescheduleOccurrence(materialized[1].occurrenceId, '2027-08-10', materialized[1].revision)
+
+  const preview = await createTreatmentPlanListController({ repository, today: () => TODAY })
+    .previewStatusChange(created.data.plan.planId, 'paused')
+  assert.equal(preview.ok, true)
+  assert.equal(preview.data.affectedCount, 364)
+  assert.equal(preview.data.affectedFirstDate, '2026-08-06')
+  assert.equal(preview.data.affectedLastDate, '2027-08-10')
+  assert.equal(preview.data.affectedDatesTruncated, true)
+  assert.ok(preview.data.affectedDates.length < preview.data.affectedCount)
+})
+
+test('occurrence changes invalidate a status preview without changing the plan status', async () => {
+  const { repository } = memoryRepository()
+  const created = await repository.createPlan(input('chemotherapy', '化疗日程'), { today: TODAY })
+  const plan = created.data.plan
+  const controller = createTreatmentPlanListController({ repository, today: () => TODAY })
+  const preview = await controller.previewStatusChange(plan.planId, 'paused')
+  assert.match(preview.data.previewToken, /^[a-f0-9]{16}$/)
+
+  const occurrence = (await repository.listOccurrences({ planId: plan.planId, today: TODAY })).data[0]
+  const moved = await repository.rescheduleOccurrence(occurrence.occurrenceId, '2026-08-20', occurrence.revision)
+  assert.equal(moved.ok, true)
+
+  const result = await controller.confirmStatusChange(preview.data)
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'PREVIEW_STALE')
+  assert.equal(result.data.requiresConfirmation, true)
+  assert.notEqual(result.data.previewToken, preview.data.previewToken)
+  assert.equal(result.data.affectedDates.includes('2026-08-20'), true)
+  assert.equal((await repository.getPlan(plan.planId)).data.status, 'active')
+
+  const latestOccurrence = (await repository.getOccurrence(occurrence.occurrenceId)).data
+  const skipped = await repository.setOccurrenceState(latestOccurrence.occurrenceId, 'skipped', latestOccurrence.revision)
+  assert.equal(skipped.ok, true)
+  const stateChanged = await controller.confirmStatusChange(result.data)
+  assert.equal(stateChanged.error.code, 'PREVIEW_STALE')
+  assert.notEqual(stateChanged.data.previewToken, result.data.previewToken)
+  assert.equal((await repository.getPlan(plan.planId)).data.status, 'active')
+})
+
 test('status confirmation re-reads the latest revision and refuses a stale preview', async () => {
   const { repository } = memoryRepository()
   const created = await repository.createPlan(input('chemotherapy', '化疗日程'), { today: TODAY })
@@ -146,6 +199,27 @@ test('archive keeps completed history and removes the plan only from active defa
   assert.ok(values.get(TREATMENT_PLAN_STORAGE_KEYS.occurrences).length)
 })
 
+test('progress stays semantically honest when preserved completion history exceeds the revised total', () => {
+  const plan = {
+    ...input('chemotherapy', '缩短后的方案'),
+    scheduleEnd: { kind: 'count', count: 2 },
+    planId: 'tpl_20260804_history1',
+    status: 'active',
+    revision: 5
+  }
+  const occurrences = [1, 2, 3, 4].map((sequence) => ({
+    planId: plan.planId,
+    sequence,
+    scheduledDate: `2026-07-${String(sequence).padStart(2, '0')}`,
+    state: 'completed'
+  }))
+
+  const card = presentPlanCard(plan, occurrences, TODAY)
+  assert.equal(card.progressLabel, '已记录 4 次 · 当前方案共 2 次')
+  assert.equal(card.progressAriaLabel, '已记录 4 次，当前方案共 2 次')
+  assert.doesNotMatch(card.progressLabel, /4 \/ 2/)
+})
+
 test('management page routes edits through the recovery-aware editor and confirms every lifecycle mutation', async () => {
   const routes = []
   const plan = {
@@ -180,7 +254,7 @@ test('management page routes edits through the recovery-aware editor and confirm
   await page.onRequestStatusChange({ currentTarget: { dataset: { planId: plan.planId, status: 'paused' } } })
   assert.equal(page.data.confirmationVisible, true)
   assert.equal(page.data.pendingMutation.requiresConfirmation, true)
-  assert.equal(page.data.pendingMutation.affectedCount, 0)
+  assert.equal(page.data.pendingMutation.affectedCount, 6)
 })
 
 test('resume requires choosing preserved dates or recovery-aware editing before activation', async () => {
@@ -232,6 +306,7 @@ test('cards, actions and confirmation remain readable with large text and narrow
   assert.match(wxml, /role="alert"/)
   assert.match(wxml, /aria-role="radiogroup" aria-label="恢复方式"/)
   assert.match(wxml, /aria-role="radio"/)
+  assert.match(wxml, /aria-label="\{\{item\.progressAriaLabel\}\}"/)
   assert.match(wxss, /min-height:\s*var\(--touch-target\)/)
   assert.match(wxss, /flex-wrap:\s*wrap/)
   assert.match(wxss, /@media\s*\(max-width:/)

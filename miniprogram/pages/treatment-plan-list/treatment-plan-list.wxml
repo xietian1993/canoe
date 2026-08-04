@@ -32,7 +32,7 @@
       </view>
       <view class="treatment-plan-list__facts">
         <text class="treatment-plan-list__fact">{{item.nextDateLabel}}</text>
-        <text class="treatment-plan-list__fact">进度：{{item.progressLabel}}</text>
+        <text class="treatment-plan-list__fact" aria-label="{{item.progressAriaLabel}}">进度：{{item.progressLabel}}</text>
       </view>
       <view class="treatment-plan-list__actions">
         <button class="treatment-plan-list__action" data-plan-id="{{item.planId}}" bindtap="onViewCalendar">查看日历</button>
@@ -54,6 +54,7 @@
       <scroll-view wx:if="{{pendingMutation.affectedDates.length > 0}}" class="treatment-plan-list__date-preview" scroll-y="{{true}}">
         <text wx:for="{{pendingMutation.affectedDates}}" wx:key="*this" class="treatment-plan-list__date">{{item}}</text>
       </scroll-view>
+      <text wx:if="{{pendingMutation.affectedDatesTruncated}}" class="treatment-plan-list__dialog-copy">已显示前 {{pendingMutation.affectedDates.length}} 个日期，完整范围从 {{pendingMutation.affectedFirstDate}} 到 {{pendingMutation.affectedLastDate}}。</text>
       <view wx:if="{{pendingMutation.nextStatus === 'active'}}" class="treatment-plan-list__resume-options" aria-role="radiogroup" aria-label="恢复方式">
         <button class="treatment-plan-list__resume-option {{resumeMode === 'keep' ? 'treatment-plan-list__resume-option--selected' : ''}}" data-resume-mode="keep" bindtap="onResumeModeSelect" aria-role="radio" aria-checked="{{resumeMode === 'keep'}}">
           <text class="treatment-plan-list__resume-title">沿用原日期</text>
