@@ -1,0 +1,107 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+
+const {
+  changeOccurrenceState,
+  changePlanStatus,
+  createOccurrence,
+  createTreatmentPlan,
+  eventIdForOccurrence,
+  isStoredTreatmentOccurrence,
+  isStoredTreatmentPlan,
+  previewPlanUpdate,
+  rescheduleOccurrence
+} = require('../../miniprogram/domain/treatment-plan')
+
+const planInput = Object.freeze({
+  stageId: 'radio-chemo-adjuvant',
+  treatmentType: 'chemotherapy',
+  title: '辅助化疗',
+  planStateAtCreation: 'not-started',
+  startDate: '2026-08-01',
+  scheduleRule: { kind: 'interval', everyDays: 21 },
+  scheduleEnd: { kind: 'count', count: 3 }
+})
+
+function plan() {
+  return createTreatmentPlan(planInput, { now: 1000, planId: 'tpl_20260804_plan000001' }).data
+}
+
+function occurrence(overrides = {}) {
+  const created = createOccurrence(plan(), overrides.sequence || 1, overrides.scheduledDate || '2026-08-22', { now: 1000 }).data
+  return { ...created, ...overrides }
+}
+
+test('creates a private active plan and stable occurrence ids', () => {
+  const createdPlan = plan()
+  const first = createOccurrence(createdPlan, 1, '2026-08-10', { now: 1000 }).data
+  const moved = rescheduleOccurrence(first, '2026-08-11', 2000).data
+
+  assert.equal(createdPlan.status, 'active')
+  assert.equal(createdPlan.visibility, 'private')
+  assert.equal(createdPlan.revision, 1)
+  assert.equal(first.occurrenceId, 'toc_tpl_20260804_plan000001_0001')
+  assert.equal(moved.occurrenceId, first.occurrenceId)
+  assert.equal(moved.plannedDate, '2026-08-10')
+  assert.equal(moved.scheduledDate, '2026-08-11')
+  assert.match(eventIdForOccurrence(first.occurrenceId), /^evt_plan_[a-f0-9]{32}$/)
+  assert.equal(isStoredTreatmentPlan(createdPlan), true)
+  assert.equal(isStoredTreatmentOccurrence(first), true)
+})
+
+test('rejects unknown plan fields and malformed stored plan or occurrence documents', () => {
+  assert.equal(createTreatmentPlan({ ...planInput, unexpected: true }, { now: 1000 }).error.code, 'UNKNOWN_FIELD')
+  assert.equal(isStoredTreatmentPlan({ ...plan(), revision: 0 }), false)
+  assert.equal(isStoredTreatmentPlan({ ...plan(), extra: true }), false)
+  assert.equal(isStoredTreatmentOccurrence({ ...occurrence(), scheduledDate: '2026-02-30' }), false)
+  assert.equal(isStoredTreatmentOccurrence({ ...occurrence(), completionSource: 'today' }), false)
+})
+
+test('plan update preserves terminal history and cancels only removed future occurrences', () => {
+  const diff = previewPlanUpdate(plan(), [
+    occurrence({ sequence: 1, state: 'completed', scheduledDate: '2026-08-01', actualDate: '2026-08-01', completedEventId: eventIdForOccurrence('toc_tpl_20260804_plan000001_0001'), completionSource: 'history-backfill' }),
+    occurrence({ sequence: 2, state: 'pending', scheduledDate: '2026-08-22' }),
+    occurrence({ sequence: 3, state: 'pending', scheduledDate: '2026-09-12' })
+  ], { ...planInput, scheduleEnd: { kind: 'count', count: 2 } }, '2026-08-04')
+
+  assert.equal(diff.ok, true)
+  assert.deepEqual(diff.data.preserved.map((item) => item.sequence), [1, 2])
+  assert.deepEqual(diff.data.cancelled.map((item) => item.sequence), [3])
+  assert.deepEqual(diff.data.cancelled[0], { ...occurrence({ sequence: 3, state: 'pending', scheduledDate: '2026-09-12' }), state: 'cancelled', updatedAt: 1000, revision: 2 })
+})
+
+test('does not rewrite past or terminal instances during a plan update', () => {
+  const past = occurrence({ sequence: 2, state: 'pending', scheduledDate: '2026-08-03' })
+  const skipped = occurrence({ sequence: 3, state: 'skipped', scheduledDate: '2026-08-22' })
+  const diff = previewPlanUpdate(plan(), [past, skipped], { ...planInput, scheduleEnd: { kind: 'count', count: 1 } }, '2026-08-04')
+
+  assert.deepEqual(diff.data.preserved, [past, skipped])
+  assert.deepEqual(diff.data.cancelled, [])
+})
+
+test('allows only documented plan status transitions and never reopens an archive', () => {
+  const paused = changePlanStatus(plan(), 'paused', 2000).data
+  const active = changePlanStatus(paused, 'active', 3000).data
+  const archived = changePlanStatus(active, 'archived', 4000).data
+
+  assert.equal(paused.status, 'paused')
+  assert.equal(active.status, 'active')
+  assert.equal(archived.status, 'archived')
+  assert.equal(changePlanStatus(archived, 'active', 5000).error.code, 'INVALID_STATUS_TRANSITION')
+  assert.equal(changePlanStatus(plan(), 'completed', 2000).data.status, 'completed')
+})
+
+test('protects completed occurrences and only allows valid state changes', () => {
+  const pending = occurrence()
+  const completed = changeOccurrenceState(pending, 'completed', 2000, {
+    actualDate: '2026-08-22',
+    completedEventId: eventIdForOccurrence(pending.occurrenceId),
+    completionSource: 'today'
+  }).data
+
+  assert.equal(completed.state, 'completed')
+  assert.equal(completed.actualDate, '2026-08-22')
+  assert.equal(rescheduleOccurrence(completed, '2026-08-23', 3000).error.code, 'OCCURRENCE_TERMINAL')
+  assert.equal(changeOccurrenceState(completed, 'pending', 3000).error.code, 'INVALID_OCCURRENCE_TRANSITION')
+  assert.equal(changeOccurrenceState(pending, 'completed', 2000).error.code, 'COMPLETION_DETAILS_REQUIRED')
+})

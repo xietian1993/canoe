@@ -1,0 +1,18 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+
+const { selectTreatmentCelebration } = require('../../miniprogram/domain/treatment-celebration')
+
+test('selects first, half and final once without celebrating skipped endings', () => {
+  assert.equal(selectTreatmentCelebration({ completedCount: 1, totalCount: 6, isCompletionAction: true, seen: [] }).kind, 'first')
+  assert.equal(selectTreatmentCelebration({ completedCount: 3, totalCount: 6, isCompletionAction: true, seen: ['first'] }).kind, 'half')
+  assert.equal(selectTreatmentCelebration({ completedCount: 6, totalCount: 6, remainingCount: 0, isCompletionAction: true, seen: ['first', 'half'] }).kind, 'final')
+  assert.equal(selectTreatmentCelebration({ completedCount: 5, totalCount: 6, remainingCount: 0, endedBy: 'cancelled', seen: [] }), null)
+})
+
+test('uses ordinary feedback only for an uncelebrated completion and summary only for backfill', () => {
+  assert.equal(selectTreatmentCelebration({ completedCount: 2, totalCount: 6, isCompletionAction: true, seen: [] }).kind, 'ordinary')
+  assert.equal(selectTreatmentCelebration({ completedCount: 2, totalCount: 6, isCompletionAction: false, seen: [] }), null)
+  assert.equal(selectTreatmentCelebration({ isHistoryBackfill: true, completedCount: 2, totalCount: 6, seen: [] }).kind, 'static-summary')
+  assert.equal(selectTreatmentCelebration({ isHistoryBackfill: true, completedCount: 2, totalCount: 6, seen: ['static-summary'] }), null)
+})
