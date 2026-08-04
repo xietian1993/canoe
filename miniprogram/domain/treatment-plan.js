@@ -266,12 +266,15 @@ function previewPlanUpdate(plan, occurrences, input, today) {
   if (!schedule.ok) return schedule
 
   const targetDates = new Set(schedule.data.dates)
+  const preservesSchedule = plan.startDate === normalized.data.startDate
+    && JSON.stringify(plan.scheduleRule) === JSON.stringify(normalized.data.scheduleRule)
+    && JSON.stringify(plan.scheduleEnd) === JSON.stringify(normalized.data.scheduleEnd)
   const occupiedDates = new Set(occurrences.map((item) => item.scheduledDate))
   const preserved = []
   const cancelled = []
   for (const item of occurrences) {
     const mutableFuture = item.scheduledDate > today && ['pending', 'needs-review'].includes(item.state)
-    if (!mutableFuture || targetDates.has(item.scheduledDate)) {
+    if (!mutableFuture || preservesSchedule || targetDates.has(item.scheduledDate)) {
       preserved.push(item)
     } else {
       cancelled.push({ ...item, state: 'cancelled', actualDate: null, completedEventId: null, completionSource: null, updatedAt: item.updatedAt, revision: item.revision + 1 })
@@ -279,7 +282,7 @@ function previewPlanUpdate(plan, occurrences, input, today) {
   }
   const largestSequence = occurrences.reduce((maximum, item) => Math.max(maximum, item.sequence), 0)
   let nextSequence = largestSequence + 1
-  const added = schedule.data.dates
+  const added = (preservesSchedule ? [] : schedule.data.dates)
     .filter((date) => date > today && !occupiedDates.has(date))
     .map((date) => ({ sequence: nextSequence++, plannedDate: date, scheduledDate: date }))
   return { ok: true, data: { preserved, added, cancelled, schedule: schedule.data, input: normalized.data } }

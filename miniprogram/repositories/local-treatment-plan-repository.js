@@ -146,11 +146,12 @@ function createLocalTreatmentPlanRepository(options = {}) {
   }
 
   function materializePlan(plan, occurrences, today, fromDate, toDate, includeInferredHistory = false) {
-    if (plan.status !== 'active') return success({ occurrences, changed: false })
     const schedule = buildSchedule(plan)
     if (!schedule.ok) return failure('STORAGE_READ_FAILED', '本机治疗方案规则异常，请重新加载。')
-    const future = sliceScheduleWindow(schedule.data, fromDate, toDate)
-      .filter((item) => item.localDate >= today)
+    const future = plan.status === 'active'
+      ? sliceScheduleWindow(schedule.data, fromDate, toDate)
+        .filter((item) => item.localDate >= today)
+      : []
     const historical = includeInferredHistory && plan.planStateAtCreation !== 'not-started'
       ? schedule.data.dates
         .map((localDate, index) => ({ localDate, sequence: index + 1 }))

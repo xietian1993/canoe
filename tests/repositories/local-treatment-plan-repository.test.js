@@ -158,6 +158,26 @@ test('repairs cancelled future rows after a plan-first update write fails', asyn
   assert.deepEqual(repaired.data.filter((item) => item.state === 'cancelled').map((item) => item.sequence), [3, 4])
 })
 
+test('repairs cancellation history for a paused plan after its occurrence write fails', async () => {
+  const flaky = createFlakyOccurrenceStorage({
+    'canoe:v1:consent': { accepted: true, version: 'v1', updatedAt: 1 }
+  })
+  const repo = repositoryWith(flaky.storage)
+  const plan = (await repo.createPlan(validPlanInput(), { today: '2026-08-04' })).data.plan
+  const paused = await repo.setPlanStatus(plan.planId, 'paused', plan.revision)
+  flaky.failNextOccurrenceWrite()
+  const failed = await repo.updatePlan(plan.planId, validPlanInput({
+    scheduleEnd: { kind: 'count', count: 2 }
+  }), paused.data.revision, { today: '2026-08-04' })
+  assert.equal(failed.error.code, 'STORAGE_WRITE_FAILED')
+
+  const repaired = await repo.listOccurrences({
+    planId: plan.planId, today: '2026-08-04', includeInactive: true
+  })
+  assert.deepEqual(repaired.data.filter((item) => item.state === 'cancelled').map((item) => item.sequence), [3, 4])
+  assert.equal(repaired.data.some((item) => item.state === 'pending' && item.sequence > 4), false)
+})
+
 test('preserves a rescheduled occurrence when a plan edit adopts its new date', async () => {
   const { repo } = readyRepository()
   const plan = (await repo.createPlan(validPlanInput({

@@ -130,6 +130,28 @@ test('does not rewrite past or terminal instances during a plan update', () => {
   assert.deepEqual(diff.data.cancelled, [])
 })
 
+test('preserves a future reschedule when an update changes only plan metadata', () => {
+  const oneDateInput = {
+    ...planInput,
+    startDate: '2026-08-04',
+    scheduleRule: { kind: 'daily' },
+    scheduleEnd: { kind: 'count', count: 1 }
+  }
+  const oneDatePlan = createTreatmentPlan(oneDateInput, {
+    now: 1000, planId: 'tpl_20260804_metadata0001'
+  }).data
+  const original = createOccurrence(oneDatePlan, 1, '2026-08-04', { now: 1000 }).data
+  const moved = rescheduleOccurrence(original, '2026-08-05', 2000).data
+
+  const diff = previewPlanUpdate(oneDatePlan, [moved], {
+    ...oneDateInput, title: '更新后的标题'
+  }, '2026-08-03')
+
+  assert.deepEqual(diff.data.preserved, [moved])
+  assert.deepEqual(diff.data.cancelled, [])
+  assert.deepEqual(diff.data.added, [])
+})
+
 test('allows only documented plan status transitions and never reopens an archive', () => {
   const paused = changePlanStatus(plan(), 'paused', 2000).data
   const active = changePlanStatus(paused, 'active', 3000).data
