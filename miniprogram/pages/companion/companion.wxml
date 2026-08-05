@@ -11,18 +11,14 @@
   </view>
 
   <block wx:else>
-    <view class="companion__header">
-      <view>
-        <text class="companion__eyebrow">宠物小屋</text>
-        <text class="companion__title">{{nickname}}</text>
-      </view>
-      <button class="companion__profile-link" bindtap="onPetProfile" aria-label="打开{{nickname}}的资料页">资料</button>
-    </view>
-
     <view class="companion__scene {{replyVisible && reply ? 'companion__scene--reply-visible' : ''}}">
       <view class="companion__wash companion__wash--one"></view>
       <view class="companion__wash companion__wash--two"></view>
       <view wx:if="{{replyVisible && reply}}" class="companion__scene-dismiss" bindtap="onDismissReply" aria-hidden="true"></view>
+      <view class="companion__scene-identity">
+        <text class="companion__eyebrow">宠物小屋</text>
+        <text class="companion__title">{{nickname}}</text>
+      </view>
       <pet-avatar
         class="companion__pet-avatar"
         nickname="{{nickname}}"
@@ -46,6 +42,7 @@
         <button bindtap="onDismissGestureHint">知道了</button>
       </view>
       <view class="companion__pet-controls {{replyVisible && reply ? 'companion__pet-controls--reply-visible' : ''}}" aria-label="与{{nickname}}互动">
+        <button class="companion__pet-control companion__pet-control--profile" bindtap="onPetProfile" aria-label="打开{{nickname}}的资料页">资料</button>
         <button class="companion__pet-control" bindtap="onStrokePet">摸摸{{nickname}}</button>
         <button class="companion__pet-control" bindtap="onQuietWithPet">陪我坐会儿</button>
       </view>

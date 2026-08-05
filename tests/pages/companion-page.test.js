@@ -2169,3 +2169,18 @@ test('companion reply uses one mouth-anchored bubble and removes the old lower r
   const reserveHeight = Number(wxss.match(/\.font-size--extra-large \.companion__speech-reserve[^}]*height:\s*(\d+)rpx/s)[1])
   assert.ok(320 + reserveHeight >= 12 + scrollHeight + 24 + 18 + 12 + 88)
 })
+
+test('pet home keeps identity, profile and a clear mouth-side reply inside one scene', () => {
+  const root = path.resolve(__dirname, '../..')
+  const wxml = fs.readFileSync(path.join(root, 'miniprogram/pages/companion/companion.wxml'), 'utf8')
+  const wxss = fs.readFileSync(path.join(root, 'miniprogram/pages/companion/companion.wxss'), 'utf8')
+
+  assert.match(wxml, /class="companion__scene-identity"[\s\S]*宠物小屋[\s\S]*\{\{nickname\}\}/)
+  assert.match(wxml, /class="companion__pet-controls[^\"]*"[\s\S]*bindtap="onPetProfile"[\s\S]*bindtap="onStrokePet"[\s\S]*bindtap="onQuietWithPet"/)
+  assert.match(wxml, /companion__scene--reply-visible[\s\S]*class="companion__speech-anchor"/)
+  assert.match(wxss, /\.companion__scene-identity[^{]*\{[^}]*position:\s*relative/s)
+  assert.match(wxss, /\.companion__scene--reply-visible \.companion__pet-avatar[^{]*\{[^}]*transform:/s)
+  assert.match(wxss, /\.companion__speech-anchor[^{]*\{[^}]*right:\s*\d+rpx[^}]*left:\s*auto/s)
+  assert.match(wxss, /\.companion__pet-controls[^{]*\{[^}]*grid-template-columns:\s*repeat\(3,/s)
+  assert.match(wxss, /@media \(max-width: 340px\)[\s\S]*\.companion__pet-controls[^}]*grid-template-columns:\s*1fr/s)
+})
