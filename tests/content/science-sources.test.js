@@ -25,7 +25,7 @@ test('source registry is complete, HTTPS-only, traceable and immutable', () => {
     author: '李治中（菠萝）',
     publisher: '清华大学出版社',
     year: 2019,
-    usage: '延伸阅读与选题参考，不作为单一医学证据'
+    usage: '延伸阅读与选题参考；如使用必要短引，会紧邻标注书名与页码'
   }])
   assert.match(SHORT_DISCLAIMER, /不能替代医生/)
   assert.match(FULL_DISCLAIMER, /请不要据此自行开始、停止或调整/)

@@ -43,7 +43,7 @@ const EXTENDED_READING = Object.freeze([Object.freeze({
   author: '李治中（菠萝）',
   publisher: '清华大学出版社',
   year: 2019,
-  usage: '延伸阅读与选题参考，不作为单一医学证据'
+  usage: '延伸阅读与选题参考；如使用必要短引，会紧邻标注书名与页码'
 })])
 
 const SHORT_DISCLAIMER = '本内容用于一般健康科普，不能替代医生结合你的具体情况进行判断。'

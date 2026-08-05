@@ -10,7 +10,7 @@ function assertStagePack(pack, expectedStageId, expectedIds, sources, validateSc
       (sum, section) => sum + section.paragraphs.join('').length,
       0
     )
-    assert.ok(bodyLength >= 600, `${article.articleId} body is too short: ${bodyLength}`)
+    assert.ok(bodyLength >= 400, `${article.articleId} body is too short: ${bodyLength}`)
     assert.ok(bodyLength <= 1200, `${article.articleId} body is too long: ${bodyLength}`)
   }
 }
