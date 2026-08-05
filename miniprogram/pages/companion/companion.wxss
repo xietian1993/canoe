@@ -8,7 +8,7 @@
 .companion__scene-identity { position: relative; z-index: 3; margin: 0 28rpx; }
 .companion__pet-avatar { position: relative; z-index: 3; margin-top: 4rpx; }
 .companion__scene--reply-visible .companion__pet-avatar { margin-left: 34rpx; margin-right: auto; transform: translateY(18rpx); }
-.companion__speech-anchor { --pet-speech-bubble-width: 330rpx; position: absolute; z-index: 4; top: 52rpx; right: 24rpx; left: auto; width: var(--pet-speech-bubble-width); max-width: calc(100% - 300rpx); }
+.companion__speech-anchor { --pet-speech-bubble-width: 250rpx; position: absolute; z-index: 4; top: 52rpx; right: 24rpx; left: auto; width: var(--pet-speech-bubble-width); max-width: calc(100% - 340rpx); }
 .companion__speech-reserve { display: none; }
 .companion__wash { position: absolute; border-radius: 50%; filter: blur(4rpx); opacity: .48; }
 .companion__wash--one { top: 20rpx; left: 34rpx; width: 150rpx; height: 110rpx; background: #e8d7c5; transform: rotate(-4deg); }
@@ -67,6 +67,6 @@
   .companion__intents, .companion__feelings { grid-template-columns: 1fr; }
   .companion__gesture-hint, .companion__pet-controls { grid-template-columns: 1fr; }
   .companion__speech-reserve { display: block; height: 180rpx; }
-  .companion__scene--reply-visible .companion__pet-avatar { margin-left: auto; margin-right: auto; transform: none; }
-  .companion__speech-anchor { --pet-speech-bubble-width: 320rpx; right: 20rpx; left: auto; max-width: calc(100% - 40rpx); }
+  .companion__scene--reply-visible .companion__pet-avatar { margin-left: 20rpx; margin-right: auto; transform: translateY(18rpx); }
+  .companion__speech-anchor { --pet-speech-bubble-width: 250rpx; right: 20rpx; left: auto; max-width: calc(100% - 340rpx); }
 }
