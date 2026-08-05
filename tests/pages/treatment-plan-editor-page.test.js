@@ -158,6 +158,12 @@ test('page renders exactly four decisions, accessible controls and static-only p
   assert.ok(wxml.indexOf('class="treatment-plan-editor__changes"') > wxml.indexOf('step === 4'))
 })
 
+test('pet guide keeps the avatar and explanation control symmetric on standard and narrow screens', () => {
+  assert.match(wxss, /treatment-plan-editor__pet-row\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*150rpx\s+minmax\(0,\s*1fr\)[^}]*align-items:\s*center/s)
+  assert.match(wxss, /treatment-plan-editor__explain\s*\{[^}]*width:\s*100%[^}]*display:\s*flex[^}]*align-items:\s*center[^}]*justify-content:\s*center[^}]*text-align:\s*center/s)
+  assert.match(wxss, /@media \(max-width:\s*360px\)\s*\{[\s\S]*?treatment-plan-editor__pet-row\s*\{[^}]*grid-template-columns:\s*1fr[^}]*justify-items:\s*center/s)
+})
+
 test('in-progress save routes to explicit history review with count and keeps draft on failure', async () => {
   const routes = []
   let shouldFail = false
