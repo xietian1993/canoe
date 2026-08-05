@@ -2193,7 +2193,17 @@ test('pet home reply bubble stays outside the pet and keeps its cheek-side tail'
   assert.match(wxss, /\.companion__speech-anchor[^{]*\{[^}]*--pet-speech-bubble-width:\s*250rpx[^}]*right:\s*24rpx[^}]*left:\s*auto/s)
   assert.match(wxss, /@media \(max-width: 340px\)[\s\S]*\.companion__scene--reply-visible \.companion__pet-avatar[^}]*margin-left:\s*20rpx[^}]*margin-right:\s*auto/s)
   assert.match(wxss, /@media \(max-width: 340px\)[\s\S]*\.companion__speech-anchor[^}]*--pet-speech-bubble-width:\s*250rpx[^}]*right:\s*20rpx[^}]*left:\s*auto/s)
-  assert.match(bubbleWxss, /\.pet-speech-bubble__pointer[^}]*width:\s*22rpx[^}]*height:\s*22rpx/s)
-  assert.match(bubbleWxss, /\.pet-speech-bubble--right \.pet-speech-bubble__pointer[^}]*left:\s*-12rpx/)
+  assert.match(bubbleWxss, /\.pet-speech-bubble__pointer[^}]*bottom:\s*30rpx[^}]*width:\s*14rpx[^}]*height:\s*36rpx/s)
+  assert.match(bubbleWxss, /\.pet-speech-bubble--right \.pet-speech-bubble__pointer[^}]*left:\s*-4rpx/)
+  assert.doesNotMatch(bubbleWxss, /@media \(max-width: 340px\)[\s\S]*\.pet-speech-bubble--right \.pet-speech-bubble__pointer[^}]*right:/s)
+})
+
+test('pet speech bubble has a rounded surface and slender cheek-side tail', () => {
+  const root = path.resolve(__dirname, '../..')
+  const bubbleWxss = fs.readFileSync(path.join(root, 'miniprogram/components/pet-speech-bubble/pet-speech-bubble.wxss'), 'utf8')
+
+  assert.match(bubbleWxss, /\.pet-speech-bubble[^{]*\{[^}]*border-radius:\s*42rpx/s)
+  assert.match(bubbleWxss, /\.pet-speech-bubble__pointer[^}]*bottom:\s*30rpx[^}]*width:\s*14rpx[^}]*height:\s*36rpx/s)
+  assert.match(bubbleWxss, /\.pet-speech-bubble--right \.pet-speech-bubble__pointer[^}]*left:\s*-4rpx/)
   assert.doesNotMatch(bubbleWxss, /@media \(max-width: 340px\)[\s\S]*\.pet-speech-bubble--right \.pet-speech-bubble__pointer[^}]*right:/s)
 })

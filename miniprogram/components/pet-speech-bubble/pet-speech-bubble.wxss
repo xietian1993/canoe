@@ -5,7 +5,7 @@
   max-width: 82vw;
   padding: 24rpx 26rpx 18rpx;
   border: 2rpx solid rgba(151, 129, 165, .34);
-  border-radius: 30rpx;
+  border-radius: 42rpx;
   background: rgba(255, 253, 248, .97);
   box-shadow: 0 16rpx 38rpx rgba(94, 73, 82, .14);
   animation: pet-speech-bubble-enter .56s ease-out both;
@@ -13,9 +13,9 @@
 
 .pet-speech-bubble__scroll { max-height: 320rpx; }
 .pet-speech-bubble__text { display: block; color: #554942; font-size: var(--font-24); line-height: 1.65; overflow-wrap: anywhere; }
-.pet-speech-bubble__pointer { position: absolute; bottom: 24rpx; width: 22rpx; height: 22rpx; border-bottom: 2rpx solid rgba(151, 129, 165, .34); border-left: 2rpx solid rgba(151, 129, 165, .34); background: #fffdf8; transform: rotate(-45deg); }
-.pet-speech-bubble--right .pet-speech-bubble__pointer { left: -12rpx; }
-.pet-speech-bubble--left .pet-speech-bubble__pointer { right: -12rpx; transform: rotate(135deg); }
+.pet-speech-bubble__pointer { position: absolute; bottom: 30rpx; width: 14rpx; height: 36rpx; border-bottom: 2rpx solid rgba(151, 129, 165, .34); border-left: 2rpx solid rgba(151, 129, 165, .34); border-radius: 6rpx 0 6rpx 0; background: #fffdf8; transform: rotate(-45deg); }
+.pet-speech-bubble--right .pet-speech-bubble__pointer { left: -4rpx; }
+.pet-speech-bubble--left .pet-speech-bubble__pointer { right: -4rpx; transform: rotate(135deg); }
 .pet-speech-bubble__close { min-width: 112rpx; min-height: var(--touch-target); margin: 12rpx 0 0 auto; padding: 0 20rpx; border-radius: 99rpx; background: #eee8f1; color: #695b70; font-size: var(--font-21); line-height: var(--touch-target); }
 .pet-speech-bubble--reduced { animation: pet-speech-bubble-fade .24s ease-out both; }
 
