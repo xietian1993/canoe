@@ -212,13 +212,13 @@ test('a new interaction replaces the visible reply instead of queueing behind it
   assert.equal(replacement.queued, null)
 })
 
-test('interaction reply starts with the normalized local nickname and uses at most two compatible fragments', () => {
+test('interaction reply starts with the normalized local nickname and is one complete response', () => {
   const result = selectPetInteractionReply(headTapContext(), { entries: [], now: NOW })
 
   assert.equal(result.ok, true)
   assert.match(result.data.text, /^阿福，/)
-  assert.ok(result.data.fragmentIds.length >= 1)
-  assert.ok(result.data.fragmentIds.length <= 2)
+  assert.equal(result.data.fragmentIds.length, 1)
+  assert.match(result.data.text, /^阿福，[^。！？]{8,88}[。！？]$/)
   assert.match(result.data.replyId, /^pi-[A-Za-z0-9-]+$/)
   assert.ok(result.data.replyId.length < 240)
 })

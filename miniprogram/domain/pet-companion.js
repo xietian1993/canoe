@@ -196,6 +196,37 @@ function matchingReplyContext(fragment, context) {
   return false
 }
 
+function replyPriority(fragment, context) {
+  if (context.intent === 'today-plan'
+    && fragment.scope === 'task'
+    && fragment.contextId === context.taskState) return 0
+  if (context.intent === 'record-event'
+    && fragment.scope === 'event'
+    && fragment.contextId === context.eventType) return 0
+  if (context.intent === 'share-feeling'
+    && fragment.scope === 'feeling'
+    && fragment.contextId === context.feelingId) return 0
+  if (fragment.scope === 'intent' && fragment.contextId === context.intent) return 1
+  if (fragment.scope === 'stage' && fragment.contextId === context.stageId) return 2
+  if (fragment.scope === 'time' && fragment.contextId === context.timeBand) return 3
+  return 4
+}
+
+function orderRepliesByPriority(applicable, context, seed) {
+  const groups = new Map()
+  for (const fragment of applicable) {
+    const priority = replyPriority(fragment, context)
+    const group = groups.get(priority) || []
+    group.push(fragment)
+    groups.set(priority, group)
+  }
+  return [...groups.keys()].sort((left, right) => left - right).flatMap((priority) => {
+    const group = groups.get(priority)
+    const offset = stableHash(`${seed}|${priority}`) % group.length
+    return group.slice(offset).concat(group.slice(0, offset))
+  })
+}
+
 function normalizeReplyContext(context) {
   if (!context || typeof context !== 'object' || !PET_INTENTS.has(context.intent)) return null
   const nickname = normalizePetNickname(context.nickname).data
@@ -234,21 +265,12 @@ function selectPetReply(context, history = {}) {
     normalized.timeBand,
     normalized.recordCount
   ].join('|')
-  const offset = stableHash(seed) % applicable.length
-  const ordered = applicable.slice(offset).concat(applicable.slice(0, offset))
-  const replies = ordered.slice(0, Math.min(40, ordered.length)).map((first, index) => {
-    const fragments = normalized.intent === 'quiet'
-      ? [first]
-      : [first, ordered[(index + 7) % ordered.length]].filter((item, itemIndex, values) => (
-        values.findIndex((candidate) => candidate.id === item.id) === itemIndex
-      ))
-    const fragmentIds = fragments.map((fragment) => fragment.id)
-    return {
-      replyId: `r${fragmentIds.map((id) => fragmentCodes.get(id)).join('x')}`,
-      fragmentIds,
-      text: `${normalized.nickname}，${fragments.map((fragment) => fragment.text).join('')}`
-    }
-  })
+  const ordered = orderRepliesByPriority(applicable, normalized, seed)
+  const replies = ordered.slice(0, Math.min(40, ordered.length)).map((fragment) => ({
+    replyId: `r${fragmentCodes.get(fragment.id)}`,
+    fragmentIds: [fragment.id],
+    text: `${normalized.nickname}，${fragment.text}`
+  }))
 
   const now = history && Number.isSafeInteger(history.now) && history.now >= 0 ? history.now : Date.now()
   const seen = recentReplyIds(history && history.entries, now)

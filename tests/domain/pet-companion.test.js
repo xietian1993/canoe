@@ -221,7 +221,7 @@ test('reviewed reply library stays within the planned size and safety boundaries
   }
 })
 
-test('reply selection uses only compatible context and combines at most two fragments', () => {
+test('reply selection returns one complete compatible reply instead of stitching template fragments', () => {
   const now = new Date(2026, 7, 3, 9, 0).getTime()
   const result = selectPetReply({
     nickname: '阿福',
@@ -236,8 +236,7 @@ test('reply selection uses only compatible context and combines at most two frag
 
   assert.equal(result.ok, true)
   assert.match(result.data.text, /^阿福，/)
-  assert.equal(result.data.fragmentIds.length >= 1, true)
-  assert.equal(result.data.fragmentIds.length <= 2, true)
+  assert.equal(result.data.fragmentIds.length, 1)
   const fragments = result.data.fragmentIds.map((id) => PET_REPLY_FRAGMENTS.find((item) => item.id === id))
   assert.equal(fragments.every(Boolean), true)
   assert.equal(fragments.every((item) => item.scope === 'generic' || (
@@ -251,6 +250,32 @@ test('reply selection uses only compatible context and combines at most two frag
   )), true)
   assert.equal(fragments.some((item) => item.scope === 'event'), false)
   assert.doesNotMatch(result.data.text, /记下一次|已经安稳地收好|已经被留下/)
+  assert.match(result.data.text, /^阿福，[^。！？]{8,88}[。！？]$/)
+})
+
+test('reply selection prioritizes the concrete task, record, or feeling context before generic copy', () => {
+  const now = new Date(2026, 7, 3, 9, 0).getTime()
+  const fixtures = [
+    [{
+      nickname: '小舟', intent: 'today-plan', stageId: 'radio-chemo-adjuvant', eventType: 'treatment',
+      taskState: 'today', feelingId: null, timeBand: 'morning', recordCount: 8
+    }, 'task'],
+    [{
+      nickname: '小舟', intent: 'record-event', stageId: 'surgery-recovery', eventType: 'surgery',
+      taskState: null, feelingId: null, timeBand: 'evening', recordCount: 8
+    }, 'event'],
+    [{
+      nickname: '小舟', intent: 'share-feeling', stageId: 'check-waiting', eventType: 'emotion',
+      taskState: null, feelingId: 'afraid', timeBand: 'evening', recordCount: 8
+    }, 'feeling']
+  ]
+
+  for (const [context, expectedScope] of fixtures) {
+    const result = selectPetReply(context, { entries: [], now })
+    assert.equal(result.ok, true)
+    const reply = PET_REPLY_FRAGMENTS.find((item) => item.id === result.data.fragmentIds[0])
+    assert.equal(reply.scope, expectedScope)
+  }
 })
 
 test('reply selection keeps complete responses out of the seven-day window', () => {

@@ -12,8 +12,7 @@ const REQUIRED_CONTEXT_IDS = [
 ]
 
 test('interaction fragments have the reviewed schema, size, and safe text', () => {
-  assert.ok(PET_INTERACTION_FRAGMENTS.length >= 50)
-  assert.ok(PET_INTERACTION_FRAGMENTS.length <= 70)
+  assert.equal(PET_INTERACTION_FRAGMENTS.length, 80)
   assert.equal(new Set(PET_INTERACTION_FRAGMENTS.map((item) => item.id)).size, PET_INTERACTION_FRAGMENTS.length)
 
   for (const item of PET_INTERACTION_FRAGMENTS) {
@@ -23,7 +22,7 @@ test('interaction fragments have the reviewed schema, size, and safe text', () =
     assert.equal(typeof item.scope, 'string')
     assert.equal(typeof item.contextId, 'string')
     assert.equal(typeof item.text, 'string')
-    assert.ok(item.text.length > 0)
+    assert.match(item.text, /^[^。！？]{8,88}[。！？]$/)
     assert.equal(FORBIDDEN_COPY.test(item.text), false)
   }
 })
@@ -34,10 +33,10 @@ test('interaction fragments cover every required touch, item, stage, and calm fa
   }
 
   for (const contextId of ['tap-head', 'tap-body', 'tap-scarf', 'long-press', 'stroke']) {
-    assert.ok(PET_INTERACTION_FRAGMENTS.filter((item) => item.contextId === contextId).length >= 6, `missing interaction coverage for ${contextId}`)
+    assert.equal(PET_INTERACTION_FRAGMENTS.filter((item) => item.contextId === contextId).length, 8, `missing interaction coverage for ${contextId}`)
   }
   for (const contextId of ['leaf-plant', 'warm-lamp', 'moon-cushion', 'scarf-pin']) {
-    assert.ok(PET_INTERACTION_FRAGMENTS.filter((item) => item.contextId === contextId).length >= 4, `missing item coverage for ${contextId}`)
+    assert.equal(PET_INTERACTION_FRAGMENTS.filter((item) => item.contextId === contextId).length, 6, `missing item coverage for ${contextId}`)
   }
   for (const contextId of REQUIRED_CONTEXT_IDS.slice(9, 17)) {
     assert.ok(PET_INTERACTION_FRAGMENTS.some((item) => item.contextId === contextId), `missing stage coverage for ${contextId}`)

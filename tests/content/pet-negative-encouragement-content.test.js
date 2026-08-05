@@ -7,22 +7,22 @@ const FORBIDDEN = /保证|治愈|一定会好|振作|别难过|必须开心|必�
 
 test('negative encouragement copy is frozen, complete, and medically safe', () => {
   assert.equal(Object.isFrozen(PET_NEGATIVE_ENCOURAGEMENTS), true)
-  assert.equal(PET_NEGATIVE_ENCOURAGEMENTS.length, 8)
-  assert.equal(new Set(PET_NEGATIVE_ENCOURAGEMENTS.map((item) => item.id)).size, 8)
+  assert.equal(PET_NEGATIVE_ENCOURAGEMENTS.length, 12)
+  assert.equal(new Set(PET_NEGATIVE_ENCOURAGEMENTS.map((item) => item.id)).size, 12)
   for (const item of PET_NEGATIVE_ENCOURAGEMENTS) {
     assert.equal(Object.isFrozen(item), true)
     assert.equal(Object.isFrozen(item.feelingIds), true)
     assert.deepEqual(Object.keys(item).sort(), ['feelingIds', 'id', 'text'])
     assert.match(item.id, /^negative-[a-z]+-\d$/)
-    assert.ok(item.text.length >= 8 && item.text.length <= 32)
+    assert.ok(item.text.length >= 8 && item.text.length <= 52)
     assert.equal(FORBIDDEN.test(item.text), false)
     assert.ok(item.feelingIds.length >= 2)
     assert.equal(item.feelingIds.every((id) => NEGATIVE_IDS.has(id)), true)
   }
 })
 
-test('each negative feeling has four reviewed candidates', () => {
+test('each negative feeling has six reviewed candidates', () => {
   for (const feelingId of NEGATIVE_IDS) {
-    assert.equal(PET_NEGATIVE_ENCOURAGEMENTS.filter((item) => item.feelingIds.includes(feelingId)).length, 4)
+    assert.equal(PET_NEGATIVE_ENCOURAGEMENTS.filter((item) => item.feelingIds.includes(feelingId)).length, 6)
   }
 })

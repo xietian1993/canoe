@@ -242,20 +242,11 @@ function selectPetInteractionReply(context, history = {}) {
   const offset = stableHash(seed) % applicable.length
   const ordered = applicable.slice(offset).concat(applicable.slice(0, offset))
   const fragmentCodes = new Map(PET_INTERACTION_FRAGMENTS.map((fragment, index) => [fragment.id, index.toString(36)]))
-  const quiet = normalized.interactionType === 'long-press'
-  const replies = ordered.map((first, index) => {
-    const fragments = quiet
-      ? [first]
-      : [first, ordered[(index + 7) % ordered.length]].filter((fragment, fragmentIndex, values) => (
-        values.findIndex((candidate) => candidate.id === fragment.id) === fragmentIndex
-      ))
-    const fragmentIds = fragments.map((fragment) => fragment.id)
-    return {
-      replyId: `pi-${stableHash(seed).toString(36)}-${fragmentIds.map((id) => fragmentCodes.get(id)).join('-')}`,
-      fragmentIds,
-      text: `${nickname}，${fragments.map((fragment) => fragment.text).join('')}`
-    }
-  })
+  const replies = ordered.map((fragment) => ({
+    replyId: `pi-${stableHash(seed).toString(36)}-${fragmentCodes.get(fragment.id)}`,
+    fragmentIds: [fragment.id],
+    text: `${nickname}，${fragment.text}`
+  }))
 
   const now = history && Number.isSafeInteger(history.now) && history.now >= 0 ? history.now : Date.now()
   const seen = collectRecentReplyIds(history && history.entries, now)

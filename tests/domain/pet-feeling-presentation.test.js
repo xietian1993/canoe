@@ -195,7 +195,7 @@ test('encouragement selection fails closed for positive feelings or exhausted ca
 
   const context = { nickname: '小舟', feelingId: 'quiet', interactionType: 'long-press', timeBand: 'evening' }
   const entries = []
-  for (let index = 0; index < 4; index += 1) {
+  for (let index = 0; index < 6; index += 1) {
     const reply = selectNegativeEncouragementReply(context, { entries, now: NOW })
     assert.equal(reply.ok, true)
     entries.push({ replyId: reply.data.replyId, shownAt: NOW })

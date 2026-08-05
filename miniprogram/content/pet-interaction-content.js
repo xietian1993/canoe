@@ -1,70 +1,129 @@
-function fragment(id, scope, contextId, text) {
-  return Object.freeze({ id, scope, contextId, text })
+function replies(scope, contextId, texts) {
+  return texts.map((text, index) => Object.freeze({
+    id: `${scope}-${contextId.replace(/^tap-/, '')}-${index + 1}`,
+    scope,
+    contextId,
+    text
+  }))
 }
 
 const PET_INTERACTION_FRAGMENTS = Object.freeze([
-  fragment('interaction-head-1', 'interaction', 'tap-head', '我抬起头看到你了。'),
-  fragment('interaction-head-2', 'interaction', 'tap-head', '耳朵轻轻动了一下。'),
-  fragment('interaction-head-3', 'interaction', 'tap-head', '我把目光放在你这里。'),
-  fragment('interaction-head-4', 'interaction', 'tap-head', '这一刻，我在听。'),
-  fragment('interaction-head-5', 'interaction', 'tap-head', '我靠近一点点。'),
-  fragment('interaction-head-6', 'interaction', 'tap-head', '我轻轻点了点头。'),
-  fragment('interaction-body-1', 'interaction', 'tap-body', '我稳稳站在这里。'),
-  fragment('interaction-body-2', 'interaction', 'tap-body', '我挨着你的手心。'),
-  fragment('interaction-body-3', 'interaction', 'tap-body', '我感到这份轻触。'),
-  fragment('interaction-body-4', 'interaction', 'tap-body', '我慢慢舒展了一下。'),
-  fragment('interaction-body-5', 'interaction', 'tap-body', '我陪你停一会儿。'),
-  fragment('interaction-body-6', 'interaction', 'tap-body', '我把呼吸放轻。'),
-  fragment('interaction-scarf-1', 'interaction', 'tap-scarf', '围巾边缘轻轻晃了。'),
-  fragment('interaction-scarf-2', 'interaction', 'tap-scarf', '我把围巾理好了。'),
-  fragment('interaction-scarf-3', 'interaction', 'tap-scarf', '这条围巾很柔软。'),
-  fragment('interaction-scarf-4', 'interaction', 'tap-scarf', '我低头看了看围巾。'),
-  fragment('interaction-scarf-5', 'interaction', 'tap-scarf', '围巾和我们一起安静。'),
-  fragment('interaction-scarf-6', 'interaction', 'tap-scarf', '我轻轻碰了碰围巾。'),
-  fragment('interaction-long-press-1', 'interaction', 'long-press', '我安静靠着你。'),
-  fragment('interaction-long-press-2', 'interaction', 'long-press', '我们先不说话也可以。'),
-  fragment('interaction-long-press-3', 'interaction', 'long-press', '我把这一会儿留给你。'),
-  fragment('interaction-long-press-4', 'interaction', 'long-press', '我在这里陪你停着。'),
-  fragment('interaction-long-press-5', 'interaction', 'long-press', '我的耳朵轻轻垂下。'),
-  fragment('interaction-long-press-6', 'interaction', 'long-press', '我们一起慢一点。'),
-  fragment('interaction-stroke-1', 'interaction', 'stroke', '我顺着你的手势看过去。'),
-  fragment('interaction-stroke-2', 'interaction', 'stroke', '我轻轻跟着动了一下。'),
-  fragment('interaction-stroke-3', 'interaction', 'stroke', '这一道触碰很轻。'),
-  fragment('interaction-stroke-4', 'interaction', 'stroke', '我把身子放松一点。'),
-  fragment('interaction-stroke-5', 'interaction', 'stroke', '我看见你的手在移动。'),
-  fragment('interaction-stroke-6', 'interaction', 'stroke', '我慢慢转向你。'),
-  fragment('item-leaf-plant-1', 'item', 'leaf-plant', '叶片正在窗边安静站着。'),
-  fragment('item-leaf-plant-2', 'item', 'leaf-plant', '我看见叶片的影子。'),
-  fragment('item-leaf-plant-3', 'item', 'leaf-plant', '盆栽旁边留着一点光。'),
-  fragment('item-leaf-plant-4', 'item', 'leaf-plant', '叶片轻轻朝向窗边。'),
-  fragment('item-warm-lamp-1', 'item', 'warm-lamp', '小灯亮着一圈暖光。'),
-  fragment('item-warm-lamp-2', 'item', 'warm-lamp', '灯光落在我们身边。'),
-  fragment('item-warm-lamp-3', 'item', 'warm-lamp', '我看着小灯安静发亮。'),
-  fragment('item-warm-lamp-4', 'item', 'warm-lamp', '这一点光刚刚好。'),
-  fragment('item-moon-cushion-1', 'item', 'moon-cushion', '月亮靠垫在这里。'),
-  fragment('item-moon-cushion-2', 'item', 'moon-cushion', '我靠近月亮靠垫一点。'),
-  fragment('item-moon-cushion-3', 'item', 'moon-cushion', '靠垫的边缘圆圆的。'),
-  fragment('item-moon-cushion-4', 'item', 'moon-cushion', '月亮靠垫陪我们坐着。'),
-  fragment('item-scarf-pin-1', 'item', 'scarf-pin', '别针在围巾上轻轻闪着。'),
-  fragment('item-scarf-pin-2', 'item', 'scarf-pin', '我看见围巾别针了。'),
-  fragment('item-scarf-pin-3', 'item', 'scarf-pin', '别针把围巾稳稳别好。'),
-  fragment('item-scarf-pin-4', 'item', 'scarf-pin', '围巾别针很小巧。'),
-  fragment('stage-check-waiting-1', 'stage', 'check-waiting', '我陪你翻到这一页。'),
-  fragment('stage-diagnosis-understanding-1', 'stage', 'diagnosis-understanding', '这一页被轻轻摊开。'),
-  fragment('stage-treatment-planning-1', 'stage', 'treatment-planning', '我们把眼前的内容放好。'),
-  fragment('stage-preoperative-treatment-1', 'stage', 'preoperative-treatment', '我陪你看着这一步。'),
-  fragment('stage-surgery-recovery-1', 'stage', 'surgery-recovery', '我在旁边安静坐着。'),
-  fragment('stage-radio-chemo-adjuvant-1', 'stage', 'radio-chemo-adjuvant', '这一页也有我们的脚印。'),
-  fragment('stage-long-term-recovery-1', 'stage', 'long-term-recovery', '时间在这里慢慢走着。'),
-  fragment('stage-follow-up-life-1', 'stage', 'follow-up-life', '今天的这一页很平常。'),
-  fragment('generic-calm-1', 'generic', 'calm', '我在这里。'),
-  fragment('generic-calm-2', 'generic', 'calm', '我们先坐一会儿。'),
-  fragment('generic-calm-3', 'generic', 'calm', '窗边很安静。'),
-  fragment('generic-calm-4', 'generic', 'calm', '我把尾巴收好。'),
-  fragment('generic-calm-5', 'generic', 'calm', '这一刻不用着急。'),
-  fragment('generic-calm-6', 'generic', 'calm', '我看着你。'),
-  fragment('generic-calm-7', 'generic', 'calm', '我们一起听一听周围。'),
-  fragment('generic-calm-8', 'generic', 'calm', '我陪你看看光。')
+  ...replies('interaction', 'tap-head', [
+    '你摸到我头顶啦，我把叶芽悄悄立起来给你看。',
+    '头顶收到一记轻拍，我立刻抬头认出是你。',
+    '你一碰我的叶芽，它们就高兴得左右晃了晃。',
+    '这一下摸头很熟悉，我把小脑袋往你手边凑近些。',
+    '我听见头顶的轻响啦，正在认真接收你的招呼。',
+    '你摸摸我，我就把眼睛眯成两粒小月牙。',
+    '头顶被轻轻碰到，我的叶芽马上冒出一点精神。',
+    '这次摸头我收到啦，给你一个不太矜持的小点头。'
+  ]),
+  ...replies('interaction', 'tap-body', [
+    '你碰到我啦，我把肚子鼓成一个小小的安心球。',
+    '这一轻碰刚刚好，我往你手边挪了一点点。',
+    '我收到你的招呼，围巾也跟着轻轻弹了一下。',
+    '你点到我身上啦，我站得更稳一点陪着你。',
+    '这一拍像在说你好，我把尾巴从脚边露出来。',
+    '我感觉到你在这里，就把小身子转向你。',
+    '你碰到我时，我正好也想靠近一点。',
+    '收到收到，我把耳朵和叶芽都朝你这边转过来。'
+  ]),
+  ...replies('interaction', 'tap-scarf', [
+    '你碰到围巾啦，我赶紧把它理平，不能让它抢戏。',
+    '围巾被你轻轻一拨，我就得意地转了半个小圈。',
+    '这条围巾可听你的话，碰一下就乖乖贴回来了。',
+    '你注意到围巾了，我把结头往上翘了一点给你看。',
+    '围巾收到招呼，飘了一下又落回我肩上。',
+    '你一摸围巾，我就假装它是今天的小披风。',
+    '这一下碰到围巾边缘，我把它抱住不让它乱跑。',
+    '围巾轻轻晃了晃，好像也想跟你打个招呼。'
+  ]),
+  ...replies('interaction', 'long-press', [
+    '你按住我一会儿，我就乖乖靠在这里陪你。',
+    '这会儿不用聊天，我把尾巴收好陪你安静坐着。',
+    '你没有松手，我也不挪开，就这样陪着你。',
+    '我把呼吸放得轻一点，和你一起守住这段安静。',
+    '这一会儿交给小屋吧，我在你手边稳稳待着。',
+    '你按住我时，我把叶芽放松下来陪你不说话。',
+    '我知道你想静一静，所以只轻轻眨一下眼睛。',
+    '这段安静我收好了，等你想说话时再把耳朵竖起来。'
+  ]),
+  ...replies('interaction', 'stroke', [
+    '你的手从我身边划过去，我就顺着方向转了转身。',
+    '这一道轻轻的滑动像风，我的叶芽跟着偏向那边。',
+    '你这样摸过来，我把尾巴摆成一条软软的小弧线。',
+    '我跟着你的手势移动，像在小屋地毯上画了一笔。',
+    '这一下滑过去真轻，我差点想追着你的手跑两步。',
+    '你的手势带着方向，我已经把小脸转过去啦。',
+    '我顺着这道轻触晃了晃，围巾也跟着点头。',
+    '你从我身边滑过去时，我用叶芽追上了那点风。'
+  ]),
+  ...replies('item', 'leaf-plant', [
+    '你来看盆栽啦，我和它比赛谁今天的叶子更精神。',
+    '这盆小叶子站得笔直，我悄悄给它让出一点窗边。',
+    '盆栽被你发现了，我把叶芽凑过去和它打招呼。',
+    '我觉得这盆栽很会晒太阳，连影子都摆得整整齐齐。',
+    '窗边的小叶子在陪我们，我把它当作小屋的观察员。',
+    '你碰了碰盆栽，我就认真检查它有没有比我高一点。'
+  ]),
+  ...replies('item', 'warm-lamp', [
+    '小灯亮起来啦，我把围巾边缘凑过去看看暖不暖。',
+    '你点到小灯时，它正好把小屋照成柔和的一圈。',
+    '这盏灯很懂事，只照亮桌面，不抢你的注意力。',
+    '小灯一亮，我就想在旁边坐好，假装自己很会守夜。',
+    '你来看小灯啦，我把尾巴放在光里晒一小会儿。',
+    '灯光落在地毯上，我和你各占一块暖暖的小地方。'
+  ]),
+  ...replies('item', 'moon-cushion', [
+    '月亮靠垫被你点到啦，我先拍拍它给你留个位子。',
+    '这块靠垫圆圆的，我总想把尾巴盘在旁边。',
+    '你发现月亮靠垫了，我立刻坐直，准备陪你一起靠会儿。',
+    '靠垫今天很松软，我把小屋最安静的角落留给它。',
+    '月亮靠垫在这里，我把围巾叠好放在它旁边。',
+    '你点到这块靠垫时，我已经替你把位置拍平啦。'
+  ]),
+  ...replies('item', 'scarf-pin', [
+    '围巾别针闪了一下，我马上把围巾摆得更神气。',
+    '你看到小别针啦，它可是围巾今天最认真的小帮手。',
+    '别针把围巾固定得很稳，我也忍不住挺了挺胸。',
+    '这颗小别针被你发现后，我决定给它一个得意的点头。',
+    '围巾别针很小，却把我这条围巾照顾得明明白白。',
+    '你碰到别针时，我把围巾边缘拉平给你仔细看。'
+  ]),
+  ...replies('stage', 'check-waiting', [
+    '这一站我陪你守着小日历，等需要翻页时再一起看。'
+  ]),
+  ...replies('stage', 'diagnosis-understanding', [
+    '这一页有新信息，我把耳朵竖好陪你慢慢看。'
+  ]),
+  ...replies('stage', 'treatment-planning', [
+    '小日历和便签都在桌上，我陪你把安排放到对应位置。'
+  ]),
+  ...replies('stage', 'preoperative-treatment', [
+    '这一站的准备事项不少，我会在清单旁边守着。'
+  ]),
+  ...replies('stage', 'surgery-recovery', [
+    '我把小屋留得暖一点，陪你在这一页安静坐着。'
+  ]),
+  ...replies('stage', 'radio-chemo-adjuvant', [
+    '治疗日历在这里，我陪你看清最近那一格的安排。'
+  ]),
+  ...replies('stage', 'long-term-recovery', [
+    '这段日子有很多普通片段，我很喜欢和你一起收集它们。'
+  ]),
+  ...replies('stage', 'follow-up-life', [
+    '日历和生活都在往前走，我在小屋里等你随时回来。'
+  ]),
+  ...replies('generic', 'calm', [
+    '我在这里坐好啦，叶芽和耳朵都朝着你。',
+    '小屋安安静静的，我陪你看看窗边那点光。',
+    '我把尾巴收在脚边，等你下一次想叫我。',
+    '这会儿没有任务，我和你一起把声音放轻。',
+    '我已经把靠垫拍松了，坐一会儿也很好。',
+    '小灯照着地毯，我就在这块暖暖的地方陪你。',
+    '我眨一下眼睛告诉你，小舟没有离开。',
+    '你先待着，我会在旁边守住小屋的安静。'
+  ])
 ])
 
 module.exports = { PET_INTERACTION_FRAGMENTS }
