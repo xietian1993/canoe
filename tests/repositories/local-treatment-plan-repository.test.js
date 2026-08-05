@@ -119,8 +119,14 @@ test('in-progress and completed-at-creation plans require review for every infer
   for (const planStateAtCreation of ['in-progress', 'completed']) {
     const created = await repo.createPlan(inProgressPlan({ planStateAtCreation }), { today: '2026-08-04' })
     const past = (await repo.listOccurrences({ planId: created.data.plan.planId, toDate: '2026-08-03' })).data
+    const throughToday = (await repo.listOccurrences({
+      planId: created.data.plan.planId,
+      toDate: '2026-08-04',
+      today: '2026-08-04'
+    })).data
     assert.ok(past.length > 0)
     assert.ok(past.every((item) => item.state === 'needs-review'))
+    assert.equal(throughToday.find((item) => item.scheduledDate === '2026-08-04').state, 'pending')
     assert.equal(created.data.plan.status, 'active')
   }
 })

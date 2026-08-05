@@ -273,7 +273,7 @@ function isHistoryReviewableOccurrence(occurrence, options = {}) {
   if (occurrence.state === 'needs-review') return !today || occurrence.plannedDate <= today
   return occurrence.state === 'pending'
     && Boolean(today)
-    && occurrence.plannedDate <= today
+    && occurrence.plannedDate < today
 }
 
 function isDeterministicTreatmentEventForOccurrence(occurrence, event) {

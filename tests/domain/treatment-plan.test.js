@@ -7,6 +7,7 @@ const {
   createOccurrence,
   createTreatmentPlan,
   eventIdForOccurrence,
+  isHistoryReviewableOccurrence,
   isStoredTreatmentOccurrence,
   isStoredTreatmentPlan,
   previewPlanUpdate,
@@ -47,6 +48,14 @@ test('creates a private active plan and stable occurrence ids', () => {
   assert.match(eventIdForOccurrence(first.occurrenceId), /^evt_plan_[a-f0-9]{32}$/)
   assert.equal(isStoredTreatmentPlan(createdPlan), true)
   assert.equal(isStoredTreatmentOccurrence(first), true)
+})
+
+test('keeps a pending occurrence on today out of historical review', () => {
+  const yesterday = occurrence({ sequence: 1, scheduledDate: '2026-08-03' })
+  const today = occurrence({ sequence: 2, scheduledDate: '2026-08-04' })
+
+  assert.equal(isHistoryReviewableOccurrence(yesterday, { today: '2026-08-04' }), true)
+  assert.equal(isHistoryReviewableOccurrence(today, { today: '2026-08-04' }), false)
 })
 
 test('creates a plan when the mini program runtime has no structuredClone global', () => {

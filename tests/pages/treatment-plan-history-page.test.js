@@ -144,7 +144,7 @@ function realRepository() {
   })
 }
 
-test('past generated dates begin uncompleted and unselected while today uses only its existing occurrence', async () => {
+test('past generated dates begin uncompleted and unselected while today stays in the calendar', async () => {
   const repository = repositoryFor(plan(), [
     occurrence(1, '2026-07-01'),
     occurrence(2, '2026-07-22'),
@@ -156,7 +156,7 @@ test('past generated dates begin uncompleted and unselected while today uses onl
   const result = await controller.load(PLAN_ID, TODAY)
 
   assert.equal(result.ok, true)
-  assert.deepEqual(result.data.rows.map((row) => row.occurrenceId), [OCCURRENCE_1, OCCURRENCE_2, OCCURRENCE_3])
+  assert.deepEqual(result.data.rows.map((row) => row.occurrenceId), [OCCURRENCE_1, OCCURRENCE_2])
   assert.ok(result.data.rows.every((row) => row.state === 'needs-review'))
   assert.ok(result.data.rows.every((row) => row.selected === false))
   assert.ok(result.data.rows.every((row) => row.decision === 'undecided'))
@@ -165,7 +165,7 @@ test('past generated dates begin uncompleted and unselected while today uses onl
   assert.equal(repository.stored.size, 4)
 })
 
-test('not-started plans expose pending logical dates through today without selecting them or including future dates', async () => {
+test('not-started plans expose only past pending dates for historical review', async () => {
   const repository = repositoryFor(plan({ planStateAtCreation: 'not-started' }), [
     occurrence(1, '2026-08-03', 'pending'),
     occurrence(2, TODAY, 'pending'),
@@ -175,7 +175,7 @@ test('not-started plans expose pending logical dates through today without selec
     .load(PLAN_ID, TODAY)
 
   assert.equal(result.ok, true)
-  assert.deepEqual(result.data.rows.map((row) => row.occurrenceId), [OCCURRENCE_1, OCCURRENCE_2])
+  assert.deepEqual(result.data.rows.map((row) => row.occurrenceId), [OCCURRENCE_1])
   assert.ok(result.data.rows.every((row) => row.selected === false && row.decision === 'undecided'))
 })
 
@@ -196,11 +196,8 @@ test('a pending date kept for later remains reachable from management after the 
   const firstHistory = createTreatmentPlanHistoryController({ repository, today: () => currentDay })
   const firstLoad = await firstHistory.load(created.data.plan.planId, currentDay)
   assert.equal(firstLoad.ok, true)
-  assert.equal(firstLoad.data.rows.length, 1)
-  const keptOccurrenceId = firstLoad.data.rows[0].occurrenceId
-  const keptRows = updateHistoryDecision(firstLoad.data.rows, keptOccurrenceId, 'needs-review')
-  const kept = await firstHistory.submit(keptRows)
-  assert.equal(kept.ok, true)
+  assert.equal(firstLoad.data.rows.length, 0)
+  const keptOccurrenceId = created.data.occurrences[0].occurrenceId
   assert.equal((await repository.getOccurrence(keptOccurrenceId)).data.state, 'pending')
 
   currentDay = '2026-08-05'
@@ -234,6 +231,19 @@ test('bulk selection is explicit and editing one actual date changes only that r
   assert.equal(rows.find((row) => row.occurrenceId === OCCURRENCE_1).actualDate, '2026-07-01')
   assert.equal(rows.find((row) => row.occurrenceId === OCCURRENCE_2).actualDate, '2026-07-24')
   assert.notEqual(rows, reviewRows)
+})
+
+test('history review leaves a pending occurrence on today for calendar confirmation', async () => {
+  const repository = repositoryFor(plan(), [
+    occurrence(1, '2026-08-03'),
+    occurrence(2, TODAY, 'pending')
+  ])
+  const controller = createTreatmentPlanHistoryController({ repository, today: () => TODAY })
+
+  const loaded = await controller.load(PLAN_ID, TODAY)
+
+  assert.equal(loaded.ok, true)
+  assert.deepEqual(loaded.data.rows.map((row) => row.occurrenceId), [OCCURRENCE_1])
 })
 
 test('future and duplicate actual dates stop the whole confirmation before any write', async () => {
@@ -405,7 +415,6 @@ test('skip, cancel and keep-pending remain distinct and never create records or 
   const loaded = await controller.load(PLAN_ID, TODAY)
   let rows = updateHistoryDecision(loaded.data.rows, OCCURRENCE_1, 'skipped')
   rows = updateHistoryDecision(rows, OCCURRENCE_2, 'cancelled')
-  rows = updateHistoryDecision(rows, OCCURRENCE_3, 'needs-review')
 
   const result = await controller.submit(rows)
 
@@ -414,7 +423,7 @@ test('skip, cancel and keep-pending remain distinct and never create records or 
   assert.equal(repository.stored.get(OCCURRENCE_1).state, 'skipped')
   assert.equal(repository.stored.get(OCCURRENCE_2).state, 'cancelled')
   assert.equal(repository.stored.get(OCCURRENCE_3).state, 'pending')
-  assert.deepEqual(result.data.rows.map((row) => row.occurrenceId), [OCCURRENCE_3])
+  assert.deepEqual(result.data.rows.map((row) => row.occurrenceId), [])
   assert.equal(result.data.feedback.recordCount, 0)
   assert.equal(result.data.fireworks, false)
   assert.equal(result.data.planCompleted, false)
