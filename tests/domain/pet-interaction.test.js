@@ -12,6 +12,7 @@ const {
   dismissPetInteraction,
   selectPetInteractionReply
 } = require('../../miniprogram/domain/pet-interaction')
+const { PET_INTERACTION_FRAGMENTS } = require('../../miniprogram/content/pet-interaction-content')
 
 const headTap = {
   interactionType: 'tap', hitZone: 'head', itemId: null, direction: null
@@ -221,6 +222,42 @@ test('interaction reply starts with the normalized local nickname and is one com
   assert.match(result.data.text, /^阿福，[^。！？]{8,88}[。！？]$/)
   assert.match(result.data.replyId, /^pi-[A-Za-z0-9-]+$/)
   assert.ok(result.data.replyId.length < 240)
+})
+
+test('home direct interactions without a feeling use the persistent ordinary and encouragement pools in order', () => {
+  const context = headTapContext({ feelingId: null, scene: 'home-direct', interactionCount: 1 })
+  const first = selectPetInteractionReply(context, {
+    entries: [],
+    now: NOW,
+    sequence: { cursor: 0, lastFragmentId: null }
+  })
+  const third = selectPetInteractionReply({ ...context, interactionCount: 3 }, {
+    entries: [],
+    now: NOW,
+    sequence: { cursor: 0, lastFragmentId: null }
+  })
+
+  assert.equal(first.ok, true)
+  assert.deepEqual(first.data.fragmentIds, ['interaction-head-1'])
+  assert.equal(third.ok, true)
+  assert.deepEqual(third.data.fragmentIds, ['generic-calm-1'])
+})
+
+test('home direct ordered replies skip a phrase seen within seven days without leaving its tier', () => {
+  const context = headTapContext({ feelingId: null, scene: 'home-direct', interactionCount: 1 })
+  const first = selectPetInteractionReply(context, {
+    entries: [],
+    now: NOW,
+    sequence: { cursor: 0, lastFragmentId: null }
+  })
+  const next = selectPetInteractionReply(context, {
+    entries: [{ replyId: first.data.replyId, shownAt: NOW - 60 * 1000 }],
+    now: NOW,
+    sequence: { cursor: 0, lastFragmentId: null }
+  })
+
+  assert.equal(next.ok, true)
+  assert.deepEqual(next.data.fragmentIds, ['interaction-head-2'])
 })
 
 test('interaction reply skips a complete reply seen within seven days', () => {

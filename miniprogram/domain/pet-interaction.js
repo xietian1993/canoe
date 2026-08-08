@@ -1,6 +1,7 @@
 const LONG_PRESS_MIN_MS = 600
 const { normalizePetNickname } = require('./pet-companion')
 const { recentReplyIds: collectRecentReplyIds } = require('./pet-reply-history')
+const { normalizePetReplySequence, selectOrderedPetFragment } = require('./pet-reply-sequence')
 const { PET_INTERACTION_FRAGMENTS } = require('../content/pet-interaction-content')
 const LONG_PRESS_MAX_MOVE_RPX = 12
 const STROKE_MIN_MS = 120
@@ -230,6 +231,42 @@ function interactionReplyFailure(nickname) {
   }
 }
 
+function interactionReply(fragment, nickname, seed, fragmentCodes) {
+  return {
+    replyId: `pi-${stableHash(seed).toString(36)}-${fragmentCodes.get(fragment.id)}`,
+    fragmentIds: [fragment.id],
+    text: `${nickname}，${fragment.text}`
+  }
+}
+
+function selectOrderedInteractionReply({ applicable, context, history, nickname, seed, fragmentCodes, seen }) {
+  const ordinaryFragments = applicable.filter((fragment) => (
+    fragment.scope === 'interaction' || fragment.scope === 'item'
+  ))
+  const encouragementFragments = applicable.filter((fragment) => fragment.scope === 'generic')
+  const interactionCount = context.interactionCount
+  let sequence = normalizePetReplySequence(history && history.sequence)
+  const maximumAttempts = interactionCount < 3 ? ordinaryFragments.length : encouragementFragments.length
+
+  for (let attempt = 0; attempt < maximumAttempts; attempt += 1) {
+    const selected = selectOrderedPetFragment({
+      ordinaryFragments,
+      encouragementFragments,
+      interactionCount,
+      cursor: sequence.cursor,
+      lastFragmentId: sequence.lastFragmentId
+    })
+    if (!selected.ok) return null
+    const reply = interactionReply(selected.data.fragment, nickname, seed, fragmentCodes)
+    if (!seen.has(reply.replyId)) return reply
+    sequence = {
+      cursor: selected.data.nextCursor,
+      lastFragmentId: selected.data.fragment.id
+    }
+  }
+  return null
+}
+
 function selectPetInteractionReply(context, history = {}) {
   const normalized = normalizePetInteractionContext(context)
   const nickname = normalizePetNickname(normalized.nickname).data
@@ -250,6 +287,18 @@ function selectPetInteractionReply(context, history = {}) {
 
   const now = history && Number.isSafeInteger(history.now) && history.now >= 0 ? history.now : Date.now()
   const seen = collectRecentReplyIds(history && history.entries, now)
+  if (context && context.scene === 'home-direct' && !normalized.feelingId) {
+    const selected = selectOrderedInteractionReply({
+      applicable,
+      context,
+      history,
+      nickname,
+      seed,
+      fragmentCodes,
+      seen
+    })
+    return selected ? { ok: true, data: selected } : interactionReplyFailure(nickname)
+  }
   const selected = replies.find((reply) => !seen.has(reply.replyId))
   return selected ? { ok: true, data: selected } : interactionReplyFailure(nickname)
 }
