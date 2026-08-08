@@ -61,6 +61,7 @@ const {
     "stroke",
     "item",
   ]),
+  PET_REPLY_SEQUENCE_SCENE = "home-direct",
   PET_REACTIONS = {
     "tap:head": {
       motion: "gentle-nod",
@@ -636,12 +637,23 @@ function createCompanionPageDefinition(options = {}) {
           (page._petSessionHistoryBarrier = null);
       }
       const repository = getPet(),
-        history = await invoke(
-          repository,
-          "getDialogueHistory",
-          [],
-          "暂时没能读取陪伴记录。",
-        );
+        useReplySequence = Boolean(interaction) && !page.data.selectedFeelingId,
+        [history, replySequence] = await Promise.all([
+          invoke(
+            repository,
+            "getDialogueHistory",
+            [],
+            "暂时没能读取陪伴记录。",
+          ),
+          useReplySequence
+            ? invoke(
+                repository,
+                "getPetReplySequence",
+                [PET_REPLY_SEQUENCE_SCENE],
+                "暂时没能读取回应顺序。",
+              )
+            : Promise.resolve(null),
+        ]);
       if (
         !currentReplyWork(
           page,
@@ -721,10 +733,24 @@ function createCompanionPageDefinition(options = {}) {
               ),
               result = isEncouragement
                 ? encouragementResult
-                : selectInteractionReply(context, {
-                    entries: history.data.entries,
-                    now: selectionTime,
-                  });
+                : selectInteractionReply(
+                    {
+                      ...context,
+                      scene: PET_REPLY_SEQUENCE_SCENE,
+                      interactionCount: proposedCount,
+                    },
+                    {
+                      entries: history.data.entries,
+                      now: selectionTime,
+                      ...(useReplySequence
+                        ? {
+                            sequence: replySequence?.ok
+                              ? replySequence.data
+                              : {},
+                          }
+                        : {}),
+                    },
+                  );
             return {
               result: result,
               proposedCount: proposedCount,
@@ -784,6 +810,16 @@ function createCompanionPageDefinition(options = {}) {
       return {
         repository: repository,
         replyId: result.data.replyId,
+        replySequence:
+          useReplySequence &&
+          replySequence?.ok &&
+          Array.isArray(result.data.fragmentIds) &&
+          "string" == typeof result.data.fragmentIds[0]
+            ? {
+                sceneId: PET_REPLY_SEQUENCE_SCENE,
+                fragmentId: result.data.fragmentIds[0],
+              }
+            : null,
       };
     })();
     page[guard] = pending;
@@ -814,14 +850,25 @@ function createCompanionPageDefinition(options = {}) {
     }
     if (!selected) return;
     const previousWrite = page._petReplyWritePromise || Promise.resolve(),
-      write = previousWrite.then(() =>
-        invoke(
+      write = previousWrite.then(async () => {
+        const recorded = await invoke(
           selected.repository,
           "recordReply",
           [selected.replyId],
           "这次回应暂时没有记录。",
-        ),
-      );
+        );
+        if (!recorded.ok || !selected.replySequence) return recorded;
+        await invoke(
+          selected.repository,
+          "advancePetReplySequence",
+          [
+            selected.replySequence.sceneId,
+            selected.replySequence.fragmentId,
+          ],
+          "这次回应顺序暂时没有记录。",
+        );
+        return recorded;
+      });
     page._petReplyWritePromise = write;
     try {
       return await write;

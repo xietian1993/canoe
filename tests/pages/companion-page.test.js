@@ -812,7 +812,7 @@ test('body, scarf, quiet, stroke and unlocked items keep their own normalized sa
   ])
   assert.deepEqual(Object.keys(contexts[0]), [
     'nickname', 'interactionType', 'hitZone', 'itemId', 'stageId',
-    'taskState', 'feelingId', 'timeBand', 'recordCount'
+    'taskState', 'feelingId', 'timeBand', 'recordCount', 'scene', 'interactionCount'
   ])
   assert.equal(JSON.stringify(contexts).includes('不应进入'), false)
 })
@@ -888,6 +888,133 @@ test('a history write failure keeps the interaction reply and never mutates task
   assert.equal(page.data.recordCount, 12)
   assert.deepEqual(page.data.tasks, tasks)
   assert.deepEqual(page.data.rewards, rewards)
+})
+
+test('no-feeling direct interactions continue their ordered reply sequence across pages', async () => {
+  const sequence = { cursor: 0, lastFragmentId: null }
+  const reads = []
+  const advances = []
+  const selected = []
+  const fragments = {
+    ordinary: ['ordinary-1', 'ordinary-2'],
+    encouragement: ['encourage-1', 'encourage-2']
+  }
+  const selectInteractionReply = (context, history) => {
+    selected.push({ context, sequence: history.sequence })
+    const tier = context.interactionCount < 3 ? 'ordinary' : 'encouragement'
+    const pool = fragments[tier]
+    const lastIndex = pool.indexOf(history.sequence.lastFragmentId)
+    const fragmentId = pool[lastIndex >= 0
+      ? (lastIndex + 1) % pool.length
+      : history.sequence.cursor % pool.length]
+    return {
+      ok: true,
+      data: { replyId: `reply-${fragmentId}`, fragmentIds: [fragmentId], text: `小舟，${fragmentId}` }
+    }
+  }
+  const petRepository = {
+    getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+    getPetReplySequence: async (sceneId) => {
+      reads.push(sceneId)
+      return { ok: true, data: { ...sequence } }
+    },
+    recordReply: async () => ({ ok: true, data: {} }),
+    advancePetReplySequence: async (sceneId, fragmentId) => {
+      advances.push([sceneId, fragmentId])
+      sequence.cursor += 1
+      sequence.lastFragmentId = fragmentId
+      return { ok: true, data: { ...sequence } }
+    }
+  }
+  const pageOptions = { selectInteractionReply, getPetRepository: () => petRepository }
+  const { page } = interactionPage(pageOptions)
+  const interaction = { interactionType: 'tap', hitZone: 'body', itemId: null, direction: null }
+
+  for (let count = 1; count <= 4; count += 1) {
+    await page.handlePetInteraction(interaction)
+    await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+  }
+
+  assert.deepEqual(selected.map(({ context }) => context.scene), [
+    'home-direct', 'home-direct', 'home-direct', 'home-direct'
+  ])
+  assert.deepEqual(selected.map(({ context }) => context.interactionCount), [1, 2, 3, 4])
+  assert.deepEqual(selected.map(({ sequence: replySequence }) => replySequence.lastFragmentId), [
+    null, 'ordinary-1', 'ordinary-2', 'encourage-1'
+  ])
+  assert.deepEqual(advances, [
+    ['home-direct', 'ordinary-1'],
+    ['home-direct', 'ordinary-2'],
+    ['home-direct', 'encourage-1'],
+    ['home-direct', 'encourage-2']
+  ])
+  assert.deepEqual(reads, ['home-direct', 'home-direct', 'home-direct', 'home-direct'])
+
+  const { page: reopenedPage } = interactionPage(pageOptions)
+  await reopenedPage.handlePetInteraction(interaction)
+
+  assert.equal(reopenedPage.data.reply.fragmentIds[0], 'ordinary-1')
+  assert.equal(selected[4].context.interactionCount, 1)
+  assert.deepEqual(selected[4].sequence, { cursor: 4, lastFragmentId: 'encourage-2' })
+})
+
+test('a direct sequence write failure keeps the reply visible without advancing its cursor', async () => {
+  const sequence = { cursor: 0, lastFragmentId: null }
+  let advanceCalls = 0
+  const { page } = interactionPage({
+    selectInteractionReply: (context, history) => {
+      assert.equal(context.scene, 'home-direct')
+      assert.equal(context.interactionCount, 1)
+      assert.deepEqual(history.sequence, sequence)
+      return {
+        ok: true,
+        data: { replyId: 'reply-ordinary-1', fragmentIds: ['ordinary-1'], text: '小舟，ordinary-1' }
+      }
+    },
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      getPetReplySequence: async () => ({ ok: true, data: { ...sequence } }),
+      recordReply: async () => ({ ok: true, data: {} }),
+      advancePetReplySequence: async () => {
+        advanceCalls += 1
+        return { ok: false, error: { code: 'STORAGE_WRITE_FAILED', message: 'sequence write failed' } }
+      }
+    })
+  })
+
+  await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'body', itemId: null, direction: null })
+
+  assert.equal(page.data.replyVisible, true)
+  assert.equal(page.data.reply.fragmentIds[0], 'ordinary-1')
+  assert.equal(advanceCalls, 1)
+  assert.deepEqual(sequence, { cursor: 0, lastFragmentId: null })
+})
+
+test('a direct sequence read failure keeps the reply visible without advancing a cursor', async () => {
+  let advanceCalls = 0
+  const { page } = interactionPage({
+    selectInteractionReply: (context, history) => {
+      assert.equal(context.scene, 'home-direct')
+      assert.equal(context.interactionCount, 1)
+      assert.deepEqual(history.sequence, {})
+      return {
+        ok: true,
+        data: { replyId: 'reply-read-failure', fragmentIds: ['ordinary-1'], text: '小舟，ordinary-1' }
+      }
+    },
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      getPetReplySequence: async () => ({ ok: false, error: { code: 'STORAGE_READ_FAILED', message: 'sequence read failed' } }),
+      recordReply: async () => ({ ok: true, data: {} }),
+      advancePetReplySequence: async () => { advanceCalls += 1; return { ok: true, data: {} } }
+    })
+  })
+
+  await page.handlePetInteraction({ interactionType: 'tap', hitZone: 'body', itemId: null, direction: null })
+
+  assert.equal(page.data.replyVisible, true)
+  assert.equal(page.data.reply.fragmentIds[0], 'ordinary-1')
+  assert.equal(advanceCalls, 0)
 })
 
 test('rapid pet inputs keep only the last queued interaction and motion end consumes it', async () => {
