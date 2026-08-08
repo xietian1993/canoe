@@ -51,6 +51,10 @@ test('new pet data uses local-only defaults and saves a valid renamed profile', 
   })
   assert.deepEqual((await repo.getProgress()).data.processedEventIds, [])
   assert.deepEqual((await repo.getDialogueHistory()).data.entries, [])
+  assert.deepEqual((await repo.getPetReplySequence('home-direct')).data, {
+    cursor: 0,
+    lastFragmentId: null
+  })
 
   const saved = await repo.saveProfile({ nickname: '  阿福  ', reducedMotion: true })
   assert.equal(saved.ok, true)
@@ -58,6 +62,60 @@ test('new pet data uses local-only defaults and saves a valid renamed profile', 
   assert.equal(saved.data.reducedMotion, true)
   assert.deepEqual(storage.get(PET_STORAGE_KEYS.profile), saved.data)
   assert.equal(Object.hasOwn(saved.data, 'openid'), false)
+})
+
+test('reply sequence advances one scene in stable order without exposing mutable storage', async () => {
+  const storage = createMemoryStorage({
+    [PET_STORAGE_KEYS.replySequence]: {
+      schemaVersion: 1,
+      scenes: {
+        'another-scene': { cursor: 7, lastFragmentId: 'another-fragment', updatedAt: NOW }
+      },
+      createdAt: NOW,
+      updatedAt: NOW
+    }
+  })
+  const repo = createRepository(storage)
+
+  const first = await repo.advancePetReplySequence('home-direct', 'ordinary-1')
+  const second = await repo.advancePetReplySequence('home-direct', 'encourage-1')
+  const sequence = await repo.getPetReplySequence('home-direct')
+
+  assert.deepEqual(first.data, { cursor: 1, lastFragmentId: 'ordinary-1' })
+  assert.deepEqual(second.data, { cursor: 2, lastFragmentId: 'encourage-1' })
+  assert.deepEqual(sequence.data, { cursor: 2, lastFragmentId: 'encourage-1' })
+  sequence.data.cursor = 99
+  assert.deepEqual((await repo.getPetReplySequence('home-direct')).data, {
+    cursor: 2,
+    lastFragmentId: 'encourage-1'
+  })
+  assert.deepEqual(storage.get(PET_STORAGE_KEYS.replySequence).scenes['another-scene'], {
+    cursor: 7,
+    lastFragmentId: 'another-fragment',
+    updatedAt: NOW
+  })
+})
+
+test('reply sequence safely falls back from malformed cache and leaves stored state unchanged on write failure', async () => {
+  const malformedStorage = createMemoryStorage({
+    [PET_STORAGE_KEYS.replySequence]: { schemaVersion: 1, scenes: { 'home-direct': { cursor: -1 } } }
+  })
+  const malformedRepo = createRepository(malformedStorage)
+  assert.deepEqual((await malformedRepo.getPetReplySequence('home-direct')).data, {
+    cursor: 0,
+    lastFragmentId: null
+  })
+
+  const storage = createMemoryStorage({}, { failSet: PET_STORAGE_KEYS.replySequence })
+  const repo = createRepository(storage)
+  const result = await repo.advancePetReplySequence('home-direct', 'encourage-1')
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'STORAGE_WRITE_FAILED')
+  assert.equal(storage.get(PET_STORAGE_KEYS.replySequence), undefined)
+  assert.deepEqual((await repo.getPetReplySequence('home-direct')).data, {
+    cursor: 0,
+    lastFragmentId: null
+  })
 })
 
 test('profile rejects invalid nicknames and malformed cache fails closed', async () => {
@@ -221,11 +279,12 @@ test('pet writes fail independently and retain prior valid data', async () => {
   assert.equal((await repo.getProfile()).ok, true)
 })
 
-test('clear attempts and verifies all three pet keys', async () => {
+test('clear attempts and verifies all four pet keys', async () => {
   const seeded = {
     [PET_STORAGE_KEYS.profile]: { schemaVersion: 1, nickname: '小舟', reducedMotion: false, createdAt: NOW, updatedAt: NOW },
     [PET_STORAGE_KEYS.progress]: { schemaVersion: 1, processedEventIds: ['evt_20260803_clear12345'], createdAt: NOW, updatedAt: NOW },
-    [PET_STORAGE_KEYS.dialogueHistory]: { schemaVersion: 1, entries: [], snoozedReminders: [], updatedAt: NOW }
+    [PET_STORAGE_KEYS.dialogueHistory]: { schemaVersion: 1, entries: [], snoozedReminders: [], updatedAt: NOW },
+    [PET_STORAGE_KEYS.replySequence]: { schemaVersion: 1, scenes: {}, createdAt: NOW, updatedAt: NOW }
   }
   const storage = createMemoryStorage(seeded)
   const repo = createRepository(storage)

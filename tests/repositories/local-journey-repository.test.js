@@ -388,6 +388,7 @@ test('clear attempts every key and fails calmly when one removal is partial', as
     'canoe:v1:pet-profile',
     'canoe:v1:pet-progress',
     'canoe:v1:pet-dialogue-history',
+    'canoe:v1:pet-reply-sequence',
     'canoe:v1:treatment-plans',
     'canoe:v1:treatment-occurrences',
     'canoe:v1:treatment-celebrations',
@@ -447,6 +448,7 @@ test('clear verifies every key absent and reports residual values or read errors
     'canoe:v1:pet-profile',
     'canoe:v1:pet-progress',
     'canoe:v1:pet-dialogue-history',
+    'canoe:v1:pet-reply-sequence',
     'canoe:v1:treatment-plans',
     'canoe:v1:treatment-occurrences',
     'canoe:v1:treatment-celebrations',
@@ -506,13 +508,14 @@ test('clear removes pet profile, irreversible growth and dialogue history togeth
   const petKeys = [
     'canoe:v1:pet-profile',
     'canoe:v1:pet-progress',
-    'canoe:v1:pet-dialogue-history'
+    'canoe:v1:pet-dialogue-history',
+    'canoe:v1:pet-reply-sequence'
   ]
   const storage = createMemoryStorage(Object.fromEntries(petKeys.map((key) => [key, { present: true }])))
   const repo = createLocalJourneyRepository({ storage })
 
   assert.deepEqual(await repo.clearLocalDemoData(), { ok: true, data: null })
-  assert.deepEqual(petKeys.map((key) => storage.get(key)), [undefined, undefined, undefined])
+  assert.deepEqual(petKeys.map((key) => storage.get(key)), [undefined, undefined, undefined, undefined])
 })
 
 test('a partially failed clear remains retryable and succeeds only after verification', async () => {

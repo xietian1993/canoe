@@ -31,6 +31,7 @@ const STORAGE_KEYS = Object.freeze({
   petProfile: 'canoe:v1:pet-profile',
   petProgress: 'canoe:v1:pet-progress',
   petDialogueHistory: 'canoe:v1:pet-dialogue-history',
+  petReplySequence: 'canoe:v1:pet-reply-sequence',
   treatmentPlans: 'canoe:v1:treatment-plans',
   treatmentOccurrences: 'canoe:v1:treatment-occurrences',
   treatmentCelebrations: 'canoe:v1:treatment-celebrations',

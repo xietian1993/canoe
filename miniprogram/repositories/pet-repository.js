@@ -10,6 +10,8 @@ const PUBLIC_METHODS = Object.freeze([
   'registerPetRecord',
   'syncPetProgress',
   'getDialogueHistory',
+  'getPetReplySequence',
+  'advancePetReplySequence',
   'recordReply',
   'snoozeReminder',
   'clearLocalPetData'

@@ -11,12 +11,14 @@ const {
 const PET_STORAGE_KEYS = Object.freeze({
   profile: 'canoe:v1:pet-profile',
   progress: 'canoe:v1:pet-progress',
-  dialogueHistory: 'canoe:v1:pet-dialogue-history'
+  dialogueHistory: 'canoe:v1:pet-dialogue-history',
+  replySequence: 'canoe:v1:pet-reply-sequence'
 })
 
 const EVENT_ID_PATTERN = /^evt_[A-Za-z0-9_-]{16,80}$/
 const TASK_ID_PATTERN = /^(?:rmd_[A-Za-z0-9_-]{16,80}|toc_[A-Za-z0-9_-]{8,160})$/
 const REPLY_ID_PATTERN = /^[A-Za-z0-9_-]{1,240}$/
+const REPLY_SEQUENCE_SCENE_ID_PATTERN = /^[a-z][a-z0-9-]{0,63}$/
 const LOCAL_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const EVENT_TYPES = new Set(['medication', 'examination', 'treatment', 'surgery', 'emotion'])
 const HISTORY_LIMIT = 20
@@ -127,6 +129,22 @@ function isValidDialogueHistory(value) {
   return new Set(value.snoozedReminders.map((entry) => entry.reminderId)).size === value.snoozedReminders.length
 }
 
+function isValidPetReplySequence(value) {
+  if (!hasExactKeys(value, ['schemaVersion', 'scenes', 'createdAt', 'updatedAt'])) return false
+  if (value.schemaVersion !== 1 || !isPlainObject(value.scenes)) return false
+  if (!isTimestamp(value.createdAt) || !isTimestamp(value.updatedAt) || value.updatedAt < value.createdAt) return false
+  return Object.entries(value.scenes).every(([sceneId, scene]) => (
+    REPLY_SEQUENCE_SCENE_ID_PATTERN.test(sceneId)
+    && hasExactKeys(scene, ['cursor', 'lastFragmentId', 'updatedAt'])
+    && Number.isSafeInteger(scene.cursor)
+    && scene.cursor >= 0
+    && (scene.lastFragmentId === null || (typeof scene.lastFragmentId === 'string' && REPLY_ID_PATTERN.test(scene.lastFragmentId)))
+    && isTimestamp(scene.updatedAt)
+    && scene.updatedAt >= value.createdAt
+    && scene.updatedAt <= value.updatedAt
+  ))
+}
+
 function createLocalPetRepository(options = {}) {
   const storage = options.storage
   const now = typeof options.now === 'function' ? options.now : Date.now
@@ -165,6 +183,22 @@ function createLocalPetRepository(options = {}) {
     }
   }
 
+  function defaultPetReplySequence(timestamp) {
+    return {
+      schemaVersion: 1,
+      scenes: {},
+      createdAt: timestamp,
+      updatedAt: timestamp
+    }
+  }
+
+  function emptySceneReplySequence() {
+    return {
+      cursor: 0,
+      lastFragmentId: null
+    }
+  }
+
   function read(key, createFallback, validate) {
     try {
       if (!storage || typeof storage.get !== 'function') throw new Error('Storage adapter unavailable')
@@ -198,6 +232,28 @@ function createLocalPetRepository(options = {}) {
 
   function readDialogueHistory() {
     return read(PET_STORAGE_KEYS.dialogueHistory, defaultDialogueHistory, isValidDialogueHistory)
+  }
+
+  function readPetReplySequence() {
+    try {
+      if (!storage || typeof storage.get !== 'function') throw new Error('Storage adapter unavailable')
+      const value = storage.get(PET_STORAGE_KEYS.replySequence)
+      if (value === undefined || value === null || value === '') {
+        return success(defaultPetReplySequence(currentTimestamp()))
+      }
+      return success(isValidPetReplySequence(value)
+        ? clone(value)
+        : defaultPetReplySequence(currentTimestamp()))
+    } catch (error) {
+      return failure('STORAGE_READ_FAILED', '暂时没能读取宠物资料，请重新加载。')
+    }
+  }
+
+  function isValidReplySequenceInput(sceneId, fragmentId) {
+    return typeof sceneId === 'string'
+      && REPLY_SEQUENCE_SCENE_ID_PATTERN.test(sceneId)
+      && typeof fragmentId === 'string'
+      && REPLY_ID_PATTERN.test(fragmentId)
   }
 
   function progressView(progress, addedCount) {
@@ -294,6 +350,51 @@ function createLocalPetRepository(options = {}) {
       return Promise.resolve(readDialogueHistory())
     },
 
+    getPetReplySequence(sceneId) {
+      if (typeof sceneId !== 'string' || !REPLY_SEQUENCE_SCENE_ID_PATTERN.test(sceneId)) {
+        return Promise.resolve(failure('INVALID_PET_REPLY_SEQUENCE', '这次陪伴回应暂时无法继续排序。'))
+      }
+      const current = readPetReplySequence()
+      if (!current.ok) return Promise.resolve(current)
+      const scene = current.data.scenes[sceneId]
+      return Promise.resolve(success(scene
+        ? clone({ cursor: scene.cursor, lastFragmentId: scene.lastFragmentId })
+        : emptySceneReplySequence()))
+    },
+
+    advancePetReplySequence(sceneId, fragmentId) {
+      if (!isValidReplySequenceInput(sceneId, fragmentId)) {
+        return Promise.resolve(failure('INVALID_PET_REPLY_SEQUENCE', '这次陪伴回应暂时无法继续排序。'))
+      }
+      const current = readPetReplySequence()
+      if (!current.ok) return Promise.resolve(current)
+      const existing = current.data.scenes[sceneId] || emptySceneReplySequence()
+      if (existing.cursor >= Number.MAX_SAFE_INTEGER) {
+        return Promise.resolve(failure('STORAGE_WRITE_FAILED', '这次陪伴回应暂时无法继续排序。'))
+      }
+      try {
+        const timestamp = currentTimestamp()
+        const next = {
+          ...current.data,
+          scenes: {
+            ...current.data.scenes,
+            [sceneId]: {
+              cursor: existing.cursor + 1,
+              lastFragmentId: fragmentId,
+              updatedAt: timestamp
+            }
+          },
+          updatedAt: timestamp
+        }
+        const saved = write(PET_STORAGE_KEYS.replySequence, next)
+        return Promise.resolve(saved.ok
+          ? success(clone({ cursor: saved.data.scenes[sceneId].cursor, lastFragmentId: saved.data.scenes[sceneId].lastFragmentId }))
+          : saved)
+      } catch (error) {
+        return Promise.resolve(failure('STORAGE_WRITE_FAILED', '这次陪伴回应暂时无法继续排序。'))
+      }
+    },
+
     recordReply(replyId) {
       if (typeof replyId !== 'string' || !REPLY_ID_PATTERN.test(replyId)) {
         return Promise.resolve(failure('INVALID_REPLY_ID', '这次陪伴回应暂时无法记录。'))
@@ -367,6 +468,7 @@ module.exports = {
   PET_STORAGE_KEYS,
   createLocalPetRepository,
   isValidDialogueHistory,
+  isValidPetReplySequence,
   isValidProfile,
   isValidProgress
 }
