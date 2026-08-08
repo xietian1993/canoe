@@ -96,6 +96,25 @@ test('reply sequence advances one scene in stable order without exposing mutable
   })
 })
 
+
+test('reply sequence treats prototype-named scenes as empty instead of corrupting the cursor', async () => {
+  const storage = createMemoryStorage()
+  const repo = createRepository(storage)
+
+  assert.deepEqual((await repo.getPetReplySequence('constructor')).data, {
+    cursor: 0,
+    lastFragmentId: null
+  })
+  assert.deepEqual(await repo.advancePetReplySequence('constructor', 'ordinary-1'), {
+    ok: true,
+    data: { cursor: 1, lastFragmentId: 'ordinary-1' }
+  })
+  assert.deepEqual(storage.get(PET_STORAGE_KEYS.replySequence).scenes.constructor, {
+    cursor: 1,
+    lastFragmentId: 'ordinary-1',
+    updatedAt: NOW
+  })
+})
 test('reply sequence safely falls back from malformed cache and leaves stored state unchanged on write failure', async () => {
   const malformedStorage = createMemoryStorage({
     [PET_STORAGE_KEYS.replySequence]: { schemaVersion: 1, scenes: { 'home-direct': { cursor: -1 } } }

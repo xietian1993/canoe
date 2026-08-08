@@ -356,7 +356,9 @@ function createLocalPetRepository(options = {}) {
       }
       const current = readPetReplySequence()
       if (!current.ok) return Promise.resolve(current)
-      const scene = current.data.scenes[sceneId]
+      const scene = Object.hasOwn(current.data.scenes, sceneId)
+        ? current.data.scenes[sceneId]
+        : null
       return Promise.resolve(success(scene
         ? clone({ cursor: scene.cursor, lastFragmentId: scene.lastFragmentId })
         : emptySceneReplySequence()))
@@ -368,7 +370,9 @@ function createLocalPetRepository(options = {}) {
       }
       const current = readPetReplySequence()
       if (!current.ok) return Promise.resolve(current)
-      const existing = current.data.scenes[sceneId] || emptySceneReplySequence()
+      const existing = Object.hasOwn(current.data.scenes, sceneId)
+        ? current.data.scenes[sceneId]
+        : emptySceneReplySequence()
       if (existing.cursor >= Number.MAX_SAFE_INTEGER) {
         return Promise.resolve(failure('STORAGE_WRITE_FAILED', '这次陪伴回应暂时无法继续排序。'))
       }
