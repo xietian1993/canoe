@@ -83,3 +83,15 @@ The final feature review found that the earlier runtime evidence depended on unc
 | Clean-tree package verifier | PASS | `RESULT=PASS`; source main package 1,794,936 bytes. |
 | Clean-tree DevTools preview | PASS | Official CLI compiled main package 1,649,747 bytes and awareness subpackage 523,135 bytes; preview QR is `/tmp/canoe-awareness-clean-preview.pD1C7G/preview.png`. No upload occurred. |
 | Keyword contract regression | PASS | Exact IDs, labels, and declaration order for all 21 reviewed keywords are asserted. |
+
+## Observation-capacity Review Follow-up — 2026-08-09
+
+The final reviewer reproduced a repository invariant violation at the 101st observation card: the write succeeded even though the reader accepts at most 100 entries. Creation now returns `AWARENESS_OBSERVATION_LIMIT_REACHED` before writing, and the original 100 cards remain readable.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Capacity regression | PASS | The 100th card succeeds; the 101st is rejected; a following list still returns 100 entries. |
+| Full working-tree tests | PASS | Fresh `npm test`: 739 passed, 0 failed. |
+| Full clean-HEAD tests | PASS | Fresh HEAD archive: 722 passed, 0 failed. |
+| Package verifier | PASS | Working tree main package 1,886,977 bytes; clean HEAD main package 1,794,535 bytes; both `RESULT=PASS`. |
+| OpenSpec + diff format | PASS | Strict change validation and `git diff --check` both exited 0. |

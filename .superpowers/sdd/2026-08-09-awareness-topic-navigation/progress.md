@@ -11,3 +11,4 @@ Task 4: fix round 1/5 (2 addressed, 0 open — added saved reduced-motion render
 Task 4: fix round 2/5 (1 addressed, 0 open — aligned the plan delivery record with the final runtime evidence)
 Task 4: complete (commits 064f5d3..65e71b5, review clean)
 Final feature review: fix round 1/5 (3 addressed, 0 open — added the awareness foundation closure, clean-tree package/preview evidence, and the exact 21-keyword order contract)
+Final feature review: fix round 2/5 (1 addressed, 0 open — rejected the 101st observation before write and preserved a readable 100-card store)
