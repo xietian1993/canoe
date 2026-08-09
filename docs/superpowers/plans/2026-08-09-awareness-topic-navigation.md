@@ -328,3 +328,11 @@ Expected: strict validation PASS。
 git add openspec/changes/add-awareness-topic-navigation docs/superpowers/plans/2026-08-09-awareness-topic-navigation.md
 git commit -m "docs: record awareness topic navigation delivery"
 ```
+
+### Delivery Record (2026-08-09)
+
+- Focused navigation tests passed: 26 tests, 0 failures.
+- Full `npm test` is blocked: 735 passed and 1 failed because the main package is 1,888,288 bytes, above the 1.8 MiB budget.
+- `npm run verify` reports the same main-package budget failure; `git diff --check` passed.
+- `openspec validate add-awareness-topic-navigation --strict` passed.
+- WeChat DevTools CLI confirmed login and opened this worktree. Its preview request did not produce a QR or completion artifact, so visual checks (including standard/large/extra-large/narrow layouts) remain manual and are not marked complete. No version upload was requested.
