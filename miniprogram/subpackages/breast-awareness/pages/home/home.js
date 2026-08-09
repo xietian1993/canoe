@@ -143,7 +143,10 @@ function createBreastAwarenessPageDefinition(options = {}) {
       draftLabels: { concernType: optionLabel(CONCERN_OPTIONS, 'general-worry'), nextStep: optionLabel(NEXT_STEP_OPTIONS, 'not-decided') },
       isSavingProfile: false, isSavingObservation: false, editingObservationId: '', actionNotice: ''
     },
-    onLoad(options) { this.loadAwareness(options || {}) },
+    onLoad(options) {
+      this.setData({ observationDraft: Object.assign({}, this.data.observationDraft, { observedAt: getLocalDate() }) })
+      this.loadAwareness(options || {})
+    },
     async loadAwareness(options) {
       this.setData({ viewState: 'loading', errorMessage: '', actionNotice: '' })
       const result = await createBreastAwarenessController({ repository: getRepository(), petRepository: getPet() }).load(options || {})

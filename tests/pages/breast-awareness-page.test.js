@@ -255,6 +255,21 @@ test('new awareness observation defaults to the injected local date', () => {
   assert.equal(definition.data.observationDraft.observedAt, '2026-08-09')
 })
 
+test('opening the same awareness definition after midnight refreshes a new observation date', () => {
+  let today = '2026-08-09'
+  const definition = createBreastAwarenessPageDefinition({ getLocalDate: () => today })
+  const page = {
+    data: structuredClone(definition.data),
+    setData(patch) { Object.assign(this.data, patch) },
+    loadAwareness() {}
+  }
+
+  today = '2026-08-10'
+  definition.onLoad.call(page, {})
+
+  assert.equal(page.data.observationDraft.observedAt, '2026-08-10')
+})
+
 test('native date selection updates only a valid observation date', () => {
   const definition = createBreastAwarenessPageDefinition({ getLocalDate: () => '2026-08-09' })
   const page = {
