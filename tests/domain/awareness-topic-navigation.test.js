@@ -34,3 +34,14 @@ test('resolves section anchors and degrades stale sections to the article anchor
   assert.equal(resolveAwarenessKeywordTarget(articles, 'stale').selector, '#awareness-article-one')
   assert.equal(resolveAwarenessKeywordTarget(articles, 'missing'), null)
 })
+
+test('rejects article ids that cannot form safe selectors', () => {
+  const unsafeArticles = [{
+    id: 'unsafe id#target',
+    sections: [{ title: 'A' }],
+    discoverKeywords: [{ id: 'unsafe-target', label: '不安全目标', sectionIndex: 0 }]
+  }]
+
+  assert.deepEqual(buildAwarenessKeywordBatches(unsafeArticles), [])
+  assert.equal(resolveAwarenessKeywordTarget(unsafeArticles, 'unsafe-target'), null)
+})

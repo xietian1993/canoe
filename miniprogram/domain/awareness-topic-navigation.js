@@ -1,4 +1,5 @@
 const DEFAULT_BATCH_SIZE = 7
+const ARTICLE_ID_PATTERN = /^[a-z0-9-]+$/
 
 function toArticles(value) {
   return Array.isArray(value) ? value : []
@@ -9,7 +10,7 @@ function toBatchSize(value) {
 }
 
 function toKeywordTarget(article, keyword) {
-  if (!article || typeof article.id !== 'string' || !keyword ||
+  if (!article || typeof article.id !== 'string' || !ARTICLE_ID_PATTERN.test(article.id) || !keyword ||
     typeof keyword.id !== 'string' || typeof keyword.label !== 'string') {
     return null
   }
