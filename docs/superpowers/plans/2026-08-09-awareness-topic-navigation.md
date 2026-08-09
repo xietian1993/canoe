@@ -336,4 +336,5 @@ git commit -m "docs: record awareness topic navigation delivery"
 - Full `npm test` passed: 736 tests, 0 failures.
 - `npm run verify` passed with `main_package_bytes=1887378`, 58 bytes below the 1.8 MiB limit; `git diff --check` passed.
 - `openspec validate add-awareness-topic-navigation --strict` passed.
-- WeChat DevTools CLI confirmed login and opened this worktree. Its preview request did not produce a QR or completion artifact, so visual checks (including standard/large/extra-large/narrow layouts) remain manual and are not marked complete. No version upload was requested.
+- WeChat DevTools CLI preview completed successfully and generated a 47,150-byte QR image plus 1,086-byte preview info file. DevTools compiled the main package at 1,738,085 bytes and the breast-awareness subpackage at 522,871 bytes; no version upload occurred.
+- Official `miniprogram-automator` verified the ready breast-awareness route, the initial seven keywords, ordered batch cycling (0→1→2→0), and section navigation with restartable alternating feedback. Standard, large, and extra-large runtime layouts loaded ready with seven keywords each; large and extra-large screenshots showed no text or button overflow. Narrow layout is covered by passed static layout tests and the wrapping/no-fixed-height structure, not by a separate narrow-emulator screenshot.
