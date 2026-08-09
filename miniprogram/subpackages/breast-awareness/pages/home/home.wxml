@@ -1,0 +1,91 @@
+<view class="awareness {{fontSizeClass}}">
+  <view wx:if="{{viewState === 'loading'}}" class="awareness__loading" role="status">正在打开日常乳腺关注…</view>
+  <view wx:elif="{{viewState === 'error'}}" class="awareness__state"><state-panel mode="error" title="页面暂时没有打开" description="{{errorMessage}}" bind:retry="onRetry" /></view>
+  <block wx:else>
+    <view class="awareness__hero">
+      <text class="awareness__eyebrow">日常乳腺关注</text>
+      <text class="awareness__title">先了解，再决定下一步</text>
+      <text class="awareness__lead">这里面向日常担心、不了解自我观察或筛查的人，不代表患病，也不能替代医生诊断和检查解读。</text>
+      <view wx:if="{{isReadOnly}}" class="awareness__readonly">你正在从乳腺健康记录查看这些资料；这不会改变原来的阶段或记录。</view>
+    </view>
+
+    <view class="awareness__pet-card">
+      <pet-avatar nickname="{{pet.nickname}}" size="small" expression="soft" motion="gentle-nod" reduced-motion="{{pet.reducedMotion}}" />
+      <text class="awareness__pet-copy" role="status">{{petMessage}}</text>
+    </view>
+
+    <view class="awareness__section">
+      <view class="awareness__section-heading">
+        <text class="awareness__section-title">你现在想了解什么？</text>
+        <button class="awareness__topic-refresh" bindtap="onNextKeywordBatch"><text class="awareness__topic-refresh-icon">↻</text>换一批</button>
+      </view>
+      <view class="awareness__topic-grid">
+        <button wx:for="{{visibleKeywords}}" wx:key="id" class="awareness__topic" data-keyword-id="{{item.id}}" bindtap="onSelectKeyword">{{item.label}}</button>
+      </view>
+    </view>
+
+    <view class="awareness__section">
+      <text class="awareness__section-title">日常关注资料</text>
+      <button wx:for="{{articles}}" wx:key="id" id="awareness-article-{{item.id}}" class="awareness__article {{highlightedTargetId === 'awareness-article-' + item.id ? (navigationRun % 2 === 0 ? 'awareness__target--a' : 'awareness__target--b') : ''}}" data-article-id="{{item.id}}" bindtap="onToggleArticle">
+        <text class="awareness__article-title">{{item.title}}</text><text class="awareness__article-summary">{{item.summary}}</text>
+        <block wx:if="{{expandedArticleId === item.id}}">
+          <text class="awareness__article-body">{{item.body}}</text>
+          <view class="awareness__article-layer awareness__article-layer--key">
+            <text class="awareness__article-layer-title">一分钟了解</text>
+            <text wx:for="{{item.keyPoints}}" wx:for-item="point" wx:key="*this" class="awareness__article-point">• {{point}}</text>
+          </view>
+          <view class="awareness__article-layer awareness__article-layer--detail">
+            <text class="awareness__article-layer-title">详细说明</text>
+            <view wx:for="{{item.sections}}" wx:for-item="section" wx:for-index="sectionIndex" wx:key="title" id="awareness-section-{{item.id}}-{{sectionIndex}}" class="awareness__article-section {{highlightedTargetId === 'awareness-section-' + item.id + '-' + sectionIndex ? (navigationRun % 2 === 0 ? 'awareness__target--a' : 'awareness__target--b') : ''}}">
+              <text class="awareness__article-section-title">{{section.title}}</text>
+              <text wx:for="{{section.paragraphs}}" wx:for-item="paragraph" wx:key="*this" class="awareness__article-paragraph">{{paragraph}}</text>
+              <text wx:for="{{section.bullets}}" wx:for-item="bullet" wx:key="*this" class="awareness__article-bullet">• {{bullet}}</text>
+            </view>
+          </view>
+          <view class="awareness__article-layer awareness__article-layer--action">
+            <text class="awareness__article-layer-title">可以这样做</text>
+            <text wx:for="{{item.actions}}" wx:for-item="action" wx:key="*this" class="awareness__article-point">• {{action}}</text>
+          </view>
+          <view class="awareness__article-layer awareness__article-layer--question">
+            <text class="awareness__article-layer-title">可以和医生讨论</text>
+            <text wx:for="{{item.doctorQuestions}}" wx:for-item="question" wx:key="*this" class="awareness__article-question">“{{question}}”</text>
+          </view>
+          <image class="awareness__article-illustration" src="{{item.illustration.src}}" mode="widthFix" alt="{{item.illustration.alt}}" />
+          <text class="awareness__article-alt">{{item.illustration.alt}}</text>
+          <text class="awareness__article-caption">{{item.illustration.caption}}</text>
+          <text class="awareness__article-source-heading">公开来源与延伸阅读</text>
+          <text class="awareness__article-source" wx:for="{{item.sources}}" wx:for-item="source" wx:key="sourceId">{{source.institution}} · {{source.title}}（{{source.year}}）</text>
+          <text class="awareness__article-disclaimer">{{item.disclaimer}}</text>
+        </block>
+      </button>
+    </view>
+
+    <view class="awareness__section">
+      <text class="awareness__section-title">给医生讨论的资料</text>
+      <text class="awareness__section-copy">年龄段和家族史只用来帮助你整理讨论问题，不会在这里生成风险等级或诊断。</text>
+      <picker mode="selector" range="{{ageOptions}}" range-key="label" bindchange="onAgeChange" disabled="{{isReadOnly}}"><view class="awareness__picker">年龄段：{{profileLabels.ageBand}}</view></picker>
+      <picker mode="selector" range="{{familyOptions.breastCancer}}" range-key="label" data-field="breastCancer" bindchange="onFamilyChange" disabled="{{isReadOnly}}"><view class="awareness__picker">乳腺癌家族史：{{profileLabels.breastCancer}}</view></picker>
+      <picker mode="selector" range="{{familyOptions.ovarianCancer}}" range-key="label" data-field="ovarianCancer" bindchange="onFamilyChange" disabled="{{isReadOnly}}"><view class="awareness__picker">卵巢癌家族史：{{profileLabels.ovarianCancer}}</view></picker>
+      <picker mode="selector" range="{{familyOptions.knownPathogenicVariant}}" range-key="label" data-field="knownPathogenicVariant" bindchange="onFamilyChange" disabled="{{isReadOnly}}"><view class="awareness__picker">已知遗传变异：{{profileLabels.knownPathogenicVariant}}</view></picker>
+      <button wx:if="{{!isReadOnly}}" class="awareness__primary" bindtap="onSaveProfile" loading="{{isSavingProfile}}">保存到当前设备</button>
+      <text wx:for="{{discussionChecklist}}" wx:key="*this" class="awareness__checklist">• {{item}}</text>
+    </view>
+
+    <view class="awareness__section">
+      <text class="awareness__section-title">轻量观察卡</text>
+      <text class="awareness__section-copy">只记录你想带去咨询的时间、变化和下一步；不保存诊断结论。</text>
+      <block wx:if="{{!isReadOnly}}">
+        <input class="awareness__input" value="{{observationDraft.observedAt}}" data-field="observedAt" bindinput="onDraftField" placeholder="YYYY-MM-DD" />
+        <picker mode="selector" range="{{concernOptions}}" range-key="label" bindchange="onConcernChange"><view class="awareness__picker">关注类型：{{draftLabels.concernType}}</view></picker>
+        <textarea class="awareness__textarea" value="{{observationDraft.note}}" data-field="note" bindinput="onDraftField" maxlength="300" placeholder="写下想告诉医生的变化或问题（最多 300 字）" />
+        <picker mode="selector" range="{{nextStepOptions}}" range-key="label" bindchange="onNextStepChange"><view class="awareness__picker">下一步：{{draftLabels.nextStep}}</view></picker>
+        <button class="awareness__primary" bindtap="onSaveObservation" loading="{{isSavingObservation}}">{{editingObservationId ? '保存修改' : '保存观察卡'}}</button>
+      </block>
+      <view wx:if="{{!observations.length}}" class="awareness__empty">还没有观察卡。需要时再记，不需要为了打卡而记录。</view>
+      <view wx:for="{{observations}}" wx:key="id" class="awareness__observation"><text class="awareness__observation-date">{{item.observedAt}}</text><text class="awareness__observation-title">{{item.concernLabel}}</text><text class="awareness__observation-copy">{{item.note || '没有填写备注'}}</text><text class="awareness__observation-next">下一步：{{item.nextStepLabel}}</text><button wx:if="{{!isReadOnly}}" class="awareness__edit" data-id="{{item.id}}" bindtap="onEditObservation">编辑</button><button wx:if="{{!isReadOnly}}" class="awareness__delete" data-id="{{item.id}}" bindtap="onDeleteObservation">删除</button></view>
+    </view>
+
+    <text wx:if="{{actionNotice}}" class="awareness__notice" role="status">{{actionNotice}}</text>
+    <view wx:if="{{!isReadOnly}}" class="awareness__switch"><text class="awareness__switch-title">需要进入乳腺健康阶段吗？</text><text class="awareness__switch-copy">只有你主动选择后，才会进入检查与等待等原有阶段；已有资料不会被删除。</text><button class="awareness__secondary" bindtap="onEnterCareJourney">进入乳腺健康阶段</button></view>
+  </block>
+</view>

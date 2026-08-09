@@ -216,3 +216,16 @@ test('expanded awareness articles render every reading layer and complete source
   assert.match(wxml, /source\.title/)
   assert.match(wxml, /source\.year/)
 })
+
+test('awareness discovery controls render dynamic keywords and stable navigation targets', () => {
+  const wxml = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/home/home.wxml'), 'utf8')
+  const wxss = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/home/home.wxss'), 'utf8')
+
+  assert.match(wxml, /bindtap="onNextKeywordBatch"/)
+  assert.match(wxml, />换一批</)
+  assert.match(wxml, /wx:for="\{\{visibleKeywords\}\}"/)
+  assert.match(wxml, /data-keyword-id="\{\{item\.id\}\}"/)
+  assert.match(wxml, /id="awareness-article-\{\{item\.id\}\}"/)
+  assert.match(wxml, /id="awareness-section-\{\{item\.id\}\}-\{\{sectionIndex\}\}"/)
+  assert.match(wxss, /@media \(prefers-reduced-motion: reduce\)/)
+})
