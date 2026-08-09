@@ -58,7 +58,7 @@ test('onboarding page explains its non-diagnostic and local-only quick-release p
     assert.match(source, new RegExp(copy))
   }
   assert.match(source, />开始使用<\/button>/)
-  assert.match(source, />进入阶段页<\/button>/)
+  assert.match(source, /进入日常关注页/)
   assert.doesNotMatch(source, /旅程|患者|病友|治疗中/)
 })
 
@@ -99,7 +99,9 @@ test('two-step spotlight keeps stage and consent explicit, accessible and compil
   assert.match(source, /guideStep === 'privacy'/)
   assert.match(source, /bindtap="onSkipGuide"/)
   assert.match(source, /role="status"[^>]*aria-live="polite"/)
-  assert.match(source, /disabled="\{\{!onboarding\.stageId \|\| !onboarding\.consentAccepted\}\}"/)
+  assert.match(source, /data-mode="awareness"/)
+  assert.match(source, /data-mode="care-journey"/)
+  assert.match(source, /disabled="\{\{!canContinue\}\}"/)
   assert.match(styles, /\.onboarding__guide-backdrop[^}]*pointer-events:\s*none/)
   assert.match(styles, /\.onboarding__guide-target--active[^}]*z-index:\s*4/)
   assert.match(styles, /\.onboarding__guide-card[^}]*z-index:\s*5/)
@@ -200,20 +202,24 @@ test('skipping guidance never changes stage or consent and edit mode never opens
   assert.equal(guidanceReads, 0)
 })
 
-test('step two cannot advance until stage and consent are both explicit', async () => {
+test('step two cannot advance until direction and consent are explicit, and care mode also needs a stage', async () => {
   const definition = createOnboardingPageDefinition({ getRepository: () => ({}) })
   const page = pageFor(definition)
-  page.data.onboarding = { step: 2, stageId: null, consentAccepted: false }
+  page.data.onboarding = { step: 2, experienceMode: null, stageId: null, consentAccepted: false }
 
   await page.onContinue()
   assert.equal(page.data.onboarding.step, 2)
-  assert.match(page.data.inlineError, /先选择当前阶段/)
+  assert.match(page.data.inlineError, /先选择使用方向/)
 
-  page.data.onboarding = { step: 2, stageId: 'check-waiting', consentAccepted: false }
+  page.data.onboarding = { step: 2, experienceMode: 'care-journey', stageId: 'check-waiting', consentAccepted: false }
   await page.onContinue()
   assert.equal(page.data.onboarding.step, 2)
 
-  page.data.onboarding = { step: 2, stageId: 'check-waiting', consentAccepted: true }
+  page.data.onboarding = { step: 2, experienceMode: 'care-journey', stageId: 'check-waiting', consentAccepted: true }
+  await page.onContinue()
+  assert.equal(page.data.onboarding.step, 3)
+
+  page.data.onboarding = { step: 2, experienceMode: 'awareness', stageId: null, consentAccepted: true }
   await page.onContinue()
   assert.equal(page.data.onboarding.step, 3)
 })
@@ -239,6 +245,10 @@ test('completion saves separate consent before stage and only then signals navig
         calls.push('consent')
         return { ok: true, data: null }
       },
+      saveExperienceMode: async () => {
+        calls.push('mode')
+        return { ok: true, data: null }
+      },
       saveStage: async () => {
         calls.push('stage')
         return { ok: true, data: null }
@@ -252,12 +262,13 @@ test('completion saves separate consent before stage and only then signals navig
 
   const result = await controller.finish({
     step: 3,
+    experienceMode: 'care-journey',
     stageId: 'surgery-recovery',
     consentAccepted: true
   })
 
   assert.equal(result.ok, true)
-  assert.deepEqual(calls, ['consent', 'stage'])
+  assert.deepEqual(calls, ['consent', 'mode', 'stage'])
   assert.deepEqual(routes, ['/pages/journey/journey'])
 })
 
@@ -265,6 +276,7 @@ test('completion reports an asynchronous native relaunch failure instead of leav
   const controller = createOnboardingController({
     repository: {
       saveConsent: async () => ({ ok: true, data: null }),
+      saveExperienceMode: async () => ({ ok: true, data: null }),
       saveStage: async () => ({ ok: true, data: null })
     },
     reLaunch: (options) => {
@@ -274,12 +286,30 @@ test('completion reports an asynchronous native relaunch failure instead of leav
 
   const result = await controller.finish({
     step: 3,
+    experienceMode: 'care-journey',
     stageId: 'surgery-recovery',
     consentAccepted: true
   })
 
   assert.equal(result.ok, false)
   assert.equal(result.error.code, 'NAVIGATION_FAILED')
+})
+
+test('awareness completion saves consent and direction without creating a treatment stage', async () => {
+  const calls = []
+  const routes = []
+  const result = await createOnboardingController({
+    repository: {
+      saveConsent: async () => { calls.push('consent'); return { ok: true, data: null } },
+      saveExperienceMode: async (mode) => { calls.push(mode); return { ok: true, data: null } },
+      saveStage: async () => { calls.push('stage'); return { ok: true, data: null } }
+    },
+    reLaunch: (options) => { routes.push(options.url); options.success() }
+  }).finish({ step: 3, experienceMode: 'awareness', stageId: null, consentAccepted: true })
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(calls, ['consent', 'awareness'])
+  assert.deepEqual(routes, ['/pages/breast-awareness/breast-awareness'])
 })
 
 test('stage edit loads a complete profile and saves only the new stage', async () => {

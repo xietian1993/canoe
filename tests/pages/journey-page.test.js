@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 
 const {
   EDIT_STAGE_ROUTE,
+  AWARENESS_ROUTE,
   createJourneyController,
   createJourneyPageDefinition,
   latestEmotionEvent,
@@ -61,6 +62,27 @@ test('journey opens onboarding in isolated stage edit mode', () => {
 
   assert.equal(EDIT_STAGE_ROUTE, '/pages/onboarding/onboarding?mode=edit-stage')
   assert.deepEqual(routes, [EDIT_STAGE_ROUTE])
+})
+
+test('journey redirects an opted-in awareness user to daily breast awareness instead of treatment stages', async () => {
+  const result = await createJourneyController({
+    repository: {
+      getProfile: async () => ({ ok: true, data: { stageId: null, consent: { accepted: true, version: 'v1', updatedAt: 1 } } }),
+      getExperienceMode: async () => ({ ok: true, data: 'awareness' })
+    },
+    healthRepository: {}
+  }).load()
+
+  assert.deepEqual(result, { ok: true, data: { redirectToAwareness: true, redirectToOnboarding: false } })
+  assert.equal(AWARENESS_ROUTE, '/pages/breast-awareness/breast-awareness')
+})
+
+test('treatment journey has a read-only entry to daily breast awareness without changing mode', () => {
+  const routes = []
+  const definition = createJourneyPageDefinition({ navigateTo: (options) => routes.push(options.url) })
+  definition.onOpenAwareness.call({})
+
+  assert.deepEqual(routes, ['/pages/breast-awareness/breast-awareness?preview=1'])
 })
 
 test('journey custom header starts below the iPhone menu capsule and notch', () => {

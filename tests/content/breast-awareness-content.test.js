@@ -98,6 +98,33 @@ test('awareness discovery keywords are unique and point to existing article sect
   }
 })
 
+test('awareness discovery keywords keep the reviewed three-batch order and labels', () => {
+  const keywords = AWARENESS_ARTICLES.flatMap((article) => article.discoverKeywords)
+  assert.deepEqual(keywords.map(({ id, label }) => `${id}|${label}`), [
+    'daily-changes|我发现了乳腺变化',
+    'skin-and-nipple-changes|皮肤与乳头变化',
+    'self-observation|正确自我观察',
+    'self-observation-boundaries|自查有哪些边界',
+    'screening-or-symptoms|筛查还是因症就医',
+    'asian-dense-breasts|亚洲致密乳腺',
+    'lumps-and-fibroadenoma|结节与纤维腺瘤',
+    'breast-density|乳腺密度怎么看',
+    'ultrasound-limitations|超声检查受哪些影响',
+    'when-to-appointment|什么时候适合预约',
+    'prepare-for-consultation|我准备去医院咨询',
+    'ask-about-report|报告该怎么问',
+    'alcohol-and-risk|饮酒与乳腺癌风险',
+    'exercise-and-weight|运动与体重',
+    'soy-milk|豆浆能不能喝',
+    'supplements-and-estrogen|补品与雌激素',
+    'late-nights-and-shift-work|熬夜与夜班',
+    'family-history-and-risk|家族史与风险',
+    'brca-and-genetic-testing|BRCA 与遗传检测',
+    'preventive-surgery|预防性手术的利弊',
+    'oral-contraceptives|避孕药如何权衡'
+  ])
+})
+
 test('every awareness article provides one local, accessible, non-diagnostic illustration', () => {
   assert.deepEqual(AWARENESS_ARTICLES.map(({ id }) => id), ARTICLE_IDS)
   for (const article of AWARENESS_ARTICLES) {

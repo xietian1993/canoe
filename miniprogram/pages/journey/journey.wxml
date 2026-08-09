@@ -1,46 +1,11 @@
-<view class="journey {{fontSizeClass}}">
-  <view wx:if="{{viewState === 'loading'}}" class="journey__loading" role="status">
-    <view class="journey__loading-dot"></view>
-    <text>正在打开阶段页…</text>
-  </view>
-
-  <view wx:elif="{{viewState === 'error'}}" class="journey__state">
-    <state-panel mode="error" title="阶段页暂时没有打开" description="{{errorMessage}}" bind:retry="onRetry" />
-  </view>
-
-  <block wx:else>
-    <view class="journey__header" style="{{headerStyle}}">
-      <text class="journey__title">慢慢走，也是在向前</text>
-      <view class="journey__status">
-        <text class="journey__status-text">此刻在「{{currentStage.label}}」</text>
-        <button class="journey__edit" bindtap="onEditStage" aria-label="重新选择当前阶段">调整阶段</button>
-      </view>
-      <view class="journey__flourish" aria-hidden="true">
-        <view class="journey__flourish-line"></view>
-        <text class="journey__flourish-leaf">❧</text>
-      </view>
-    </view>
-
-    <view class="journey__map" aria-label="乳腺健康阶段导览">
-      <image class="journey__map-art" src="/assets/journey/journey-map.jpg" mode="aspectFill" />
-
-      <button
+<view class="journey {{fontSizeClass}}"><view wx:if="{{viewState === 'loading'}}" class="journey__loading" role="status"><view class="journey__loading-dot"></view><text>正在打开阶段页…</text></view><view wx:elif="{{viewState === 'error'}}" class="journey__state"><state-panel mode="error" title="阶段页暂时没有打开" description="{{errorMessage}}" bind:retry="onRetry" /></view><block wx:else><view class="journey__header" style="{{headerStyle}}"><text class="journey__title">慢慢走，也是在向前</text><view class="journey__status"><text class="journey__status-text">此刻在「{{currentStage.label}}」</text><button class="journey__edit" bindtap="onEditStage" aria-label="重新选择当前阶段">调整阶段</button></view><button class="journey__awareness-entry" bindtap="onOpenAwareness" aria-label="查看日常乳腺关注资料">日常乳腺关注</button><view class="journey__flourish" aria-hidden="true"><view class="journey__flourish-line"></view><text class="journey__flourish-leaf">❧</text></view></view><view class="journey__map" aria-label="乳腺健康阶段导览"><image class="journey__map-art" src="/assets/journey/journey-map.jpg" mode="aspectFill" /><button
         wx:for="{{stages}}"
         wx:key="id"
         class="journey__stage journey__stage--{{item.order}} {{item.current ? 'journey__stage--current' : ''}} {{item.reached ? 'journey__stage--reached' : ''}} {{item.optional ? 'journey__stage--optional' : ''}}"
         data-stage-id="{{item.id}}"
         bindtap="onStageSelect"
         aria-label="查看这个阶段：{{item.label}}"
-      >
-        <text class="journey__stage-number">{{item.order}}</text>
-        <text class="journey__stage-label">{{item.label}}</text>
-        <text wx:if="{{item.optional}}" class="journey__stage-note">可跳过</text>
-      </button>
-
-    </view>
-
-    <view class="journey__companion">
-      <pet-avatar
+      ><text class="journey__stage-number">{{item.order}}</text><text class="journey__stage-label">{{item.label}}</text><text wx:if="{{item.optional}}" class="journey__stage-note">可跳过</text></button></view><view class="journey__companion"><pet-avatar
         nickname="{{companion.nickname}}"
         size="medium"
         expression="{{companion.expression}}"
@@ -52,30 +17,4 @@
         bind:interact="onJourneyPetInteract"
         bind:motionend="onJourneyPetMotionEnd"
         bind:openhome="onOpenCompanion"
-      />
-      <text wx:if="{{companion.petPrompt}}" class="journey__companion-copy" role="status">{{companion.copy}}</text>
-    </view>
-
-    <view class="journey__shortcuts">
-      <button class="journey__shortcut journey__shortcut--mentor" bindtap="onViewCurrentStage" aria-label="了解当前阶段">
-        <image class="journey__shortcut-art" src="/assets/journey/shortcut-envelope.jpg" mode="aspectFill" />
-        <view class="journey__shortcut-shade"></view>
-        <text class="journey__shortcut-title">了解这一站</text>
-        <text class="journey__shortcut-caption">查看阶段科普与温和提醒</text>
-        <text class="journey__shortcut-arrow">›</text>
-      </button>
-
-      <button class="journey__shortcut journey__shortcut--record" bindtap="onRecordProgress" aria-label="记录今天的一小步">
-        <image class="journey__shortcut-art" src="/assets/journey/shortcut-journal.jpg" mode="aspectFill" />
-        <view class="journey__shortcut-shade"></view>
-        <text class="journey__shortcut-title">此刻想说</text>
-        <text class="journey__shortcut-caption">{{latestRecord ? '今天也留下了自己的脚印' : '把今天的一小步写给自己'}}</text>
-        <text class="journey__shortcut-arrow">›</text>
-      </button>
-    </view>
-  </block>
-
-  <view class="journey__nav">
-    <bottom-nav active="journey" bind:select="onNavSelect" />
-  </view>
-</view>
+      /><text wx:if="{{companion.petPrompt}}" class="journey__companion-copy" role="status">{{companion.copy}}</text></view><view class="journey__shortcuts"><button class="journey__shortcut journey__shortcut--mentor" bindtap="onViewCurrentStage" aria-label="了解当前阶段"><image class="journey__shortcut-art" src="/assets/journey/shortcut-envelope.jpg" mode="aspectFill" /><view class="journey__shortcut-shade"></view><text class="journey__shortcut-title">了解这一站</text><text class="journey__shortcut-caption">查看阶段科普与温和提醒</text><text class="journey__shortcut-arrow">›</text></button><button class="journey__shortcut journey__shortcut--record" bindtap="onRecordProgress" aria-label="记录今天的一小步"><image class="journey__shortcut-art" src="/assets/journey/shortcut-journal.jpg" mode="aspectFill" /><view class="journey__shortcut-shade"></view><text class="journey__shortcut-title">此刻想说</text><text class="journey__shortcut-caption">{{latestRecord ? '今天也留下了自己的脚印' : '把今天的一小步写给自己'}}</text><text class="journey__shortcut-arrow">›</text></button></view></block><view class="journey__nav"><bottom-nav active="journey" bind:select="onNavSelect" /></view></view>

@@ -21,6 +21,7 @@ const PET_LAYER_BINDING_KEYS = new Set([
 ])
 const EXPECTED_PAGES = [
   'pages/onboarding/onboarding',
+  'pages/breast-awareness/breast-awareness',
   'pages/journey/journey',
   'pages/stage-detail/stage-detail',
   'pages/progress/progress',

@@ -59,6 +59,55 @@ test('accepted consent persists stage and private records in the profile and rec
   assert.deepEqual(records.data, [record.data])
 })
 
+test('awareness mode keeps legacy users on the care journey and stores local profile only after consent', async () => {
+  const storage = createMemoryStorage()
+  const repo = createLocalJourneyRepository({ storage, now: () => 1000 })
+
+  assert.deepEqual(await repo.getExperienceMode(), { ok: true, data: 'care-journey' })
+  assert.equal((await repo.saveExperienceMode('awareness')).error.code, 'CONSENT_REQUIRED')
+  await repo.saveConsent({ accepted: true, version: 'v1' })
+  assert.deepEqual(await repo.saveExperienceMode('awareness'), { ok: true, data: 'awareness' })
+  assert.deepEqual(await repo.saveAwarenessProfile({
+    ageBand: '40-49',
+    familyHistory: { breastCancer: 'first-degree', ovarianCancer: 'none', knownPathogenicVariant: 'unknown' }
+  }), {
+    ok: true,
+    data: {
+      schemaVersion: 1,
+      ageBand: '40-49',
+      familyHistory: { breastCancer: 'first-degree', ovarianCancer: 'none', knownPathogenicVariant: 'unknown' },
+      createdAt: 1000,
+      updatedAt: 1000
+    }
+  })
+})
+
+test('awareness observations are consent-gated, editable, removable, and stay separate from treatment records', async () => {
+  const repo = createLocalJourneyRepository({ storage: createMemoryStorage(), now: () => 2000 })
+  const input = {
+    observedAt: '2026-08-08',
+    concernType: 'pain',
+    note: '下次咨询时想问清楚。',
+    nextStep: 'prepare-appointment'
+  }
+
+  assert.equal((await repo.createAwarenessObservation(input)).error.code, 'CONSENT_REQUIRED')
+  await repo.saveConsent({ accepted: true, version: 'v1' })
+  const created = await repo.createAwarenessObservation(input)
+  assert.equal(created.ok, true)
+  assert.match(created.data.id, /^obs_/)
+  assert.deepEqual((await repo.listJourneyRecords()).data, [])
+
+  const updated = await repo.updateAwarenessObservation(created.data.id, {
+    ...input,
+    nextStep: 'appointment-made'
+  })
+  assert.equal(updated.data.nextStep, 'appointment-made')
+  assert.equal((await repo.listAwarenessObservations()).data.entries.length, 1)
+  assert.deepEqual(await repo.deleteAwarenessObservation(created.data.id), { ok: true, data: null })
+  assert.deepEqual((await repo.listAwarenessObservations()).data.entries, [])
+})
+
 test('custom mood labels are normalized, deduplicated and persisted in local storage', async () => {
   const storage = createMemoryStorage()
   const repo = createLocalJourneyRepository({ storage, now: () => 1000 })
@@ -330,7 +379,10 @@ test('all-local clear removes and verifies every treatment-plan durable key', as
     'canoe:v1:treatment-occurrences',
     'canoe:v1:treatment-celebrations',
     'canoe:v1:treatment-plan-recovery',
-    'canoe:v1:treatment-plan-entry-queue'
+    'canoe:v1:treatment-plan-entry-queue',
+    'canoe:v1:experience-mode',
+    'canoe:v1:breast-awareness-profile',
+    'canoe:v1:breast-awareness-observations'
   ]
   const values = new Map(treatmentPlanKeys.map((key) => [key, { present: true }]))
   const storage = {
@@ -393,7 +445,10 @@ test('clear attempts every key and fails calmly when one removal is partial', as
     'canoe:v1:treatment-occurrences',
     'canoe:v1:treatment-celebrations',
     'canoe:v1:treatment-plan-recovery',
-    'canoe:v1:treatment-plan-entry-queue'
+    'canoe:v1:treatment-plan-entry-queue',
+    'canoe:v1:experience-mode',
+    'canoe:v1:breast-awareness-profile',
+    'canoe:v1:breast-awareness-observations'
   ])
   assert.equal(result.ok, false)
   assert.equal(result.error.code, 'STORAGE_WRITE_FAILED')
@@ -453,7 +508,10 @@ test('clear verifies every key absent and reports residual values or read errors
     'canoe:v1:treatment-occurrences',
     'canoe:v1:treatment-celebrations',
     'canoe:v1:treatment-plan-recovery',
-    'canoe:v1:treatment-plan-entry-queue'
+    'canoe:v1:treatment-plan-entry-queue',
+    'canoe:v1:experience-mode',
+    'canoe:v1:breast-awareness-profile',
+    'canoe:v1:breast-awareness-observations'
   ])
 })
 

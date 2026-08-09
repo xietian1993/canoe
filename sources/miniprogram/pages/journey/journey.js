@@ -17,6 +17,7 @@ const { getTreatmentReminderRepository } = require('../../repositories/treatment
 const { resolveHeaderTopPx } = require('../../utils/safe-area')
 
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
+const AWARENESS_ROUTE = '/pages/breast-awareness/breast-awareness'
 const DETAIL_ROUTE = '/pages/stage-detail/stage-detail'
 const EDIT_STAGE_ROUTE = `${ONBOARDING_ROUTE}?mode=edit-stage`
 const PROFILE_ROUTE = '/pages/profile/profile'
@@ -183,8 +184,15 @@ function createJourneyController(options = {}) {
     async load(loadOptions = {}) {
       const profileResult = await safelyCall(repository, 'getProfile', '暂时没能读取你的阶段记录，请重新加载。')
       if (!profileResult.ok) return profileResult
+      const modeResult = repository && typeof repository.getExperienceMode === 'function'
+        ? await safelyCall(repository, 'getExperienceMode', '暂时没能读取使用方向，请重新加载。')
+        : { ok: true, data: 'care-journey' }
+      if (!modeResult.ok) return modeResult
+      if (modeResult.data === 'awareness' && isAcceptedConsent(profileResult.data && profileResult.data.consent)) {
+        return { ok: true, data: { redirectToAwareness: true, redirectToOnboarding: false } }
+      }
       if (!profileCanEnterJourney(profileResult.data)) {
-        return { ok: true, data: { redirectToOnboarding: true } }
+        return { ok: true, data: { redirectToAwareness: false, redirectToOnboarding: true } }
       }
 
       const migrationResult = await safelyCall(healthRepository, 'migrateLegacyJourneyRecords', '旧记录迁移还没有完成，请重新加载。')
@@ -207,6 +215,7 @@ function createJourneyController(options = {}) {
         ok: true,
         data: {
           redirectToOnboarding: false,
+          redirectToAwareness: false,
           currentStage,
           stages: buildJourneyViewModel(STAGES, currentStage.id),
           latestRecord: emotionPreview(latestEmotionEvent(recordsResult.data)),
@@ -300,6 +309,10 @@ function createJourneyPageDefinition(options) {
         this.setData({ viewState: 'error', errorMessage: result.error.message })
         return
       }
+      if (result.data.redirectToAwareness) {
+        callWx('reLaunch', { url: AWARENESS_ROUTE })
+        return
+      }
       if (result.data.redirectToOnboarding) {
         callWx('reLaunch', { url: ONBOARDING_ROUTE })
         return
@@ -359,6 +372,10 @@ function createJourneyPageDefinition(options) {
 
     onEditStage() {
       navigateTo({ url: EDIT_STAGE_ROUTE })
+    },
+
+    onOpenAwareness() {
+      navigateTo({ url: `${AWARENESS_ROUTE}?preview=1` })
     },
 
     onRecordProgress() {
@@ -444,6 +461,7 @@ if (typeof Page === 'function') Page(withFontSizePreference(createJourneyPageDef
 module.exports = {
   DETAIL_ROUTE,
   EDIT_STAGE_ROUTE,
+  AWARENESS_ROUTE,
   ONBOARDING_ROUTE,
   PROFILE_ROUTE,
   CALENDAR_ROUTE,

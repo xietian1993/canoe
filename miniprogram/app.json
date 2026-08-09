@@ -1,6 +1,7 @@
 {
   "pages": [
     "pages/onboarding/onboarding",
+    "pages/breast-awareness/breast-awareness",
     "pages/journey/journey",
     "pages/stage-detail/stage-detail",
     "pages/progress/progress",
@@ -26,6 +27,7 @@
     { "root": "subpackages/science-surgery-recovery", "pages": ["pages/article/article"] },
     { "root": "subpackages/science-radio-chemo-adjuvant", "pages": ["pages/article/article"] },
     { "root": "subpackages/science-long-term-recovery", "pages": ["pages/article/article"] },
-    { "root": "subpackages/science-follow-up-life", "pages": ["pages/article/article"] }
+    { "root": "subpackages/science-follow-up-life", "pages": ["pages/article/article"] },
+    { "root": "subpackages/breast-awareness", "pages": ["pages/home/home"] }
   ]
 }

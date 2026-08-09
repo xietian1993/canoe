@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "日常乳腺关注",
+  "usingComponents": {
+    "state-panel": "/components/state-panel/state-panel",
+    "pet-avatar": "/components/pet-avatar/pet-avatar"
+  }
+}

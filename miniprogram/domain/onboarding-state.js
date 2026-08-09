@@ -1,6 +1,7 @@
 const { STAGES } = require('./stages')
 
 const ONBOARDING_STEPS = Object.freeze([1, 2, 3])
+const EXPERIENCE_MODES = Object.freeze(['awareness', 'care-journey'])
 
 function success(data) {
   return { ok: true, data }
@@ -21,6 +22,7 @@ function isValidStageId(stageId) {
 function toState(state) {
   return Object.freeze({
     step: state.step,
+    experienceMode: state.experienceMode,
     stageId: state.stageId,
     consentAccepted: state.consentAccepted
   })
@@ -29,6 +31,7 @@ function toState(state) {
 function hasValidShape(state) {
   return Boolean(state)
     && isValidStep(state.step)
+    && (state.experienceMode === null || EXPERIENCE_MODES.includes(state.experienceMode))
     && (state.stageId === null || isValidStageId(state.stageId))
     && typeof state.consentAccepted === 'boolean'
 }
@@ -38,7 +41,7 @@ function invalidState() {
 }
 
 function createOnboardingState() {
-  return toState({ step: 1, stageId: null, consentAccepted: false })
+  return toState({ step: 1, experienceMode: null, stageId: null, consentAccepted: false })
 }
 
 function setStep(state, step) {
@@ -57,6 +60,17 @@ function selectStage(state, stageId) {
   return success(toState(Object.assign({}, state, { stageId })))
 }
 
+function selectExperienceMode(state, experienceMode) {
+  if (!hasValidShape(state)) return invalidState()
+  if (!EXPERIENCE_MODES.includes(experienceMode)) {
+    return failure('INVALID_EXPERIENCE_MODE', '请选择一种使用方向。')
+  }
+  return success(toState(Object.assign({}, state, {
+    experienceMode,
+    stageId: experienceMode === 'awareness' ? null : state.stageId
+  })))
+}
+
 function setConsent(state, checked) {
   if (!hasValidShape(state)) {
     throw new TypeError('state must be a valid onboarding state')
@@ -68,14 +82,26 @@ function setConsent(state, checked) {
 }
 
 function canContinueToJourney(state) {
-  return hasValidShape(state) && state.consentAccepted && isValidStageId(state.stageId)
+  return hasValidShape(state)
+    && state.experienceMode === 'care-journey'
+    && state.consentAccepted
+    && isValidStageId(state.stageId)
+}
+
+function canFinishOnboarding(state) {
+  return hasValidShape(state)
+    && state.consentAccepted
+    && (state.experienceMode === 'awareness' || canContinueToJourney(state))
 }
 
 module.exports = {
   ONBOARDING_STEPS,
+  EXPERIENCE_MODES,
   createOnboardingState,
   setStep,
+  selectExperienceMode,
   selectStage,
   setConsent,
-  canContinueToJourney
+  canContinueToJourney,
+  canFinishOnboarding
 }

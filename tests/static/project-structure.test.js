@@ -16,10 +16,10 @@ test('native shell declares onboarding and valid miniprogramRoot', () => {
   assert.equal(result.pages.at(-1), 'pages/science-article/science-article')
 })
 
-test('science articles use eight ordinary stage subpackages', () => {
+test('science articles retain eight stage subpackages and awareness ships on demand', () => {
   const app = JSON.parse(fs.readFileSync(path.join(__dirname, '../../miniprogram/app.json'), 'utf8'))
-  assert.equal(app.subPackages.length, 8)
-  assert.deepEqual(app.subPackages.map((pack) => pack.root), [
+  assert.equal(app.subPackages.length, 9)
+  assert.deepEqual(app.subPackages.slice(0, 8).map((pack) => pack.root), [
     'subpackages/science-check-waiting',
     'subpackages/science-diagnosis-understanding',
     'subpackages/science-treatment-planning',
@@ -29,10 +29,11 @@ test('science articles use eight ordinary stage subpackages', () => {
     'subpackages/science-long-term-recovery',
     'subpackages/science-follow-up-life'
   ])
-  for (const pack of app.subPackages) {
+  for (const pack of app.subPackages.slice(0, 8)) {
     assert.deepEqual(pack.pages, ['pages/article/article'])
     assert.equal(Object.hasOwn(pack, 'independent'), false)
   }
+  assert.deepEqual(app.subPackages[8], { root: 'subpackages/breast-awareness', pages: ['pages/home/home'] })
 })
 
 test('science listening does not block launch before WechatSI is authorized', () => {

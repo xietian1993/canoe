@@ -71,3 +71,15 @@ OpenSpec 4.2 is checked. The final DevTools and automator verification below sup
 | Package verifier | PASS | Fresh `npm run verify`: `RESULT=PASS`; `main_package_bytes=1887378`. |
 | OpenSpec + diff format | PASS | Strict change validation and `git diff --check` both exited 0. |
 | DevTools preview | PASS | Fresh `cli preview` produced `/tmp/canoe-awareness-followup-preview.48bUby/preview.png`; compiled main package 1,738,085 bytes and awareness subpackage 523,135 bytes. No upload occurred. |
+
+## Clean-checkout Closure Verification — 2026-08-09
+
+The final feature review found that the earlier runtime evidence depended on uncommitted awareness foundation files. The manifest registration, bridge page, page JSON, awareness domain, repository operations, onboarding/profile/journey integration, local-clear behavior, and their tests were therefore added to the committed feature closure before re-verification.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Focused clean-tree tests | PASS | Index-tree archive: 117 passed, 0 failed. |
+| Full clean-tree tests | PASS | Index-tree archive with the workspace dependency path: 721 passed, 0 failed. |
+| Clean-tree package verifier | PASS | `RESULT=PASS`; source main package 1,794,936 bytes. |
+| Clean-tree DevTools preview | PASS | Official CLI compiled main package 1,649,747 bytes and awareness subpackage 523,135 bytes; preview QR is `/tmp/canoe-awareness-clean-preview.pD1C7G/preview.png`. No upload occurred. |
+| Keyword contract regression | PASS | Exact IDs, labels, and declaration order for all 21 reviewed keywords are asserted. |
