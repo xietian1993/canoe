@@ -18,6 +18,18 @@
     </view>
   </view>
 
+  <view wx:if="{{showStageRecordEntry}}" class="stage-detail__record-entry">
+    <text class="stage-detail__section-title">记下已确定的安排</text>
+    <text class="stage-detail__body">只记录医院已确认的日期；不确定时可以稍后再记。</text>
+    <view class="stage-detail__record-options">
+      <button wx:for="{{stageRecordEntryOptions}}" wx:key="id" class="stage-detail__record-option" data-preset-id="{{item.id}}" bindtap="onOpenStageRecordEntry">
+        <text class="stage-detail__record-option-title">{{item.label}}</text>
+        <text class="stage-detail__record-option-hint">{{item.hint}}</text>
+      </button>
+    </view>
+    <button class="stage-detail__plan-secondary stage-detail__record-other" bindtap="onOpenGenericStageReminder">其他已确定事项</button>
+  </view>
+
   <view wx:if="{{nextTreatmentType}}" class="stage-detail__queue-offer">
     <text class="stage-detail__section-title">下一条：{{nextTreatmentTypeLabel}}</text>
     <text class="stage-detail__body">上一条方案已保存。可以继续建立下一条独立方案，也可以稍后再处理。</text>

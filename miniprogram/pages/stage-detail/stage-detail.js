@@ -4,6 +4,7 @@ const { getStageDetailContent } = require('../../content/stage-detail-content')
 const { getStageScienceCards } = require('../../content/science/index')
 const { SHORT_DISCLAIMER } = require('../../content/science/science-sources')
 const { getScienceArticleRoute } = require('../../content/science/science-illustrations')
+const { getStageRecordEntryOptions, getStageRecordEntryPreset } = require('../../content/stage-record-entry-options')
 const { TREATMENT_TYPE_OPTIONS, SAFETY_COPY } = require('../../data/treatment-plan-templates')
 const { getTreatmentPlanRepository } = require('../../repositories/treatment-plan-repository')
 const { createWxStorage } = require('../../services/storage')
@@ -11,6 +12,7 @@ const { createWxStorage } = require('../../services/storage')
 const JOURNEY_ROUTE = '/pages/journey/journey'
 const PLAN_EDITOR_ROUTE = '/pages/treatment-plan-editor/treatment-plan-editor'
 const PLAN_LIST_ROUTE = '/pages/treatment-plan-list/treatment-plan-list'
+const REMINDER_ROUTE = '/pages/treatment-reminder/treatment-reminder'
 const TREATMENT_STAGE_ID = 'radio-chemo-adjuvant'
 const TREATMENT_PLAN_ENTRY_QUEUE_KEY = 'canoe:v1:treatment-plan-entry-queue'
 const TREATMENT_PLAN_ENTRY_QUEUE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
@@ -42,6 +44,14 @@ function resolveStageDetail(stageId) {
 
 function buildScienceArticleRoute(articleId) {
   return getScienceArticleRoute(articleId)
+}
+
+function stageReminderRoute(stageId, option) {
+  return `${REMINDER_ROUTE}?stageId=${encodeURIComponent(stageId)}&eventType=${encodeURIComponent(option.eventType)}&presetId=${encodeURIComponent(option.id)}`
+}
+
+function genericStageReminderRoute(stageId) {
+  return `${REMINDER_ROUTE}?stageId=${encodeURIComponent(stageId)}`
 }
 
 function callWx(method, options) {
@@ -417,6 +427,8 @@ function createStageDetailPageDefinition(options = {}) {
       scienceCards: [],
       scienceDisclaimer: '',
       showTreatmentPlanEntry: false,
+      showStageRecordEntry: false,
+      stageRecordEntryOptions: [],
       treatmentTypeOptions: presentTreatmentTypeOptions(),
       selectedTreatmentTypes: [],
       pendingTreatmentTypes: [],
@@ -449,10 +461,15 @@ function createStageDetailPageDefinition(options = {}) {
         return { ok: false, error: { code: 'INVALID_STAGE' } }
       }
       const showTreatmentPlanEntry = detail.stage.id === TREATMENT_STAGE_ID
+      const stageRecordEntryOptions = showTreatmentPlanEntry
+        ? []
+        : getStageRecordEntryOptions(detail.stage.id)
       this.setData({
         viewState: 'ready',
         ...detail,
         showTreatmentPlanEntry,
+        showStageRecordEntry: stageRecordEntryOptions.length > 0,
+        stageRecordEntryOptions,
         planLoadWarning: '',
         inlinePlanError: ''
       })
@@ -543,6 +560,21 @@ function createStageDetailPageDefinition(options = {}) {
       navigateTo({ url: PLAN_LIST_ROUTE })
     },
 
+    onOpenStageRecordEntry(event) {
+      if (this.data.showStageRecordEntry !== true) return false
+      const stageId = this.data.stage?.id
+      const presetId = event?.currentTarget?.dataset?.presetId
+      const option = this.data.stageRecordEntryOptions.find((item) => item?.id === presetId)
+      const preset = option && getStageRecordEntryPreset(stageId, option.eventType, presetId)
+      if (!preset) return false
+      return navigateTo({ url: stageReminderRoute(stageId, preset) })
+    },
+
+    onOpenGenericStageReminder() {
+      if (this.data.showStageRecordEntry !== true || !this.data.stage?.id) return false
+      return navigateTo({ url: genericStageReminderRoute(this.data.stage.id) })
+    },
+
     openScienceArticle(event) {
       const route = buildScienceArticleRoute(event?.currentTarget?.dataset?.articleId)
       if (!route) return
@@ -557,13 +589,16 @@ module.exports = {
   JOURNEY_ROUTE,
   PLAN_EDITOR_ROUTE,
   PLAN_LIST_ROUTE,
+  REMINDER_ROUTE,
   TREATMENT_PLAN_ENTRY_QUEUE_KEY,
   TREATMENT_PLAN_ENTRY_QUEUE_MAX_AGE_MS,
   buildScienceArticleRoute,
   clearTreatmentPlanEntryQueue,
   createStageDetailPageDefinition,
   decodeStageId,
+  genericStageReminderRoute,
   presentTreatmentTypeOptions,
   readTreatmentPlanEntryQueue,
-  resolveStageDetail
+  resolveStageDetail,
+  stageReminderRoute
 }
