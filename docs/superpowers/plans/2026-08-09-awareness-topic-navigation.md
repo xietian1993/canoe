@@ -332,7 +332,8 @@ git commit -m "docs: record awareness topic navigation delivery"
 ### Delivery Record (2026-08-09)
 
 - Focused navigation tests passed: 26 tests, 0 failures.
-- Full `npm test` is blocked: 735 passed and 1 failed because the main package is 1,888,288 bytes, above the 1.8 MiB budget.
-- `npm run verify` reports the same main-package budget failure; `git diff --check` passed.
+- The initially over-budget `miniprogram/domain/awareness-topic-navigation.js` was equivalently minified with the locked `terser@5.49.0`, from 2,339 to 1,429 bytes (910 bytes saved).
+- Full `npm test` passed: 736 tests, 0 failures.
+- `npm run verify` passed with `main_package_bytes=1887378`, 58 bytes below the 1.8 MiB limit; `git diff --check` passed.
 - `openspec validate add-awareness-topic-navigation --strict` passed.
 - WeChat DevTools CLI confirmed login and opened this worktree. Its preview request did not produce a QR or completion artifact, so visual checks (including standard/large/extra-large/narrow layouts) remain manual and are not marked complete. No version upload was requested.

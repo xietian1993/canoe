@@ -19,6 +19,6 @@
 ## 4. 验证与交付
 
 - [x] 4.1 运行关键词领域、内容、页面和静态测试
-- [ ] 4.2 运行全量 `npm test`、`npm run verify`、`git diff --check` 和包体预算校验
+- [x] 4.2 运行全量 `npm test`、`npm run verify`、`git diff --check` 和包体预算校验
 - [x] 4.3 运行 `openspec validate add-awareness-topic-navigation --strict`
 - [ ] 4.4 在微信开发者工具编译并预览关键词换批和锚点导航
