@@ -3,6 +3,7 @@ const { isAcceptedConsent } = require('../../domain/consent')
 const { STAGES } = require('../../domain/stages')
 const { REMINDER_TYPES } = require('../../domain/treatment-reminder')
 const { buildCatalogSections } = require('../../domain/treatment-catalog')
+const { getStageRecordEntryPreset } = require('../../content/stage-record-entry-options')
 const { getHealthEventRepository } = require('../../repositories/health-event-repository')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
 const { getTreatmentReminderRepository } = require('../../repositories/treatment-reminder-repository')
@@ -51,6 +52,23 @@ function isValidDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const timestamp = new Date(`${value}T00:00:00`).getTime()
   return Number.isFinite(timestamp) && localDateAndTime(timestamp).localDate === value
+}
+
+function validStageId(value) {
+  return typeof value === 'string' && STAGES.some((stage) => stage.id === value) ? value : null
+}
+
+function resolveCreatePreset(query, profileStageId) {
+  const eventType = REMINDER_TYPES.includes(query?.eventType) ? query.eventType : ''
+  const requestedStageId = validStageId(query?.stageId)
+  const preset = requestedStageId && eventType
+    ? getStageRecordEntryPreset(requestedStageId, eventType, query?.presetId)
+    : null
+  return {
+    stageId: requestedStageId || profileStageId,
+    eventType,
+    preset
+  }
 }
 
 function createReminderDraft(eventType = '', stageId = '') {
@@ -143,11 +161,14 @@ function createTreatmentReminderController(options = {}) {
         ? future.localDate
         : requestedDate
       const selectedTime = selectedDate === current.localDate ? future.localTime : '09:00'
-      const eventType = REMINDER_TYPES.includes(query.eventType) ? query.eventType : ''
+      const resolved = resolveCreatePreset(query, profile.stageId)
+      const eventType = resolved.eventType
       const recentResult = eventType
         ? await invoke(healthRepository, 'listRecentCatalogItems', [eventType], '暂时没能读取常用选项。')
         : { ok: true, data: [] }
       if (!recentResult.ok) return recentResult
+      const draft = createReminderDraft(eventType, resolved.stageId)
+      if (resolved.preset) draft.labelSnapshot = resolved.preset.label
       return {
         ok: true,
         data: {
@@ -157,8 +178,9 @@ function createTreatmentReminderController(options = {}) {
           expectedRevision: null,
           selectedDate,
           selectedTime,
-          draft: createReminderDraft(eventType, profile.stageId),
-          recentItemIds: recentResult.data
+          draft,
+          recentItemIds: recentResult.data,
+          presetLabel: resolved.preset ? resolved.preset.label : ''
         }
       }
     },
@@ -227,6 +249,7 @@ function createTreatmentReminderPageDefinition(options = {}) {
       catalogQuery: '',
       catalogSections: [],
       customLabelMode: false,
+      presetLabel: '',
       isSaving: false,
       inlineError: '',
       reminderId: '',
@@ -243,6 +266,8 @@ function createTreatmentReminderPageDefinition(options = {}) {
       this._query = {
         date: query.date,
         eventType: REMINDER_TYPES.includes(query.eventType) ? query.eventType : '',
+        stageId: typeof query.stageId === 'string' ? query.stageId : '',
+        presetId: typeof query.presetId === 'string' ? query.presetId : '',
         reminderId: typeof query.reminderId === 'string' ? query.reminderId : ''
       }
       if (typeof this.loadReminder === 'function') this.loadReminder()
@@ -284,6 +309,8 @@ function createTreatmentReminderPageDefinition(options = {}) {
         selectedDate: result.data.selectedDate,
         selectedTime: result.data.selectedTime,
         draft,
+        presetLabel: result.data.presetLabel || '',
+        customLabelMode: Boolean(result.data.presetLabel),
         stageIndex: Math.max(0, STAGES.findIndex((stage) => stage.id === draft.stageId)),
         alarmIndex: Math.max(0, ALARM_OPTIONS.findIndex((item) => item.seconds === draft.alarmOffsetSeconds)),
         catalogSections: buildCatalogSections({
@@ -307,6 +334,7 @@ function createTreatmentReminderPageDefinition(options = {}) {
         selectedTypeLabel: TYPE_OPTIONS.find((item) => item.id === eventType).label,
         draft,
         customLabelMode: false,
+        presetLabel: '',
         catalogQuery: '',
         catalogSections: buildCatalogSections({ type: eventType, stageId: draft.stageId }),
         inlineError: ''
@@ -319,7 +347,7 @@ function createTreatmentReminderPageDefinition(options = {}) {
     },
 
     onChangeType() {
-      if (this.data.mode !== 'edit') this.setData({ step: 'type', inlineError: '' })
+      if (this.data.mode !== 'edit') this.setData({ step: 'type', customLabelMode: false, presetLabel: '', inlineError: '' })
     },
 
     onDateChange(event) {
@@ -338,7 +366,7 @@ function createTreatmentReminderPageDefinition(options = {}) {
       const index = Number(event?.detail?.value)
       const stage = STAGES[index]
       if (!stage) return
-      this.setData({ draft: { ...this.data.draft, stageId: stage.id }, stageIndex: index, inlineError: '' })
+      this.setData({ draft: { ...this.data.draft, stageId: stage.id }, stageIndex: index, presetLabel: '', inlineError: '' })
       updateCatalog(this)
     },
 
@@ -364,6 +392,7 @@ function createTreatmentReminderPageDefinition(options = {}) {
       this.setData({
         draft: { ...this.data.draft, catalogItemId: dataset.itemId, labelSnapshot: dataset.label },
         customLabelMode: false,
+        presetLabel: '',
         inlineError: ''
       })
     },
@@ -372,6 +401,7 @@ function createTreatmentReminderPageDefinition(options = {}) {
       this.setData({
         draft: { ...this.data.draft, catalogItemId: null, labelSnapshot: '' },
         customLabelMode: true,
+        presetLabel: '',
         inlineError: ''
       })
     },
@@ -379,6 +409,7 @@ function createTreatmentReminderPageDefinition(options = {}) {
     onManualLabelInput(event) {
       this.setData({
         draft: { ...this.data.draft, catalogItemId: null, labelSnapshot: event?.detail?.value || '' },
+        presetLabel: '',
         inlineError: ''
       })
     },
@@ -432,5 +463,7 @@ module.exports = {
   createReminderDraft,
   createTreatmentReminderController,
   createTreatmentReminderPageDefinition,
-  reminderInput
+  reminderInput,
+  resolveCreatePreset,
+  validStageId
 }

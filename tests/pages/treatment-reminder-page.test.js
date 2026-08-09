@@ -79,6 +79,46 @@ test('new reminder keeps catalog id and historical label snapshot', async () => 
   assert.equal(deps.saved().labelSnapshot, '来曲唑')
 })
 
+test('a verified stage preset keeps its route stage and prefills an editable label', async () => {
+  const controller = createTreatmentReminderController(dependencies())
+  const result = await controller.load({
+    stageId: 'surgery-recovery',
+    eventType: 'surgery',
+    presetId: 'surgery-date'
+  })
+
+  assert.equal(result.ok, true)
+  assert.equal(result.data.draft.stageId, 'surgery-recovery')
+  assert.equal(result.data.draft.eventType, 'surgery')
+  assert.equal(result.data.draft.catalogItemId, null)
+  assert.equal(result.data.draft.labelSnapshot, '手术安排')
+  assert.equal(result.data.presetLabel, '手术安排')
+})
+
+test('a forged preset never prefills a label but leaves a valid requested stage editable', async () => {
+  const controller = createTreatmentReminderController(dependencies())
+  const result = await controller.load({
+    stageId: 'surgery-recovery',
+    eventType: 'examination',
+    presetId: 'surgery-date'
+  })
+
+  assert.equal(result.ok, true)
+  assert.equal(result.data.draft.stageId, 'surgery-recovery')
+  assert.equal(result.data.draft.eventType, 'examination')
+  assert.equal(result.data.draft.labelSnapshot, '')
+  assert.equal(result.data.presetLabel, '')
+})
+
+test('reminder page renders an editable preset status only after a verified route preset', () => {
+  const source = fs.readFileSync(
+    path.resolve(__dirname, '../../miniprogram/pages/treatment-reminder/treatment-reminder.wxml'),
+    'utf8'
+  )
+  assert.match(source, /wx:if="\{\{presetLabel\}\}"/)
+  assert.match(source, /已为你选好：\{\{presetLabel\}\}/)
+})
+
 test('saving locally never calls the phone calendar API', async () => {
   const deps = dependencies()
   const controller = createTreatmentReminderController(deps)

@@ -45,6 +45,7 @@
 
       <view class="record-page__card">
         <text class="record-page__section-title">选择或填写名称</text>
+        <text wx:if="{{presetLabel}}" class="reminder-page__preset">已为你选好：{{presetLabel}}</text>
         <text class="record-page__safety">以下是便于记录的常见选项，不构成用药或治疗建议，请以医护人员给出的安排为准。</text>
         <input class="record-page__search" value="{{catalogQuery}}" placeholder="搜索常见名称" bindinput="onCatalogQuery" />
         <view wx:for="{{catalogSections}}" wx:key="id" class="record-page__catalog-section">
