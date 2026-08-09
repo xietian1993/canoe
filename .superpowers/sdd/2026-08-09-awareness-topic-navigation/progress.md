@@ -1,0 +1,10 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-08-09-awareness-topic-navigation.md
+
+Workspace verified: linked worktree `/Users/xietian/Documents/protection/canoe/.worktrees/pet-bubble-fix`, branch `codex/electronic-pet-v1-1`.
+Baseline: `npm test` — 725 passed, 0 failed (2026-08-09).
+Pre-flight plan scan: no conflicts found between tasks or global constraints.
+Task 1: fix round 1/5 (2 addressed, 0 open — committed content dependencies; secured article selectors; commits 9987347..1cac077)
+Task 1: complete (commits 36ef0d0..1cac077, review clean)
+Task 2: complete (commits 1cac077..503ce3c, review clean)
+Task 3: complete (commits 503ce3c..064f5d3, review clean)
+Task 4: fix round 1/5 (2 addressed, 0 open — added saved reduced-motion rendering and runtime overview/narrow evidence; follow-up commit)

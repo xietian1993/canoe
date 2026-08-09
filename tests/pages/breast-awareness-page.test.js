@@ -156,6 +156,21 @@ test('selecting a discovery keyword expands its article before scrolling to its 
   assert.deepEqual(calls, [{ selector: '#awareness-section-one-0', duration: 320 }])
 })
 
+test('selecting an article overview keyword scrolls to the expanded article card', () => {
+  const calls = []
+  const definition = createBreastAwarenessPageDefinition({ pageScrollTo: (options) => calls.push(options) })
+  const context = {
+    data: { articles: [{ id: 'one', sections: [{}], discoverKeywords: [{ id: 'overview', label: '概览', sectionIndex: null }] }], navigationRun: 0 },
+    setData(patch, done) { Object.assign(this.data, patch); if (done) done() }
+  }
+
+  definition.onSelectKeyword.call(context, { currentTarget: { dataset: { keywordId: 'overview' } } })
+
+  assert.equal(context.data.expandedArticleId, 'one')
+  assert.equal(context.data.highlightedTargetId, 'awareness-article-one')
+  assert.deepEqual(calls, [{ selector: '#awareness-article-one', duration: 320 }])
+})
+
 test('selecting an unknown discovery keyword does not scroll or change navigation state', () => {
   const calls = []
   const definition = createBreastAwarenessPageDefinition({ pageScrollTo: (options) => calls.push(options) })
@@ -227,5 +242,9 @@ test('awareness discovery controls render dynamic keywords and stable navigation
   assert.match(wxml, /data-keyword-id="\{\{item\.id\}\}"/)
   assert.match(wxml, /id="awareness-article-\{\{item\.id\}\}"/)
   assert.match(wxml, /id="awareness-section-\{\{item\.id\}\}-\{\{sectionIndex\}\}"/)
+  assert.match(wxml, /awareness--reduced-motion/)
+  assert.match(wxss, /\.awareness--reduced-motion \.awareness__target--a/)
+  assert.match(wxss, /animation:none/)
+  assert.match(wxss, /transform:none/)
   assert.match(wxss, /@media \(prefers-reduced-motion: reduce\)/)
 })

@@ -1,4 +1,4 @@
-<view class="awareness {{fontSizeClass}}">
+<view class="awareness {{fontSizeClass}} {{pet.reducedMotion ? 'awareness--reduced-motion' : ''}}">
   <view wx:if="{{viewState === 'loading'}}" class="awareness__loading" role="status">正在打开日常乳腺关注…</view>
   <view wx:elif="{{viewState === 'error'}}" class="awareness__state"><state-panel mode="error" title="页面暂时没有打开" description="{{errorMessage}}" bind:retry="onRetry" /></view>
   <block wx:else>

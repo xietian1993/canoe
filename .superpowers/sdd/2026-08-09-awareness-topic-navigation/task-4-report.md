@@ -2,7 +2,7 @@
 
 ## Status
 
-DONE. All OpenSpec tasks 1.1–4.4 are checked with recorded evidence. Product code did not change after the package-budget remediation; this final update records the successful preview and runtime visual verification.
+DONE. All OpenSpec tasks 1.1–4.4 are checked with recorded evidence. A review follow-up added an explicit page-level reduced-motion class so the user's saved pet setting can disable navigation motion as well as the operating-system media preference.
 
 ## Commands and Results
 
@@ -30,7 +30,7 @@ DONE. All OpenSpec tasks 1.1–4.4 are checked with recorded evidence. Product c
 
 ## Scope
 
-Only `openspec/changes/add-awareness-topic-navigation/tasks.md` and the implementation-plan delivery record were prepared for commit. Existing unrelated dirty changes were left intact; this report is intentionally not staged.
+The Task 4 range contains the delivery records, the package-budget compaction, and the review follow-up for page-level reduced motion. Existing unrelated dirty changes were left intact.
 
 ## Package Budget Remediation — 2026-08-09
 
@@ -53,6 +53,21 @@ OpenSpec 4.2 is checked. The final DevTools and automator verification below sup
 - The official `miniprogram-automator` connected to the logged-in DevTools simulator. The verified route was `subpackages/breast-awareness/pages/home/home`, with `viewState=ready`.
 - The initial keyword batch contained the expected seven entries. Runtime selection cycled batch indices `0 → 1 → 2 → 0`, with first labels `我发现了乳腺变化 → 乳腺密度怎么看 → 豆浆能不能喝 → 我发现了乳腺变化`.
 - Selecting `ultrasound-limitations` set `expandedArticleId=dense-breasts-and-imaging` and `highlightedTargetId=awareness-section-dense-breasts-and-imaging-2`. Repeating the action changed `navigationRun` from 2 to 3, proving the alternating feedback can restart.
+- Selecting the article-overview keyword `daily-changes` at runtime set `expandedArticleId=daily-changes` and `highlightedTargetId=awareness-article-daily-changes`, covering the `sectionIndex: null` path separately from section navigation.
 - Standard, large, and extra-large font settings each reached `ready` with seven visible keywords. Manual inspection of `/tmp/canoe-awareness-large.png` and `/tmp/canoe-awareness-extra-large.png` found no text or button overflow.
-- Narrow-screen coverage is structural rather than a separate emulator screenshot: passed static layout tests plus wrapping keyword controls without a fixed height. This limitation is explicit; no claim is made about a separate narrow-device capture.
-- After automation, product code did not change. The prior 736/736 full-test pass, verifier pass, and strict OpenSpec validation remain applicable to the current product HEAD.
+- The DevTools simulator was switched to iPhone 5 (`320 × 568`, runtime `windowWidth=320`) with extra-large text. All seven keyword buttons stayed inside the 320-pixel viewport (`overflow=[]`); the screenshot is `/tmp/canoe-awareness-narrow-extra-large-reduced.png`.
+- With the stored pet profile's `reducedMotion=true`, the rendered page exposed `awareness--reduced-motion`; the highlighted target's computed style reported `animation-name: none`, `transform: none`, and `box-shadow: none`, while retaining the visible border color. The simulator and local test settings were restored afterward to iPhone 12/13 Pro, standard text, and normal motion.
+- The review follow-up focused page test passed 14/14. Fresh full-suite, package, strict OpenSpec, diff-format, and DevTools preview results are recorded after the follow-up below.
+
+## Review Follow-up Verification — 2026-08-09
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Page-focused tests | PASS | `node --test tests/pages/breast-awareness-page.test.js`: 14 passed, 0 failed. |
+| Overview runtime path | PASS | `daily-changes` expanded and highlighted `awareness-article-daily-changes`. |
+| Narrow + extra-large layout | PASS | iPhone 5, 320-pixel viewport, seven buttons, no horizontal overflow. |
+| Saved reduced-motion mode | PASS | Rendered root class present; highlighted target computed with no animation or transform. |
+| Full test suite | PASS | Fresh `npm test`: 737 passed, 0 failed. |
+| Package verifier | PASS | Fresh `npm run verify`: `RESULT=PASS`; `main_package_bytes=1887378`. |
+| OpenSpec + diff format | PASS | Strict change validation and `git diff --check` both exited 0. |
+| DevTools preview | PASS | Fresh `cli preview` produced `/tmp/canoe-awareness-followup-preview.48bUby/preview.png`; compiled main package 1,738,085 bytes and awareness subpackage 523,135 bytes. No upload occurred. |
