@@ -249,6 +249,12 @@ test('awareness discovery controls render dynamic keywords and stable navigation
   assert.match(wxss, /@media \(prefers-reduced-motion: reduce\)/)
 })
 
+test('awareness journey switch copy omits the redundant original-stage wording', () => {
+  const wxml = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/home/home.wxml'), 'utf8')
+  assert.match(wxml, /才会进入检查与等待等阶段；已有资料不会被删除。/)
+  assert.doesNotMatch(wxml, /检查与等待等原有阶段/)
+})
+
 test('new awareness observation defaults to the injected local date', () => {
   const definition = createBreastAwarenessPageDefinition({ getLocalDate: () => '2026-08-09' })
 

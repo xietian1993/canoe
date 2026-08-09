@@ -88,6 +88,6 @@
     </view>
 
     <text wx:if="{{actionNotice}}" class="awareness__notice" role="status">{{actionNotice}}</text>
-    <view wx:if="{{!isReadOnly}}" class="awareness__switch"><text class="awareness__switch-title">需要进入乳腺健康阶段吗？</text><text class="awareness__switch-copy">只有你主动选择后，才会进入检查与等待等原有阶段；已有资料不会被删除。</text><button class="awareness__secondary" bindtap="onEnterCareJourney">进入乳腺健康阶段</button></view>
+    <view wx:if="{{!isReadOnly}}" class="awareness__switch"><text class="awareness__switch-title">需要进入乳腺健康阶段吗？</text><text class="awareness__switch-copy">只有你主动选择后，才会进入检查与等待等阶段；已有资料不会被删除。</text><button class="awareness__secondary" bindtap="onEnterCareJourney">进入乳腺健康阶段</button></view>
   </block>
 </view>
