@@ -248,3 +248,51 @@ test('awareness discovery controls render dynamic keywords and stable navigation
   assert.match(wxss, /transform:none/)
   assert.match(wxss, /@media \(prefers-reduced-motion: reduce\)/)
 })
+
+test('new awareness observation defaults to the injected local date', () => {
+  const definition = createBreastAwarenessPageDefinition({ getLocalDate: () => '2026-08-09' })
+
+  assert.equal(definition.data.observationDraft.observedAt, '2026-08-09')
+})
+
+test('native date selection updates only a valid observation date', () => {
+  const definition = createBreastAwarenessPageDefinition({ getLocalDate: () => '2026-08-09' })
+  const page = {
+    data: structuredClone(definition.data),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  definition.onObservationDateChange.call(page, { detail: { value: '2026-08-12' } })
+  assert.equal(page.data.observationDraft.observedAt, '2026-08-12')
+  definition.onObservationDateChange.call(page, { detail: { value: '' } })
+  assert.equal(page.data.observationDraft.observedAt, '2026-08-12')
+})
+
+test('editing preserves the card date and a successful save resets the draft to the current local date', async () => {
+  let today = '2026-08-09'
+  const definition = createBreastAwarenessPageDefinition({
+    getLocalDate: () => today,
+    getRepository: () => ({
+      updateAwarenessObservation: async (id, input) => ({ ok: true, data: { id, ...input } })
+    })
+  })
+  const page = {
+    data: structuredClone(definition.data),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+  page.data.observations = [{ id: 'obs_00000001_01', observedAt: '2026-08-01', concernType: 'pain', note: '原有记录', nextStep: 'appointment-made' }]
+
+  definition.onEditObservation.call(page, { currentTarget: { dataset: { id: 'obs_00000001_01' } } })
+  assert.equal(page.data.observationDraft.observedAt, '2026-08-01')
+
+  today = '2026-08-12'
+  await definition.onSaveObservation.call(page)
+  assert.equal(page.data.observationDraft.observedAt, '2026-08-12')
+})
+
+test('observation date uses the native picker without a freeform date field', () => {
+  const wxml = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/home/home.wxml'), 'utf8')
+
+  assert.match(wxml, /<picker mode="date" value="\{\{observationDraft\.observedAt\}\}" bindchange="onObservationDateChange">/)
+  assert.doesNotMatch(wxml, /data-field="observedAt"/)
+})
