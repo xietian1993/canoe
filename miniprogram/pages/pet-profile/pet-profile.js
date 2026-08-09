@@ -1,5 +1,6 @@
 const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { derivePetRewards, normalizePetNickname } = require('../../domain/pet-companion')
+const { derivePetRoomItems, groupPetRoomItems } = require('../../domain/pet-room')
 const { getPetRepository } = require('../../repositories/pet-repository')
 
 function safeResult(result, fallbackMessage) {
@@ -26,13 +27,19 @@ function createPetProfileController(options = {}) {
       const progress = await invoke(petRepository, 'getProgress', [], '暂时没能读取宠物成长。')
       if (!progress.ok) return progress
       const recordCount = progress.data.processedEventIds.length
-      const rewards = derivePetRewards(recordCount)
+      const level = Number.isSafeInteger(progress.data.level) && progress.data.level >= 1
+        ? progress.data.level
+        : undefined
+      const rewards = derivePetRewards(recordCount, level)
+      const roomGroups = groupPetRoomItems(derivePetRoomItems(recordCount, level))
       return {
         ok: true,
         data: {
           profile: profile.data,
           recordCount,
+          level,
           rewards,
+          roomGroups,
           welcomeUnlocked: rewards.some((item) => item.id === 'gentle-welcome' && item.unlocked)
         }
       }
@@ -74,7 +81,9 @@ function createPetProfilePageDefinition(options = {}) {
       nickname: '小舟',
       reducedMotion: false,
       recordCount: 0,
-      rewards: derivePetRewards(0),
+      level: 1,
+      rewards: derivePetRewards(0, 1),
+      roomGroups: groupPetRoomItems(derivePetRoomItems(0, 1)),
       welcomeUnlocked: false,
       isSaving: false,
       saveNotice: ''
@@ -96,7 +105,9 @@ function createPetProfilePageDefinition(options = {}) {
         nickname: result.data.profile.nickname,
         reducedMotion: result.data.profile.reducedMotion,
         recordCount: result.data.recordCount,
+        level: result.data.level,
         rewards: result.data.rewards,
+        roomGroups: result.data.roomGroups,
         welcomeUnlocked: result.data.welcomeUnlocked,
         saveNotice: ''
       })

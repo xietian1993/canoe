@@ -31,7 +31,7 @@
 - 使用统一的低饱和线描、水彩色块与圆角信息卡，不加入恐惧性病灶或“红绿灯”式的风险暗示。
 - 图片用中文短标签，重点文字同时以正文呈现，不能只靠颜色传达含义。
 - 每张图提供简短替代文字，描述图中结构与用途，不声称医学结论。
-- 资源采用透明 PNG/WebP 静态图；不使用 GIF、音频、后台定时器或远程图片 URL。
+- 资源采用压缩 JPEG 静态图；不使用 GIF、音频、后台定时器或远程图片 URL。插图使用浅色不透明底图，因此不需要透明通道。
 - 图片放入日常乳腺关注分包，避免增加主包体积；在标准、大字、特大字和窄屏下按容器比例缩放。
 
 ## 技术设计
@@ -40,7 +40,7 @@
 
 ```js
 illustration: {
-  src: '/subpackages/breast-awareness/assets/illustrations/daily-changes.png',
+  src: '/subpackages/breast-awareness/assets/illustrations/daily-changes.jpg',
   alt: '用时间、位置和感受整理日常乳腺变化的示意图',
   caption: '医学科普示意图，仅帮助理解；不能替代医生诊断和检查解读。'
 }

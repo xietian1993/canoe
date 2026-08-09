@@ -28,14 +28,29 @@
 
     <view class="pet-profile__card">
       <text class="pet-profile__heading">成长与解锁</text>
-      <text class="pet-profile__summary">已收好 {{recordCount}} 条健康记录。删除单条记录不会收回已解锁内容。</text>
+      <text class="pet-profile__summary">当前成长等级 {{level}} · 已收好 {{recordCount}} 条健康记录。删除单条记录不会收回已解锁内容。</text>
       <view class="pet-profile__rewards">
         <view wx:for="{{rewards}}" wx:key="id" class="pet-profile__reward {{item.unlocked ? 'pet-profile__reward--unlocked' : ''}}">
           <view>
             <text class="pet-profile__reward-name">{{item.label}}</text>
-            <text class="pet-profile__reward-count">{{item.requiredCount}} 条记录</text>
+            <text class="pet-profile__reward-count">{{item.unlockLabel}}</text>
           </view>
           <text class="pet-profile__reward-state">{{item.unlocked ? '已解锁' : '还未解锁'}}</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="pet-profile__card">
+      <text class="pet-profile__heading">小屋陈设</text>
+      <text class="pet-profile__summary">小窄桌和花瓶是初始陈设；新记录会让小屋慢慢多一点生活气。</text>
+      <view wx:for="{{roomGroups}}" wx:key="id" class="pet-profile__room-group">
+        <text class="pet-profile__room-group-title">{{item.label}}</text>
+        <view wx:for="{{item.items}}" wx:for-item="roomItem" wx:key="id" class="pet-profile__reward {{roomItem.unlocked ? 'pet-profile__reward--unlocked' : ''}}">
+          <view>
+            <text class="pet-profile__reward-name">{{roomItem.label}}</text>
+            <text class="pet-profile__reward-count">{{roomItem.unlockLabel}}</text>
+          </view>
+          <text class="pet-profile__reward-state">{{roomItem.unlocked ? '已摆放' : '还未解锁'}}</text>
         </view>
       </view>
     </view>

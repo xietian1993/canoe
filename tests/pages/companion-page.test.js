@@ -8,6 +8,7 @@ const {
   createCompanionPageDefinition,
   createPetHomeController
 } = require('../../miniprogram/pages/companion/companion')
+const { derivePetRoomItems } = require('../../miniprogram/domain/pet-room')
 
 const NOW = new Date(2026, 7, 3, 10, 0).getTime()
 
@@ -252,6 +253,27 @@ test('pet home syncs deleted and active records, then derives at most three remi
   assert.equal(result.data.tasks.length, 1)
   assert.equal(result.data.tasks[0].taskState, 'today')
   assert.equal(result.data.reply.text.includes('不应进入对话的检查名'), false)
+})
+
+test('pet home derives room furnishings from the cumulative local record count', async () => {
+  const deps = petDependencies({
+    healthRepository: {
+      listHealthEvents: async () => ({ ok: true, data: [
+        { eventId: 'evt_room_one_202608031', eventType: 'medication', deletedAt: null },
+        { eventId: 'evt_room_two_202608032', eventType: 'examination', deletedAt: null },
+        { eventId: 'evt_room_three_20260803', eventType: 'treatment', deletedAt: null }
+      ] })
+    }
+  })
+
+  const result = await createPetHomeController(deps).load()
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.data.roomItems.filter((item) => item.unlocked).map((item) => item.id), [
+    'compact-desk',
+    'desk-vase',
+    'leaf-plant'
+  ])
 })
 
 test('pet home includes a privacy-safe plan task and routes it back to its calendar occurrence', async () => {
@@ -2253,10 +2275,19 @@ test('pet home derives component items, large interactive bindings, visible alte
   definition.applyPetHomeView.call(page, {
     profile: { nickname: '小舟', reducedMotion: true },
     rewards: page.data.rewards,
+    roomItems: derivePetRoomItems(12),
     tasks: [],
     reply: null
   })
   assert.deepEqual(page.data.unlockedItems, ['leaf-plant', 'warm-lamp', 'moon-cushion', 'scarf-pin'])
+  assert.deepEqual(page.data.roomUnlockedItems, [
+    'compact-desk',
+    'desk-vase',
+    'leaf-plant',
+    'warm-lamp',
+    'moon-cushion',
+    'reading-notebook'
+  ])
   assert.equal(page.data.reducedMotion, true)
   assert.equal(page.data.gestureHintVisible, true)
   definition.onDismissGestureHint.call(page)
@@ -2264,11 +2295,14 @@ test('pet home derives component items, large interactive bindings, visible alte
   assert.equal(storage.get('canoe:v1:pet-interaction-hint-seen'), true)
 
   assert.match(source, /<pet-avatar[\s\S]*size="large"[\s\S]*motion-run="\{\{motionRun\}\}"[\s\S]*interactive="\{\{true\}\}"[\s\S]*interaction-mode="home"[\s\S]*unlocked-items="\{\{unlockedItems\}\}"[\s\S]*bind:interact="onPetInteract"[\s\S]*bind:motionend="onPetMotionEnd"/)
+  assert.match(source, /<pet-room-scene[\s\S]*unlocked-items="\{\{roomUnlockedItems\}\}"[\s\S]*reduced-motion="\{\{reducedMotion\}\}"[\s\S]*\/>[\s\S]*<pet-avatar/)
   assert.match(source, />\s*\u6478\u6478\{\{nickname\}\}\s*</)
   assert.match(source, />\s*\u966a\u6211\u5750\u4f1a\u513f\s*</)
   assert.match(source, /gestureHintVisible[\s\S]*bindtap="onDismissGestureHint"/)
   assert.match(styles, /\.companion__pet-control[^{]*\{[^}]*min-height:\s*88rpx/)
   assert.match(styles, /\.companion__speech-anchor/)
+  assert.match(styles, /\.companion__room-scene[^}]*z-index:\s*0/s)
+  assert.match(styles, /\.companion__pet-avatar[^}]*z-index:\s*10/s)
 })
 
 test('companion reply uses one mouth-anchored bubble and removes the old lower reply panel', () => {
@@ -2312,16 +2346,23 @@ test('pet home keeps identity, profile and a clear mouth-side reply inside one s
   assert.match(wxss, /@media \(max-width: 340px\)[\s\S]*\.companion__pet-controls[^}]*grid-template-columns:\s*1fr/s)
 })
 
-test('pet home reply bubble stays outside the pet and keeps its cheek-side tail', () => {
+test('pet avatar stays in front of room furnishings when the reply is dismissed', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/companion/companion.wxss'), 'utf8')
+  assert.match(source, /\.companion__room-scene\s*\{[^}]*z-index:\s*0/)
+  assert.match(source, /\.companion__pet-avatar\s*\{[^}]*z-index:\s*10/)
+  assert.match(source, /\.companion__speech-anchor\s*\{[^}]*z-index:\s*20/)
+})
+
+test('pet home keeps the speech bubble body clear of the avatar', () => {
   const root = path.resolve(__dirname, '../..')
   const wxss = fs.readFileSync(path.join(root, 'miniprogram/pages/companion/companion.wxss'), 'utf8')
   const bubbleWxss = fs.readFileSync(path.join(root, 'miniprogram/components/pet-speech-bubble/pet-speech-bubble.wxss'), 'utf8')
 
-  assert.match(wxss, /\.companion__speech-anchor[^{]*\{[^}]*--pet-speech-bubble-width:\s*250rpx[^}]*right:\s*24rpx[^}]*left:\s*auto/s)
+  assert.match(wxss, /\.companion__speech-anchor[^{]*\{[^}]*--pet-speech-bubble-width:\s*220rpx[^}]*--pet-speech-bubble-tail-width:\s*112rpx[^}]*--pet-speech-bubble-tail-height:\s*10rpx[^}]*--pet-speech-bubble-tail-top:\s*128rpx[^}]*--pet-speech-bubble-tail-offset:\s*-104rpx[^}]*--pet-speech-bubble-tail-rotation:\s*-12deg[^}]*right:\s*20rpx[^}]*max-width:\s*calc\(100%\s*-\s*424rpx\)/s)
+  assert.equal(690 - 20 - 220 - (34 + 320), 96)
   assert.match(wxss, /@media \(max-width: 340px\)[\s\S]*\.companion__scene--reply-visible \.companion__pet-avatar[^}]*margin-left:\s*20rpx[^}]*margin-right:\s*auto/s)
-  assert.match(wxss, /@media \(max-width: 340px\)[\s\S]*\.companion__speech-anchor[^}]*--pet-speech-bubble-width:\s*250rpx[^}]*right:\s*20rpx[^}]*left:\s*auto/s)
-  assert.match(bubbleWxss, /\.pet-speech-bubble__pointer[^}]*bottom:\s*30rpx[^}]*width:\s*14rpx[^}]*height:\s*36rpx/s)
-  assert.match(bubbleWxss, /\.pet-speech-bubble--right \.pet-speech-bubble__pointer[^}]*left:\s*-4rpx/)
+  assert.match(bubbleWxss, /\.pet-speech-bubble__pointer[^}]*top:\s*var\(--pet-speech-bubble-tail-top,\s*auto\)[^}]*bottom:\s*var\(--pet-speech-bubble-tail-bottom,\s*30rpx\)[^}]*width:\s*var\(--pet-speech-bubble-tail-width,\s*14rpx\)[^}]*height:\s*var\(--pet-speech-bubble-tail-height,\s*36rpx\)/s)
+  assert.match(bubbleWxss, /\.pet-speech-bubble--right \.pet-speech-bubble__pointer[^}]*left:\s*var\(--pet-speech-bubble-tail-offset,\s*-4rpx\)[^}]*transform:\s*rotate\(var\(--pet-speech-bubble-tail-rotation,\s*-45deg\)\)/s)
   assert.doesNotMatch(bubbleWxss, /@media \(max-width: 340px\)[\s\S]*\.pet-speech-bubble--right \.pet-speech-bubble__pointer[^}]*right:/s)
 })
 
@@ -2329,8 +2370,8 @@ test('pet speech bubble has a rounded surface and slender cheek-side tail', () =
   const root = path.resolve(__dirname, '../..')
   const bubbleWxss = fs.readFileSync(path.join(root, 'miniprogram/components/pet-speech-bubble/pet-speech-bubble.wxss'), 'utf8')
 
-  assert.match(bubbleWxss, /\.pet-speech-bubble[^{]*\{[^}]*border-radius:\s*42rpx/s)
-  assert.match(bubbleWxss, /\.pet-speech-bubble__pointer[^}]*bottom:\s*30rpx[^}]*width:\s*14rpx[^}]*height:\s*36rpx/s)
-  assert.match(bubbleWxss, /\.pet-speech-bubble--right \.pet-speech-bubble__pointer[^}]*left:\s*-4rpx/)
+  assert.match(bubbleWxss, /\.pet-speech-bubble[^{]*\{[^}]*border-radius:\s*50rpx/s)
+  assert.match(bubbleWxss, /\.pet-speech-bubble__pointer[^}]*top:\s*var\(--pet-speech-bubble-tail-top,\s*auto\)[^}]*bottom:\s*var\(--pet-speech-bubble-tail-bottom,\s*30rpx\)[^}]*width:\s*var\(--pet-speech-bubble-tail-width,\s*14rpx\)[^}]*height:\s*var\(--pet-speech-bubble-tail-height,\s*36rpx\)/s)
+  assert.match(bubbleWxss, /\.pet-speech-bubble--right \.pet-speech-bubble__pointer[^}]*left:\s*var\(--pet-speech-bubble-tail-offset,\s*-4rpx\)[^}]*transform:\s*rotate\(var\(--pet-speech-bubble-tail-rotation,\s*-45deg\)\)/s)
   assert.doesNotMatch(bubbleWxss, /@media \(max-width: 340px\)[\s\S]*\.pet-speech-bubble--right \.pet-speech-bubble__pointer[^}]*right:/s)
 })

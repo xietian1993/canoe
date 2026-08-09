@@ -48,7 +48,8 @@ const EXPECTED_COMPONENTS = [
   'science-article-view',
   'science-reader',
   'font-size-control',
-  'pet-speech-bubble'
+  'pet-speech-bubble',
+  'pet-room-scene'
 ]
 const LOCAL_CLEAR_PAGES = ['pages/onboarding/onboarding', 'pages/profile/profile']
 const REQUIRED_BOUNDARY_COPY = [
@@ -1213,6 +1214,9 @@ function verifyVisualAssets(rootDir) {
     { file: 'miniprogram/assets/pet/warm-lamp.png', maxWidth: 160, maxHeight: 160 },
     { file: 'miniprogram/assets/pet/moon-cushion.png', maxWidth: 160, maxHeight: 160 },
     { file: 'miniprogram/assets/pet/scarf-pin.png', maxWidth: 160, maxHeight: 160 },
+    { file: 'miniprogram/assets/pet/room/compact-desk-vase-v3.png', maxWidth: 160, maxHeight: 160 },
+    { file: 'miniprogram/assets/pet/room/wall-pegboard-v3.png', maxWidth: 160, maxHeight: 160 },
+    { file: 'miniprogram/assets/pet/room/open-fridge-v3.png', maxWidth: 160, maxHeight: 160 },
     { file: 'miniprogram/assets/pet/avatar-v2/pet-body.png', maxWidth: 320, maxHeight: 320, minVisibleRatio: 0.08 },
     { file: 'miniprogram/assets/pet/avatar-v2/pet-head.png', maxWidth: 320, maxHeight: 320, minVisibleRatio: 0.08 },
     { file: 'miniprogram/assets/pet/avatar-v2/pet-ear-left.png', maxWidth: 320, maxHeight: 320 },

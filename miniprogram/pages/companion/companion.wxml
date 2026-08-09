@@ -19,6 +19,11 @@
         <text class="companion__eyebrow">宠物小屋</text>
         <text class="companion__title">{{nickname}}</text>
       </view>
+      <pet-room-scene
+        class="companion__room-scene"
+        unlocked-items="{{roomUnlockedItems}}"
+        reduced-motion="{{reducedMotion}}"
+      />
       <pet-avatar
         class="companion__pet-avatar"
         nickname="{{nickname}}"

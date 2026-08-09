@@ -208,7 +208,15 @@ function isCompatibleInteractionFragment(fragment, context) {
   if (fragment.scope === 'interaction') return fragment.contextId === interactionContextId(context)
   if (fragment.scope === 'item') return context.interactionType === 'item' && fragment.contextId === context.itemId
   if (fragment.scope === 'stage') return context.interactionType === 'journey-tap' && fragment.contextId === context.stageId
+  if (fragment.scope === 'feeling') return fragment.contextId === context.feelingId
   return false
+}
+
+function interactionReplyPriority(fragment, context) {
+  if (fragment.scope === 'feeling' && context.feelingId) return 0
+  if (fragment.scope === 'item' || fragment.scope === 'stage') return 1
+  if (fragment.scope === 'interaction') return 2
+  return 3
 }
 
 function normalizedReplySeed(context) {
@@ -276,8 +284,18 @@ function selectPetInteractionReply(context, history = {}) {
   if (!applicable.length) return interactionReplyFailure(nickname)
 
   const seed = normalizedReplySeed(normalized)
-  const offset = stableHash(seed) % applicable.length
-  const ordered = applicable.slice(offset).concat(applicable.slice(0, offset))
+  const groups = new Map()
+  for (const fragment of applicable) {
+    const priority = interactionReplyPriority(fragment, normalized)
+    const group = groups.get(priority) || []
+    group.push(fragment)
+    groups.set(priority, group)
+  }
+  const ordered = [...groups.keys()].sort((left, right) => left - right).flatMap((priority) => {
+    const group = groups.get(priority)
+    const offset = stableHash(`${seed}|${priority}`) % group.length
+    return group.slice(offset).concat(group.slice(0, offset))
+  })
   const fragmentCodes = new Map(PET_INTERACTION_FRAGMENTS.map((fragment, index) => [fragment.id, index.toString(36)]))
   const replies = ordered.map((fragment) => ({
     replyId: `pi-${stableHash(seed).toString(36)}-${fragmentCodes.get(fragment.id)}`,

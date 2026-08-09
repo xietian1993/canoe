@@ -50,6 +50,7 @@ test('new pet data uses local-only defaults and saves a valid renamed profile', 
     updatedAt: NOW
   })
   assert.deepEqual((await repo.getProgress()).data.processedEventIds, [])
+  assert.equal((await repo.getProgress()).data.level, 1)
   assert.deepEqual((await repo.getDialogueHistory()).data.entries, [])
   assert.deepEqual((await repo.getPetReplySequence('home-direct')).data, {
     cursor: 0,
@@ -96,7 +97,6 @@ test('reply sequence advances one scene in stable order without exposing mutable
   })
 })
 
-
 test('reply sequence treats prototype-named scenes as empty instead of corrupting the cursor', async () => {
   const storage = createMemoryStorage()
   const repo = createRepository(storage)
@@ -115,6 +115,7 @@ test('reply sequence treats prototype-named scenes as empty instead of corruptin
     updatedAt: NOW
   })
 })
+
 test('reply sequence safely falls back from malformed cache and leaves stored state unchanged on write failure', async () => {
   const malformedStorage = createMemoryStorage({
     [PET_STORAGE_KEYS.replySequence]: { schemaVersion: 1, scenes: { 'home-direct': { cursor: -1 } } }
@@ -157,11 +158,52 @@ test('record registration is idempotent and editing or retrying does not grow tw
 
   assert.equal(first.ok, true)
   assert.equal(first.data.recordCount, 1)
+  assert.equal(first.data.level, 2)
   assert.equal(first.data.added, true)
   assert.equal(retried.data.recordCount, 1)
+  assert.equal(retried.data.level, 2)
   assert.equal(retried.data.added, false)
   assert.deepEqual(retried.data.rewards.filter((item) => item.unlocked).map((item) => item.id), ['gentle-nod'])
   assert.equal((await repo.registerPetRecord('bad-id')).error.code, 'INVALID_EVENT_ID')
+})
+
+test('legacy progress cache migrates its level without clearing retained records', async () => {
+  const eventIds = [
+    'evt_20260801_legacy12345',
+    'evt_20260802_legacy12345',
+    'evt_20260803_legacy12345'
+  ]
+  const storage = createMemoryStorage({
+    [PET_STORAGE_KEYS.progress]: {
+      schemaVersion: 1,
+      processedEventIds: eventIds,
+      createdAt: NOW,
+      updatedAt: NOW
+    }
+  })
+  const progress = await createRepository(storage).getProgress()
+
+  assert.equal(progress.ok, true)
+  assert.deepEqual(progress.data.processedEventIds, eventIds)
+  assert.equal(progress.data.recordCount, 3)
+  assert.equal(progress.data.level, 3)
+  assert.equal(storage.get(PET_STORAGE_KEYS.progress).level, 3)
+})
+
+test('cached level is monotonic and survives a release with the same record count', async () => {
+  const storage = createMemoryStorage({
+    [PET_STORAGE_KEYS.progress]: {
+      schemaVersion: 1,
+      processedEventIds: ['evt_20260801_cachedlevel123'],
+      level: 8,
+      createdAt: NOW,
+      updatedAt: NOW
+    }
+  })
+  const progress = await createRepository(storage).getProgress()
+
+  assert.equal(progress.data.recordCount, 1)
+  assert.equal(progress.data.level, 8)
 })
 
 test('sync adds missing active or deleted health events but never removes prior growth', async () => {

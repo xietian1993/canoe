@@ -6,7 +6,7 @@
 
 **Architecture:** 将插图元数据作为每篇文章的只读内容字段，页面只在文章展开后按元数据渲染图片、替代文字和图注。七张静态插图放入日常乳腺关注分包，内容继续复用现有 NCI 等公开来源与免责声明，不请求远程图片，也不使用用户资料改变图片内容。
 
-**Tech Stack:** 微信小程序 WXML/WXSS、CommonJS 内容模块、Node 内置测试、ImageGen 透明 PNG/WebP 静态资源、`npm test`、`npm run verify`、微信开发者工具 CLI。
+**Tech Stack:** 微信小程序 WXML/WXSS、CommonJS 内容模块、Node 内置测试、ImageGen 压缩 JPEG 静态资源、`npm test`、`npm run verify`、微信开发者工具 CLI。
 
 ## Global Constraints
 
@@ -43,7 +43,7 @@ const ILLUSTRATION_CAPTION = '医学科普示意图，仅帮助理解；不能�
 test('every awareness article provides one local, accessible, non-diagnostic illustration', () => {
   assert.deepEqual(AWARENESS_ARTICLES.map(({ id }) => id), ARTICLE_IDS)
   for (const article of AWARENESS_ARTICLES) {
-    assert.match(article.illustration.src, /^\/subpackages\/breast-awareness\/assets\/illustrations\/[a-z-]+\.png$/)
+    assert.match(article.illustration.src, /^\/subpackages\/breast-awareness\/assets\/illustrations\/[a-z-]+\.jpg$/)
     assert.equal(article.illustration.caption, ILLUSTRATION_CAPTION)
     assert.equal(article.illustration.alt.length > 12, true)
     assert.equal(/癌症|恶性|高风险|低风险|每年|每\d+个月/.test(article.illustration.alt), false)
@@ -69,7 +69,7 @@ Expected: FAIL，错误指出 `article.illustration` 未定义。
 
 ```js
 illustration: {
-  src: '/subpackages/breast-awareness/assets/illustrations/daily-changes.png',
+  src: '/subpackages/breast-awareness/assets/illustrations/daily-changes.jpg',
   alt: '将时间、位置和感受写在三张记录卡上的日常关注示意图',
   caption: '医学科普示意图，仅帮助理解；不能替代医生诊断和检查解读。'
 }
@@ -106,18 +106,18 @@ git commit -m "feat: describe awareness article illustrations"
 ### Task 2: 制作并校验七张本地医学科普示意图
 
 **Files:**
-- Create: `miniprogram/subpackages/breast-awareness/assets/illustrations/daily-changes.png`
-- Create: `miniprogram/subpackages/breast-awareness/assets/illustrations/self-awareness-boundaries.png`
-- Create: `miniprogram/subpackages/breast-awareness/assets/illustrations/screening-and-symptoms.png`
-- Create: `miniprogram/subpackages/breast-awareness/assets/illustrations/lumps-and-fibroadenoma.png`
-- Create: `miniprogram/subpackages/breast-awareness/assets/illustrations/dense-breasts-and-imaging.png`
-- Create: `miniprogram/subpackages/breast-awareness/assets/illustrations/when-to-make-an-appointment.png`
-- Create: `miniprogram/subpackages/breast-awareness/assets/illustrations/prepare-for-consultation.png`
+- Create: `miniprogram/subpackages/breast-awareness/assets/illustrations/daily-changes.jpg`
+- Create: `miniprogram/subpackages/breast-awareness/assets/illustrations/self-awareness-boundaries.jpg`
+- Create: `miniprogram/subpackages/breast-awareness/assets/illustrations/screening-and-symptoms.jpg`
+- Create: `miniprogram/subpackages/breast-awareness/assets/illustrations/lumps-and-fibroadenoma.jpg`
+- Create: `miniprogram/subpackages/breast-awareness/assets/illustrations/dense-breasts-and-imaging.jpg`
+- Create: `miniprogram/subpackages/breast-awareness/assets/illustrations/when-to-make-an-appointment.jpg`
+- Create: `miniprogram/subpackages/breast-awareness/assets/illustrations/prepare-for-consultation.jpg`
 - Modify: `tests/content/breast-awareness-content.test.js`
 
 **Interfaces:**
 - Consumes: Task 1 的七个 `illustration.src` 绝对小程序路径和中文替代文字。
-- Produces: 7 张有透明或浅色背景、每张最长边不超过 960px 的静态 PNG；每个路径在本地分包内存在。
+- Produces: 7 张浅色不透明背景、每张 640 × 480px 的静态 JPEG；每个路径在本地分包内存在。
 
 - [ ] **Step 1: 写入失败的资源存在性与尺寸边界测试**
 
@@ -141,11 +141,11 @@ test('awareness illustration assets exist inside the awareness subpackage', () =
 
 Run: `node --test tests/content/breast-awareness-content.test.js`
 
-Expected: FAIL，输出缺失的 `subpackages/breast-awareness/assets/illustrations/*.png` 文件路径。
+Expected: FAIL，输出缺失的 `subpackages/breast-awareness/assets/illustrations/*.jpg` 文件路径。
 
 - [ ] **Step 3: 使用 ImageGen 逐张生成原创插图，并放入分包资源目录**
 
-对每一张图片执行一次 ImageGen；统一要求：`横向 4:3 信息卡、低饱和奶油白/鼠尾草绿/薰衣草紫/暖金色、细腻中文医疗科普插画、没有人体裸露、没有病灶、没有真实报告、没有医院品牌、没有文字、四周保留留白、PNG 静态图`。
+对每一张图片执行一次 ImageGen；统一要求：`横向 4:3 信息卡、低饱和奶油白/鼠尾草绿/薰衣草紫/暖金色、细腻中文医疗科普插画、没有人体裸露、没有病灶、没有真实报告、没有医院品牌、没有文字、四周保留留白、压缩 JPEG 静态图`。
 
 分别使用以下主题提示：
 

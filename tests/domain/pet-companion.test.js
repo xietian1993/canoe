@@ -63,6 +63,14 @@ test('growth rewards unlock at fixed record boundaries and never expose locked r
 
   assert.deepEqual(derivePetRewards(-1), derivePetRewards(0))
   assert.deepEqual(derivePetRewards('18'), derivePetRewards(0))
+  assert.deepEqual(derivePetRewards(18).map((item) => item.id), [
+    'gentle-nod',
+    'leaf-plant',
+    'warm-lamp',
+    'moon-cushion',
+    'scarf-pin',
+    'gentle-welcome'
+  ])
 })
 
 test('task view prioritizes overdue then today then nearest future and limits the result to three', () => {
@@ -209,15 +217,38 @@ test('task view normalizes legacy reminders and accepts privacy-safe treatment o
 })
 
 test('reviewed reply library stays within the planned size and safety boundaries', () => {
-  assert.equal(PET_REPLY_FRAGMENTS.length, 200)
-  assert.equal(new Set(PET_REPLY_FRAGMENTS.map((item) => item.id)).size, 200)
-  assert.equal(new Set(PET_REPLY_FRAGMENTS.map((item) => item.text)).size, 200)
+  assert.equal(PET_REPLY_FRAGMENTS.length, 240)
+  assert.equal(new Set(PET_REPLY_FRAGMENTS.map((item) => item.id)).size, 240)
+  assert.equal(new Set(PET_REPLY_FRAGMENTS.map((item) => item.text)).size, 240)
 
   for (const fragment of PET_REPLY_FRAGMENTS) {
     assert.match(fragment.id, /^[a-z0-9-]+$/)
     assert.equal(typeof fragment.text, 'string')
     assert.equal(Array.from(fragment.text).length <= 64, true, fragment.id)
     assert.doesNotMatch(fragment.text, /一定会好|肯定康复|治愈|疗效|必须坚持|不能放弃|输了|失败|不努力|明天再看|先喝口水/)
+  }
+})
+
+test('encouragement library includes the four user-requested tones without medical promises', () => {
+  const texts = new Set(PET_REPLY_FRAGMENTS.map((item) => item.text))
+  for (const text of [
+    '每一个日出，都是生命给你的温柔拥抱。',
+    '别怕，这条路上，你从来不是一个人。',
+    '勇敢不是不害怕，而是即便害怕，依然选择向前。',
+    '花开有期，恢复的路也可以一步一步走。',
+    '向阳而生，破茧成蝶。',
+    '可以相信希望，也把身体的感受交给专业医疗团队一起照顾。'
+  ]) {
+    assert.equal(texts.has(text), true, text)
+  }
+  for (const fragment of PET_REPLY_FRAGMENTS.filter((item) => (
+    item.text.includes('生命给你的温柔拥抱')
+    || item.text.includes('勇敢不是不害怕')
+    || item.text.includes('恢复的路也可以一步一步走')
+    || item.text.includes('向阳而生')
+  ))) {
+    assert.match(fragment.id, /^[a-z0-9-]+$/)
+    assert.doesNotMatch(fragment.text, /免疫良药|自我痊愈力|离康复的明天更近|疾病只是其中微小的一页/)
   }
 })
 

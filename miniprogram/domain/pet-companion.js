@@ -1,5 +1,6 @@
 const DEFAULT_PET_NICKNAME = '小舟'
 const { recentReplyIds } = require('./pet-reply-history')
+const { effectivePetLevel, derivePetLevel } = require('./pet-growth')
 const LOCAL_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const SUPPORTED_EVENT_TYPES = new Set(['medication', 'examination', 'treatment', 'surgery'])
 const PET_REPLY_EVENT_TYPES = new Set([...SUPPORTED_EVENT_TYPES, 'emotion'])
@@ -70,12 +71,21 @@ function normalizePetNickname(value) {
   return { ok: true, data: normalized }
 }
 
-function derivePetRewards(recordCount) {
+function derivePetRewards(recordCount, cachedLevel) {
   const safeCount = Number.isSafeInteger(recordCount) && recordCount >= 0 ? recordCount : 0
-  return PET_REWARDS.map((reward) => ({
-    ...reward,
-    unlocked: safeCount >= reward.requiredCount
-  }))
+  const level = effectivePetLevel(safeCount, cachedLevel)
+  return PET_REWARDS.map((reward) => {
+    const requiredLevel = reward.requiredLevel || derivePetLevel(reward.requiredCount)
+    return {
+      ...reward,
+      requiredLevel,
+      unlockLabel: reward.requiredCount === undefined
+        ? `达到等级 ${requiredLevel}`
+        : `${reward.requiredCount} 条记录`,
+      unlocked: (reward.requiredCount === undefined || safeCount >= reward.requiredCount)
+        && level >= requiredLevel
+    }
+  })
 }
 
 function localDateFor(timestamp) {

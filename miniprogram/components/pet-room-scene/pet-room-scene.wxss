@@ -1,0 +1,28 @@
+.pet-room-scene { position: absolute; z-index: 1; inset: 0; overflow: hidden; pointer-events: none; }
+.pet-room-scene__item, .pet-room-scene__shelves, .pet-room-scene__books, .pet-room-scene__frame, .pet-room-scene__headphones, .pet-room-scene__basket, .pet-room-scene__notebook, .pet-room-scene__freezer, .pet-room-scene__fruit, .pet-room-scene__vegetables, .pet-room-scene__pantry, .pet-room-scene__floor-plant { position: absolute; z-index: 1; animation: room-item-settle 540ms ease-out both; }
+.pet-room-scene__desk-base { left: 4rpx; bottom: 206rpx; width: 392rpx; height: 270rpx; z-index: 2; }
+.pet-room-scene__plant { left: 14rpx; bottom: 320rpx; width: 108rpx; height: 108rpx; z-index: 3; }
+.pet-room-scene__lamp { left: 244rpx; bottom: 336rpx; width: 96rpx; height: 96rpx; z-index: 3; }
+.pet-room-scene__cushion { left: 408rpx; bottom: 190rpx; width: 132rpx; height: 108rpx; }
+.pet-room-scene__notebook { left: 286rpx; bottom: 342rpx; width: 84rpx; height: 44rpx; border: 3rpx solid #eadccf; border-radius: 10rpx; background: repeating-linear-gradient(0deg, #fffdf6 0 10rpx, #e6d9ce 11rpx 13rpx); transform: rotate(4deg); z-index: 2; }
+.pet-room-scene__notebook::after { content: ""; position: absolute; top: 7rpx; bottom: 7rpx; left: 11rpx; width: 3rpx; border-radius: 3rpx; background: #dca2aa; }
+
+.pet-room-scene__pegboard { top: 124rpx; left: 16rpx; width: 292rpx; height: 234rpx; z-index: 0; }
+.pet-room-scene__shelves { top: 228rpx; left: 42rpx; width: 224rpx; height: 9rpx; border-radius: 8rpx; background: #845d45; box-shadow: 0 72rpx #845d45; z-index: 1; }
+.pet-room-scene__books { top: 243rpx; left: 108rpx; width: 13rpx; height: 46rpx; border-radius: 3rpx; background: #d596a0; box-shadow: 16rpx 0 #8da89e, 32rpx 0 #d9b270, 48rpx 0 #baa1bd; z-index: 1; }
+.pet-room-scene__frame { top: 157rpx; left: 48rpx; width: 62rpx; height: 46rpx; border: 5rpx solid #efd7ae; border-radius: 6rpx; background: linear-gradient(145deg, #bbcba8 0 52%, #91a9b5 53%); transform: rotate(-4deg); z-index: 1; }
+.pet-room-scene__headphones { top: 165rpx; left: 213rpx; width: 45rpx; height: 38rpx; border: 8rpx solid #514640; border-bottom: 0; border-radius: 30rpx 30rpx 0 0; z-index: 1; }
+.pet-room-scene__headphones::after { content: ""; position: absolute; top: 20rpx; left: -8rpx; width: 10rpx; height: 18rpx; border-radius: 7rpx; background: #514640; box-shadow: 35rpx 0 #514640; }
+.pet-room-scene__basket { top: 306rpx; left: 196rpx; width: 70rpx; height: 40rpx; border: 4rpx solid #e2c98f; border-top: 0; border-radius: 0 0 20rpx 20rpx; background: repeating-linear-gradient(90deg, #e1c58e 0 5rpx, #caa66a 6rpx 9rpx); z-index: 1; }
+.pet-room-scene__basket::before { content: ""; position: absolute; top: -19rpx; left: 10rpx; width: 34rpx; height: 21rpx; border: 4rpx solid #e2c98f; border-bottom: 0; border-radius: 60% 60% 0 0; }
+
+.pet-room-scene__fridge { right: -18rpx; bottom: 172rpx; width: 238rpx; height: 318rpx; z-index: 2; }
+.pet-room-scene__freezer { right: 83rpx; bottom: 438rpx; width: 29rpx; height: 25rpx; border: 3rpx solid #b6cee0; border-radius: 5rpx; background: #edf7f7; box-shadow: 35rpx 1rpx 0 -3rpx #edf7f7; z-index: 3; }
+.pet-room-scene__fruit { right: 54rpx; bottom: 358rpx; width: 26rpx; height: 26rpx; border-radius: 50%; background: #f3be73; box-shadow: 29rpx 1rpx #dc9ba4, 58rpx 0 #a7bf8f; z-index: 3; }
+.pet-room-scene__vegetables { right: 38rpx; bottom: 285rpx; width: 103rpx; height: 36rpx; border: 3rpx solid #c5d1b8; border-radius: 6rpx 6rpx 13rpx 13rpx; background: rgba(239,245,224,.84); z-index: 3; }
+.pet-room-scene__vegetables::before { content: ""; position: absolute; left: 11rpx; top: -12rpx; width: 14rpx; height: 14rpx; border-radius: 90% 3rpx 90% 3rpx; background: #83a76e; box-shadow: 23rpx 4rpx 0 #9cbf7a, 47rpx -1rpx 0 #e39c79; }
+.pet-room-scene__pantry { right: 48rpx; bottom: 220rpx; width: 25rpx; height: 48rpx; border-radius: 6rpx 6rpx 9rpx 9rpx; background: #e5e2cc; box-shadow: 36rpx 3rpx 0 #e0b4a1, 72rpx 0 #d7c191; z-index: 3; }
+.pet-room-scene__floor-plant { right: 252rpx; bottom: 188rpx; width: 50rpx; height: 50rpx; border-radius: 12rpx 12rpx 20rpx 20rpx; background: #d9bd88; z-index: 2; }
+.pet-room-scene__floor-plant::before { content: ""; position: absolute; left: 12rpx; top: -36rpx; width: 20rpx; height: 40rpx; border-radius: 90% 3rpx 90% 3rpx; background: #7f9f72; transform: rotate(-24deg); box-shadow: 17rpx 8rpx 0 #9bb986; }
+.pet-room-scene--reduced .pet-room-scene__item, .pet-room-scene--reduced .pet-room-scene__shelves, .pet-room-scene--reduced .pet-room-scene__books, .pet-room-scene--reduced .pet-room-scene__frame, .pet-room-scene--reduced .pet-room-scene__headphones, .pet-room-scene--reduced .pet-room-scene__basket, .pet-room-scene--reduced .pet-room-scene__notebook, .pet-room-scene--reduced .pet-room-scene__freezer, .pet-room-scene--reduced .pet-room-scene__fruit, .pet-room-scene--reduced .pet-room-scene__vegetables, .pet-room-scene--reduced .pet-room-scene__pantry, .pet-room-scene--reduced .pet-room-scene__floor-plant { animation: none !important; transform: none !important; }
+@keyframes room-item-settle { from { opacity: 0; transform: translateY(10rpx) scale(.96); } to { opacity: 1; transform: translateY(0) scale(1); } }

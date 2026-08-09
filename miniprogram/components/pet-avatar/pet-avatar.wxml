@@ -9,8 +9,6 @@
     bindtouchcancel="onTouchCancel"
   >
     <block wx:if="{{!assetFailed}}">
-      <image wx:if="{{showCushion}}" class="pet-avatar__item pet-avatar__item--cushion" src="/assets/pet/moon-cushion.png" mode="aspectFit" data-item-id="moon-cushion" catchtap="onItemTap" binderror="onAssetError" />
-
       <view class="pet-avatar__reaction-layer" id="pet-avatar-reaction" data-animation-root="pet-avatar-reaction" bindanimationend="onMotionEnd">
         <view class="pet-avatar__layer-group pet-avatar__layer-group--body">
           <image class="pet-avatar__layer pet-avatar__layer--body" src="{{assets.body}}" mode="aspectFit" binderror="onAssetError" />
@@ -55,8 +53,6 @@
         </view>
       </view>
 
-      <image wx:if="{{showPlant}}" class="pet-avatar__item pet-avatar__item--plant" src="/assets/pet/leaf-plant.png" mode="aspectFit" data-item-id="leaf-plant" catchtap="onItemTap" binderror="onAssetError" />
-      <image wx:if="{{showLamp}}" class="pet-avatar__item pet-avatar__item--lamp" src="/assets/pet/warm-lamp.png" mode="aspectFit" data-item-id="warm-lamp" catchtap="onItemTap" binderror="onAssetError" />
       <image wx:if="{{showPin}}" class="pet-avatar__item pet-avatar__item--pin" src="/assets/pet/scarf-pin.png" mode="aspectFit" data-item-id="scarf-pin" catchtap="onItemTap" binderror="onAssetError" />
 
     </block>

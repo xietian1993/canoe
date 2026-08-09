@@ -12,6 +12,9 @@
 .pet-profile__save, .pet-profile__back { min-height: var(--touch-target); margin-top: 28rpx; border-radius: 99rpx; background: #8f7aa3; color: #fff; font-size: var(--font-26); font-weight: 600; line-height: var(--touch-target); }
 .pet-profile__notice { margin-top: 14rpx; color: #796780; font-size: var(--font-22); text-align: center; }
 .pet-profile__rewards { margin-top: 20rpx; }
+.pet-profile__room-group { margin-top: 22rpx; }
+.pet-profile__room-group:first-of-type { margin-top: 20rpx; }
+.pet-profile__room-group-title { display: block; margin: 0 4rpx 10rpx; color: #8a778d; font-size: var(--font-21); letter-spacing: 2rpx; }
 .pet-profile__reward { display: flex; align-items: center; justify-content: space-between; gap: 18rpx; margin-top: 12rpx; padding: 20rpx; border-radius: 20rpx; background: #f0ece8; opacity: .66; }
 .pet-profile__reward--unlocked { background: #edf2e8; opacity: 1; }
 .pet-profile__reward-name { color: #554a43; font-size: var(--font-25); font-weight: 600; }

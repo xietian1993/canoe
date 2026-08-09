@@ -224,6 +224,32 @@ test('interaction reply starts with the normalized local nickname and is one com
   assert.ok(result.data.replyId.length < 240)
 })
 
+test('direct pet interactions include the requested encouragement tones and stay safe', () => {
+  assert.equal(PET_INTERACTION_FRAGMENTS.length, 120)
+  const texts = new Set(PET_INTERACTION_FRAGMENTS.map((item) => item.text))
+  for (const text of [
+    '每一个日出，都是生命给你的温柔拥抱。',
+    '勇敢不是不害怕，而是即便害怕，依然选择向前。',
+    '花开有期，恢复的路也可以一步一步走。',
+    '向阳而生，破茧成蝶。',
+    '照顾自己，温暖他人。'
+  ]) {
+    assert.equal(texts.has(text), true, text)
+  }
+  for (const fragment of PET_INTERACTION_FRAGMENTS) {
+    assert.doesNotMatch(fragment.text, /免疫良药|自我痊愈力|离康复的明天更近|治愈自己/)
+  }
+})
+
+test('direct interaction prefers encouragement matched to the selected feeling', () => {
+  const result = selectPetInteractionReply(headTapContext({ feelingId: 'afraid' }), { entries: [], now: NOW })
+  const fragment = PET_INTERACTION_FRAGMENTS.find((item) => item.id === result.data.fragmentIds[0])
+
+  assert.equal(result.ok, true)
+  assert.equal(fragment.scope, 'feeling')
+  assert.equal(fragment.contextId, 'afraid')
+})
+
 test('home direct interactions without a feeling use the persistent ordinary and encouragement pools in order', () => {
   const context = headTapContext({ feelingId: null, scene: 'home-direct', interactionCount: 1 })
   const first = selectPetInteractionReply(context, {
@@ -287,7 +313,7 @@ test('interaction reply is eligible again exactly seven days after it was shown'
 test('interaction reply fails closed after all compatible complete replies are exhausted', () => {
   const entries = []
   let result = selectPetInteractionReply(headTapContext(), { entries, now: NOW })
-  for (let index = 0; index < 20 && result.ok; index += 1) {
+  for (let index = 0; index < PET_INTERACTION_FRAGMENTS.length && result.ok; index += 1) {
     entries.push({ replyId: result.data.replyId, shownAt: NOW })
     result = selectPetInteractionReply(headTapContext(), { entries, now: NOW })
   }

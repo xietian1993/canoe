@@ -1,0 +1,21 @@
+<view class="pet-room-scene {{reducedMotion ? 'pet-room-scene--reduced' : ''}}" aria-hidden="true">
+  <image class="pet-room-scene__item pet-room-scene__desk-base" src="/assets/pet/room/compact-desk-vase-v3.png" mode="scaleToFill" />
+  <image wx:if="{{showPlant}}" class="pet-room-scene__item pet-room-scene__plant" src="/assets/pet/leaf-plant.png" mode="aspectFit" />
+  <image wx:if="{{showLamp}}" class="pet-room-scene__item pet-room-scene__lamp" src="/assets/pet/warm-lamp.png" mode="aspectFit" />
+  <image wx:if="{{showCushion}}" class="pet-room-scene__item pet-room-scene__cushion" src="/assets/pet/moon-cushion.png" mode="aspectFit" />
+
+  <image wx:if="{{showPegboard}}" class="pet-room-scene__item pet-room-scene__pegboard" src="/assets/pet/room/wall-pegboard-v3.png" mode="aspectFit" />
+  <view wx:if="{{showShelves}}" class="pet-room-scene__shelves"></view>
+  <view wx:if="{{showBooks}}" class="pet-room-scene__books"></view>
+  <view wx:if="{{showFrame}}" class="pet-room-scene__frame"></view>
+  <view wx:if="{{showHeadphones}}" class="pet-room-scene__headphones"></view>
+  <view wx:if="{{showBasket}}" class="pet-room-scene__basket"></view>
+
+  <view wx:if="{{showNotebook}}" class="pet-room-scene__notebook"></view>
+  <image wx:if="{{showFridge}}" class="pet-room-scene__item pet-room-scene__fridge" src="/assets/pet/room/open-fridge-v3.png" mode="aspectFit" />
+  <view wx:if="{{showFreezer}}" class="pet-room-scene__freezer"></view>
+  <view wx:if="{{showFruit}}" class="pet-room-scene__fruit"></view>
+  <view wx:if="{{showVegetables}}" class="pet-room-scene__vegetables"></view>
+  <view wx:if="{{showPantry}}" class="pet-room-scene__pantry"></view>
+  <view wx:if="{{showFloorPlant}}" class="pet-room-scene__floor-plant"></view>
+</view>

@@ -11,6 +11,9 @@ const {
     selectPetReply: selectPetReply,
   } = require("../../domain/pet-companion"),
   {
+    derivePetRoomItems: derivePetRoomItems,
+  } = require("../../domain/pet-room"),
+  {
     buildCalendarItems: buildCalendarItems,
     buildPetScheduleItems: buildPetScheduleItems,
   } = require("../../domain/calendar-item-view"),
@@ -374,8 +377,9 @@ function createPetHomeController(options = {}) {
           data: {
             processedEventIds: stored.data.processedEventIds,
             recordCount: stored.data.processedEventIds.length,
+            level: stored.data.level,
             addedCount: 0,
-            rewards: derivePetRewards(stored.data.processedEventIds.length),
+            rewards: derivePetRewards(stored.data.processedEventIds.length, stored.data.level),
             syncPending: !0,
           },
         };
@@ -411,7 +415,8 @@ function createPetHomeController(options = {}) {
           currentTime,
           history.data.snoozedReminders,
         ),
-        rewards = derivePetRewards(progress.data.recordCount);
+        rewards = derivePetRewards(progress.data.recordCount, progress.data.level),
+        roomItems = derivePetRoomItems(progress.data.recordCount, progress.data.level);
       let reply = null;
       if (!1 !== loadOptions.includeWelcome) {
         const replyResult = selectPetReply(
@@ -439,7 +444,9 @@ function createPetHomeController(options = {}) {
           profile: profile.data,
           stageId: journey.data.stageId,
           recordCount: progress.data.recordCount,
+          level: progress.data.level,
           rewards: rewards,
+          roomItems: roomItems,
           tasks: tasks,
           reply: reply,
           syncPending: Boolean(progress.data.syncPending),
@@ -895,7 +902,10 @@ function createCompanionPageDefinition(options = {}) {
       nickname: "小舟",
       stageId: "",
       recordCount: 0,
-      rewards: derivePetRewards(0),
+      level: 1,
+      rewards: derivePetRewards(0, 1),
+      roomItems: derivePetRoomItems(0, 1),
+      roomUnlockedItems: ["compact-desk", "desk-vase"],
       tasks: [],
       reply: null,
       replyVisible: !1,
@@ -971,6 +981,17 @@ function createCompanionPageDefinition(options = {}) {
     },
     applyPetHomeView(home) {
       const rewards = Array.isArray(home.rewards) ? home.rewards : [],
+        roomItems = Array.isArray(home.roomItems)
+          ? home.roomItems
+          : derivePetRoomItems(
+              Number.isSafeInteger(home.recordCount) &&
+                home.recordCount >= 0
+                ? home.recordCount
+                : this.data.recordCount,
+              Number.isSafeInteger(home.level) && home.level >= 1
+                ? home.level
+                : this.data.level,
+            ),
         tasks = Array.isArray(home.tasks) ? home.tasks : [],
         profile = home.profile || {},
         keepInteraction = activePetInteraction(this);
@@ -979,6 +1000,10 @@ function createCompanionPageDefinition(options = {}) {
         nickname: profile.nickname || this.data.nickname,
         reducedMotion: Boolean(profile.reducedMotion),
         unlockedItems: unlockedInteractionItems(rewards),
+        roomItems: roomItems,
+        roomUnlockedItems: roomItems
+          .filter((item) => item && item.unlocked)
+          .map((item) => item.id),
         gestureHintVisible: !hasSeenGestureHint(),
         reply: keepInteraction ? this.data.reply : home.reply,
         replyVisible: keepInteraction

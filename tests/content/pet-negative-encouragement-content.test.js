@@ -21,6 +21,13 @@ test('negative encouragement copy is frozen, complete, and medically safe', () =
   }
 })
 
+test('negative feeling encouragement includes the requested warm and steady phrases', () => {
+  const texts = new Set(PET_NEGATIVE_ENCOURAGEMENTS.map((item) => item.text))
+  assert.equal(texts.has('别怕，这条路上，你从来不是一个人。'), true)
+  assert.equal(texts.has('勇敢不是不害怕，而是即便害怕，依然选择向前。'), true)
+  assert.equal(texts.has('照顾自己，温暖他人。'), true)
+})
+
 test('each negative feeling has six reviewed candidates', () => {
   for (const feelingId of NEGATIVE_IDS) {
     assert.equal(PET_NEGATIVE_ENCOURAGEMENTS.filter((item) => item.feelingIds.includes(feelingId)).length, 6)

@@ -139,7 +139,10 @@ test('visual assets ship with alpha, bounded dimensions and a small package budg
     'miniprogram/assets/pet/leaf-plant.png',
     'miniprogram/assets/pet/warm-lamp.png',
     'miniprogram/assets/pet/moon-cushion.png',
-    'miniprogram/assets/pet/scarf-pin.png'
+    'miniprogram/assets/pet/scarf-pin.png',
+    'miniprogram/assets/pet/room/compact-desk-vase-v3.png',
+    'miniprogram/assets/pet/room/wall-pegboard-v3.png',
+    'miniprogram/assets/pet/room/open-fridge-v3.png'
   ].every((file) => shippedFiles.includes(file)), true)
   for (const asset of result.assets.filter((entry) => REQUIRED_PET_LAYER_FILES.includes(entry.file))) {
     assert.equal(asset.width, 320, asset.file)

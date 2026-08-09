@@ -41,6 +41,17 @@ test('pet profile loads nickname, motion preference and unlocked rewards', async
     'gentle-nod',
     'leaf-plant'
   ])
+  assert.deepEqual(result.data.roomGroups.map((group) => group.label), [
+    '桌边日常',
+    '墙面收纳',
+    '厨房储物',
+    '安静地面'
+  ])
+  assert.deepEqual(result.data.roomGroups[0].items.filter((item) => item.unlocked).map((item) => item.id), [
+    'compact-desk',
+    'desk-vase',
+    'leaf-plant'
+  ])
 })
 
 test('pet profile trims a valid Unicode nickname and persists reduced motion', async () => {
@@ -69,12 +80,13 @@ test('pet profile rejects an empty or overlong nickname before touching storage'
 
 test('pet profile page exposes rename, reduced motion, rewards and explicit virtual identity', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/pet-profile/pet-profile.wxml'), 'utf8')
-  for (const copy of ['宠物名字', '减少动态', '已解锁', '还未解锁', '虚拟电子宠物', '不是真人或医生', '只保存在当前设备']) {
+  for (const copy of ['宠物名字', '减少动态', '已解锁', '还未解锁', '小屋陈设', '初始陈设', '虚拟电子宠物', '不是真人或医生', '只保存在当前设备']) {
     assert.match(source, new RegExp(copy))
   }
   assert.match(source, /<input[^>]*maxlength="8"/)
   assert.match(source, /<switch[^>]*bindchange="onReducedMotionChange"/)
   assert.match(source, /bindtap="onSave"/)
+  assert.match(source, /wx:for="\{\{roomGroups\}\}"/)
 
   const definition = createPetProfilePageDefinition({ getPetRepository: () => repository() })
   assert.equal(definition.data.nickname, '小舟')

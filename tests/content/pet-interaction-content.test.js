@@ -8,11 +8,12 @@ const REQUIRED_CONTEXT_IDS = [
   'tap-head', 'tap-body', 'tap-scarf', 'long-press', 'stroke',
   'leaf-plant', 'warm-lamp', 'moon-cushion', 'scarf-pin',
   'check-waiting', 'diagnosis-understanding', 'treatment-planning', 'preoperative-treatment',
-  'surgery-recovery', 'radio-chemo-adjuvant', 'long-term-recovery', 'follow-up-life', 'calm'
+  'surgery-recovery', 'radio-chemo-adjuvant', 'long-term-recovery', 'follow-up-life', 'calm',
+  'afraid', 'sad', 'tired', 'quiet', 'stronger', 'reassured', 'okay'
 ]
 
 test('interaction fragments have the reviewed schema, size, and safe text', () => {
-  assert.equal(PET_INTERACTION_FRAGMENTS.length, 80)
+  assert.equal(PET_INTERACTION_FRAGMENTS.length, 120)
   assert.equal(new Set(PET_INTERACTION_FRAGMENTS.map((item) => item.id)).size, PET_INTERACTION_FRAGMENTS.length)
 
   for (const item of PET_INTERACTION_FRAGMENTS) {
@@ -40,6 +41,9 @@ test('interaction fragments cover every required touch, item, stage, and calm fa
   }
   for (const contextId of REQUIRED_CONTEXT_IDS.slice(9, 17)) {
     assert.ok(PET_INTERACTION_FRAGMENTS.some((item) => item.contextId === contextId), `missing stage coverage for ${contextId}`)
+  }
+  for (const contextId of REQUIRED_CONTEXT_IDS.slice(18)) {
+    assert.ok(PET_INTERACTION_FRAGMENTS.some((item) => item.scope === 'feeling' && item.contextId === contextId), `missing feeling coverage for ${contextId}`)
   }
   assert.ok(PET_INTERACTION_FRAGMENTS.filter((item) => item.contextId === 'calm').length >= 8)
 })
