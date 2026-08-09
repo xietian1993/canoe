@@ -108,6 +108,33 @@ test('awareness observations are consent-gated, editable, removable, and stay se
   assert.deepEqual((await repo.listAwarenessObservations()).data.entries, [])
 })
 
+test('awareness observation capacity rejects the 101st card without corrupting the readable store', async () => {
+  const repo = createLocalJourneyRepository({ storage: createMemoryStorage(), now: () => 2000 })
+  const input = {
+    observedAt: '2026-08-08',
+    concernType: 'general-worry',
+    note: '',
+    nextStep: 'not-decided'
+  }
+  await repo.saveConsent({ accepted: true, version: 'v1' })
+
+  for (let index = 0; index < 100; index += 1) {
+    assert.equal((await repo.createAwarenessObservation(input)).ok, true)
+  }
+  const overflow = await repo.createAwarenessObservation(input)
+  const listed = await repo.listAwarenessObservations()
+
+  assert.deepEqual(overflow, {
+    ok: false,
+    error: {
+      code: 'AWARENESS_OBSERVATION_LIMIT_REACHED',
+      message: '最多保存 100 张观察卡，请先删除不再需要的记录。'
+    }
+  })
+  assert.equal(listed.ok, true)
+  assert.equal(listed.data.entries.length, 100)
+})
+
 test('custom mood labels are normalized, deduplicated and persisted in local storage', async () => {
   const storage = createMemoryStorage()
   const repo = createLocalJourneyRepository({ storage, now: () => 1000 })
