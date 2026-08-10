@@ -30,6 +30,7 @@ const coreContentButtons = new Set([
   'onboarding__mode',
   'profile__row',
   'stage-detail__science-card',
+  'stage-detail__record-option',
   'stage-detail__type-option'
 ])
 
@@ -59,6 +60,14 @@ test('button classifier rejects an unclassified native button', () => {
   assert.throws(
     () => assertButtonsClassified([fixture], new Set()),
     /unclassified button/
+  )
+})
+
+test('button classifier rejects a content exception with the shared action class', () => {
+  const fixture = path.join(ROOT, 'tests/fixtures/button-alignment-content-shared.wxml')
+  assert.throws(
+    () => assertButtonsClassified([fixture], new Set(['content-button'])),
+    /content button cannot use ui-action-button/
   )
 })
 

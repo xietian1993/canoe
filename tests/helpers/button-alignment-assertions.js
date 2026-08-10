@@ -18,6 +18,10 @@ function assertButtonsClassified(files, contentButtonClasses) {
       const centered = hasStaticClass(classValue, ACTION_CLASS)
       const contentButton = [...contentButtonClasses].some((name) => hasStaticClass(classValue, name))
       assert.ok(
+        !(centered && contentButton),
+        `content button cannot use ui-action-button in ${path.relative(process.cwd(), file)}: ${button.descendantText.trim()}`
+      )
+      assert.ok(
         centered || contentButton,
         `unclassified button in ${path.relative(process.cwd(), file)}: ${button.descendantText.trim()}`
       )

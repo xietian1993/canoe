@@ -22,7 +22,7 @@
     <text class="stage-detail__section-title">记下已确定的安排</text>
     <text class="stage-detail__body">只记录医院已确认的日期；不确定时可以稍后再记。</text>
     <view class="stage-detail__record-options">
-      <button wx:for="{{stageRecordEntryOptions}}" wx:key="id" class="stage-detail__record-option ui-action-button" data-preset-id="{{item.id}}" bindtap="onOpenStageRecordEntry">
+      <button wx:for="{{stageRecordEntryOptions}}" wx:key="id" class="stage-detail__record-option" data-preset-id="{{item.id}}" bindtap="onOpenStageRecordEntry">
         <text class="stage-detail__record-option-title">{{item.label}}</text>
         <text class="stage-detail__record-option-hint">{{item.hint}}</text>
       </button>
