@@ -14,6 +14,24 @@ const companionAndActionComponents = [
   'miniprogram/components/science-reader/science-reader.wxml',
   'miniprogram/components/state-panel/state-panel.wxml'
 ].map((file) => path.join(ROOT, file))
+const corePageFiles = [
+  'miniprogram/pages/journey/journey.wxml',
+  'miniprogram/pages/onboarding/onboarding.wxml',
+  'miniprogram/pages/pet-profile/pet-profile.wxml',
+  'miniprogram/pages/privacy/privacy.wxml',
+  'miniprogram/pages/profile/profile.wxml',
+  'miniprogram/pages/science-article/science-article.wxml',
+  'miniprogram/pages/stage-detail/stage-detail.wxml',
+  'miniprogram/pages/support-group/support-group.wxml'
+].map((file) => path.join(ROOT, file))
+const coreContentButtons = new Set([
+  'journey__stage',
+  'journey__shortcut',
+  'onboarding__mode',
+  'profile__row',
+  'stage-detail__science-card',
+  'stage-detail__type-option'
+])
 
 test('shared action button style centers a wrapping label without fixing its height', () => {
   const style = fs.readFileSync(stylePath, 'utf8')
@@ -65,4 +83,8 @@ test('isolated action components import the shared alignment style', () => {
 test('companion intent actions retain their larger page-specific minimum height', () => {
   const source = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/companion/companion.wxss'), 'utf8')
   assert.match(source, /\.companion__intents\s+\.ui-action-button\s*\{[^}]*min-height:\s*104rpx/s)
+})
+
+test('core pages classify every native button', () => {
+  assertButtonsClassified(corePageFiles, coreContentButtons)
 })

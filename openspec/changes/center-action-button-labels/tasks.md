@@ -14,14 +14,14 @@
 
 ## 3. Core page packages
 
-- [ ] 3.1 Classify and update onboarding and journey actions, including previous, continue, start, save, skip, retry, clear, and centered choices.
+- [x] 3.1 Classify and update onboarding and journey actions, including previous, continue, start, save, skip, retry, clear, and centered choices.
 - [ ] 3.2 Classify and update health-record, future-arrangement, and detail-page save, edit, delete, switch, confirm, cancel, and navigation actions.
 - [ ] 3.3 Classify and update treatment-plan edit, list, history, and detail actions; preserve left-aligned treatment/template/recovery cards as explicit specialized-layout exceptions.
 - [ ] 3.4 Classify and update treatment-calendar actions while preserving date cells, month arrows, and icon-only calendar controls as explicit specialized-layout exceptions.
 
 ## 4. Profile, privacy, and awareness packages
 
-- [ ] 4.1 Classify and update profile, privacy, and pet-profile ordinary action buttons; preserve profile split-entry rows and other compound navigation layouts as explicit exceptions.
+- [x] 4.1 Classify and update profile, privacy, and pet-profile ordinary action buttons; preserve profile split-entry rows and other compound navigation layouts as explicit exceptions.
 - [ ] 4.2 Classify and update all breast-awareness subpackage action buttons, including daily-focus controls and centered selection options.
 - [ ] 4.3 Confirm content cards, stage paths, garden nodes, treatment-selection cards, calendar controls, and other exceptions retain their intended block, grid, or specialized flex layout without top-biased text or icon regressions.
 
