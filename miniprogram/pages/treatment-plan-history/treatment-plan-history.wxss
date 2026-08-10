@@ -10,7 +10,8 @@
 .treatment-plan-history__loading { padding-top: 180rpx; color: var(--muted-ink); font-size: var(--font-27); text-align: center; }
 .treatment-plan-history__state, .treatment-plan-history__summary { margin-top: 28rpx; padding: 28rpx; border: 1rpx solid #ddd3e2; border-radius: var(--radius-card); background: rgba(255,253,249,.94); text-align: center; }
 .treatment-plan-history__state-title, .treatment-plan-history__summary-title { color: var(--ink); font-size: var(--font-31); font-weight: 650; line-height: 1.5; }
-.treatment-plan-history__select-all, .treatment-plan-history__checkbox, .treatment-plan-history__decision, .treatment-plan-history__primary, .treatment-plan-history__secondary { min-height: var(--touch-target); box-sizing: border-box; font-size: var(--font-24); font-weight: 650; line-height: 1.45; }
+.treatment-plan-history__select-all, .treatment-plan-history__checkbox { min-height: var(--touch-target); box-sizing: border-box; font-size: var(--font-24); font-weight: 650; line-height: 1.45; }
+.treatment-plan-history__decision, .treatment-plan-history__primary, .treatment-plan-history__secondary { min-height: var(--touch-target); box-sizing: border-box; font-size: var(--font-24); font-weight: 650; }
 .treatment-plan-history__select-all { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12rpx; width: 100%; margin-top: 28rpx; padding: 18rpx 22rpx; border: 2rpx solid #d7cce0; border-radius: 24rpx; background: #fff; color: #675979; text-align: left; }
 .treatment-plan-history__select-all--selected { border-color: #75658b; background: #f0ebf6; }
 .treatment-plan-history__selection-state { color: #766388; font-size: var(--font-21); }

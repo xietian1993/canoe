@@ -15,9 +15,9 @@
 ## 3. Core page packages
 
 - [x] 3.1 Classify and update onboarding and journey actions, including previous, continue, start, save, skip, retry, clear, and centered choices.
-- [ ] 3.2 Classify and update health-record, future-arrangement, and detail-page save, edit, delete, switch, confirm, cancel, and navigation actions.
-- [ ] 3.3 Classify and update treatment-plan edit, list, history, and detail actions; preserve left-aligned treatment/template/recovery cards as explicit specialized-layout exceptions.
-- [ ] 3.4 Classify and update treatment-calendar actions while preserving date cells, month arrows, and icon-only calendar controls as explicit specialized-layout exceptions.
+- [x] 3.2 Classify and update health-record, future-arrangement, and detail-page save, edit, delete, switch, confirm, cancel, and navigation actions.
+- [x] 3.3 Classify and update treatment-plan edit, list, history, and detail actions; preserve left-aligned treatment/template/recovery cards as explicit specialized-layout exceptions.
+- [x] 3.4 Classify and update treatment-calendar actions while preserving date cells, month arrows, and icon-only calendar controls as explicit specialized-layout exceptions.
 
 ## 4. Profile, privacy, and awareness packages
 

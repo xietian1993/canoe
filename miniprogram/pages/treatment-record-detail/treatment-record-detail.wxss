@@ -32,7 +32,7 @@
 .detail-page__local-title { color: #5e7559; font-size: var(--font-25); font-weight: 600; }
 .detail-page__local-text { margin-top: 7rpx; color: #74776d; font-size: var(--font-21); line-height: 1.55; }
 .detail-page__error { margin: 20rpx 6rpx 0; color: #a65349; font-size: var(--font-24); line-height: 1.55; }
-.detail-page__edit, .detail-page__delete { width: 100%; min-height: 88rpx; border-radius: 26rpx; font-size: var(--font-28); line-height: 88rpx; }
+.detail-page__edit, .detail-page__delete { width: 100%; min-height: 88rpx; border-radius: 26rpx; font-size: var(--font-28); }
 .detail-page__edit { margin-top: 30rpx; background: #887bad; color: #fff; box-shadow: 0 11rpx 22rpx rgba(100,81,137,.18); }
 .detail-page__delete { margin-top: 15rpx; border: 1rpx solid #d5a39a; background: rgba(255,253,248,.56); color: #a55f54; }
 .detail-page__delete[disabled] { opacity: .58; }

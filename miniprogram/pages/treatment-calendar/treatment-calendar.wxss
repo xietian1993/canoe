@@ -53,7 +53,7 @@
 .calendar-page__arrow--right { transform: rotate(45deg); }
 .calendar-page__month-center { text-align: center; }
 .calendar-page__month { color: var(--ink); font-size: var(--font-31); font-weight: 600; }
-.calendar-page__today { display: inline-block; min-width: 118rpx; min-height: 88rpx; margin: 7rpx auto 0; padding: 12rpx 16rpx; border: 0; border-radius: 18rpx; background: #edf2e9; color: #60765b; font-size: var(--font-20); line-height: 1.35; white-space: normal; }
+.calendar-page__today { display: inline-block; min-width: 118rpx; min-height: 88rpx; margin: 7rpx auto 0; padding: 12rpx 16rpx; border: 0; border-radius: 18rpx; background: #edf2e9; color: #60765b; font-size: var(--font-20); white-space: normal; }
 .calendar-page__weekdays, .calendar-page__grid { display: grid; grid-template-columns: repeat(7, 1fr); }
 .calendar-page__weekdays { margin-top: 22rpx; }
 .calendar-page__weekday { color: #968a80; font-size: var(--font-20); text-align: center; }
@@ -108,9 +108,9 @@
 .calendar-page__reminder-time-icon { position: relative; width: 20rpx; height: 17rpx; margin: 9rpx 0 0 19rpx; border: 2rpx solid #8e82aa; border-top-left-radius: 12rpx; border-top-right-radius: 12rpx; border-bottom: 0; }
 .calendar-page__reminder-time-icon view { position: absolute; left: 6rpx; bottom: -6rpx; width: 6rpx; height: 4rpx; border-radius: 50%; background: #8e82aa; }
 .calendar-page__event-chevron { width: 13rpx; height: 13rpx; border-top: 2rpx solid #a19890; border-right: 2rpx solid #a19890; transform: rotate(45deg); }
-.calendar-page__card-link { min-width: 88rpx; min-height: 88rpx; margin: 0; padding: 12rpx 18rpx; border: 1rpx solid #d7cec3; border-radius: 18rpx; background: #fffdf9; color: #6f6259; font-size: var(--font-20); line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+.calendar-page__card-link { min-width: 88rpx; min-height: 88rpx; margin: 0; padding: 12rpx 18rpx; border: 1rpx solid #d7cec3; border-radius: 18rpx; background: #fffdf9; color: #6f6259; font-size: var(--font-20); white-space: normal; overflow-wrap: anywhere; }
 .calendar-page__plan-actions { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 18rpx; }
-.calendar-page__plan-actions button { min-height: 88rpx; margin: 0; padding: 12rpx 18rpx; border: 1rpx solid #bdceb5; border-radius: 20rpx; background: #f8fbf5; color: #536a4d; font-size: var(--font-21); line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+.calendar-page__plan-actions button { min-height: 88rpx; margin: 0; padding: 12rpx 18rpx; border: 1rpx solid #bdceb5; border-radius: 20rpx; background: #f8fbf5; color: #536a4d; font-size: var(--font-21); white-space: normal; overflow-wrap: anywhere; }
 .calendar-page__plan-actions button:first-child { background: #768f6e; color: #fff; }
 .calendar-page__plan-actions button[disabled] { opacity: .55; }
 .calendar-page__action-message { margin: 20rpx 0 0; padding: 16rpx 18rpx; border-radius: 18rpx; background: #eef4ea; color: #536a4d; font-size: var(--font-21); line-height: 1.55; }
@@ -140,7 +140,7 @@
 .calendar-page__choice-button--record { border: 1rpx solid #dbd1c5; background: #fff9f1; }
 .calendar-page__choice-button--reminder { border: 1rpx solid #d7cfe7; background: #f4f1fa; }
 .calendar-page__choice-cancel { min-height: 88rpx; margin: 16rpx 0 0; border: 0; background: transparent; color: #857a72; font-size: var(--font-22); white-space: normal; }
-.calendar-page__occurrence-choice { width: 100%; min-height: 88rpx; margin: 16rpx 0 0; padding: 12rpx 20rpx; border: 1rpx solid #ddd3c7; border-radius: 22rpx; background: #fffaf4; color: #655a52; font-size: var(--font-23); line-height: 1.4; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.calendar-page__occurrence-choice { width: 100%; min-height: 88rpx; margin: 16rpx 0 0; padding: 12rpx 20rpx; border: 1rpx solid #ddd3c7; border-radius: 22rpx; background: #fffaf4; color: #655a52; font-size: var(--font-23); white-space: normal; overflow-wrap: anywhere; }
 .calendar-page__occurrence-choice--selected { border-color: #8ca182; background: #edf3e9; color: #4f6848; font-weight: 600; }
 .calendar-page__date-picker { box-sizing: border-box; min-height: 88rpx; margin-top: 16rpx; padding: 20rpx; border: 1rpx solid #d5ccc0; border-radius: 20rpx; background: #fffdf9; color: #655a52; font-size: var(--font-22); line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
 .calendar-page__choice-confirm { width: 100%; min-height: 88rpx; margin: 22rpx 0 0; border-radius: 24rpx; background: #768f6e; color: #fff; font-size: var(--font-24); font-weight: 600; }
