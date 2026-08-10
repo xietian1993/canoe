@@ -84,7 +84,16 @@
         <button class="awareness__primary ui-action-button" bindtap="onSaveObservation" loading="{{isSavingObservation}}">{{editingObservationId ? '保存修改' : '保存观察卡'}}</button>
       </block>
       <view wx:if="{{!observations.length}}" class="awareness__empty">还没有观察卡。需要时再记，不需要为了打卡而记录。</view>
-      <view wx:for="{{observations}}" wx:key="id" class="awareness__observation"><text class="awareness__observation-date">{{item.observedAt}}</text><text class="awareness__observation-title">{{item.concernLabel}}</text><text class="awareness__observation-copy">{{item.note || '没有填写备注'}}</text><text class="awareness__observation-next">下一步：{{item.nextStepLabel}}</text><button wx:if="{{!isReadOnly}}" class="awareness__edit ui-action-button" data-id="{{item.id}}" bindtap="onEditObservation">编辑</button><button wx:if="{{!isReadOnly}}" class="awareness__delete ui-action-button" data-id="{{item.id}}" bindtap="onDeleteObservation">删除</button></view>
+      <view wx:for="{{observations}}" wx:key="id" class="awareness__observation">
+        <text class="awareness__observation-date">{{item.observedAt}}</text>
+        <text class="awareness__observation-title">{{item.concernLabel}}</text>
+        <text class="awareness__observation-copy">{{item.note || '没有填写备注'}}</text>
+        <text class="awareness__observation-next">下一步：{{item.nextStepLabel}}</text>
+        <view wx:if="{{!isReadOnly}}" class="awareness__observation-actions">
+          <button class="awareness__edit ui-action-button" data-id="{{item.id}}" bindtap="onEditObservation">编辑</button>
+          <button class="awareness__delete ui-action-button" data-id="{{item.id}}" bindtap="onDeleteObservation">删除</button>
+        </view>
+      </view>
     </view>
 
     <text wx:if="{{actionNotice}}" class="awareness__notice" role="status">{{actionNotice}}</text>

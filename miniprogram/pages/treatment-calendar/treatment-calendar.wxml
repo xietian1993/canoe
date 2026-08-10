@@ -37,12 +37,12 @@
     <view class="calendar-page__calendar-card">
       <text wx:if="{{planWarning}}" class="calendar-page__warning" role="status">{{planWarning}}</text>
       <view class="calendar-page__month-row">
-        <button class="ui-action-button calendar-page__month-button" bindtap="onPreviousMonth" aria-label="上一个月"><view class="calendar-page__arrow calendar-page__arrow--left"></view></button>
+        <button class="calendar-page__month-button" bindtap="onPreviousMonth" aria-label="上一个月"><view class="calendar-page__arrow calendar-page__arrow--left"></view></button>
         <view class="calendar-page__month-center">
           <text class="calendar-page__month">{{monthLabel}}</text>
           <button class="ui-action-button calendar-page__today" bindtap="onToday" aria-label="回到今天">回到今天</button>
         </view>
-        <button class="ui-action-button calendar-page__month-button" disabled="{{!canNext}}" bindtap="onNextMonth" aria-label="下一个月"><view class="calendar-page__arrow calendar-page__arrow--right"></view></button>
+        <button class="calendar-page__month-button" disabled="{{!canNext}}" bindtap="onNextMonth" aria-label="下一个月"><view class="calendar-page__arrow calendar-page__arrow--right"></view></button>
       </view>
 
       <view class="calendar-page__weekdays">
@@ -120,7 +120,7 @@
       </view>
     </view>
 
-    <button class="ui-action-button calendar-page__add" bindtap="onAdd" aria-label="新增记录或未来安排">
+    <button class="calendar-page__add" bindtap="onAdd" aria-label="新增记录或未来安排">
       <view class="calendar-page__plus calendar-page__plus--horizontal"></view>
       <view class="calendar-page__plus calendar-page__plus--vertical"></view>
     </button>

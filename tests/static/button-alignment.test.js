@@ -2,7 +2,8 @@ const fs = require('fs')
 const path = require('path')
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { assertButtonsClassified } = require('../helpers/button-alignment-assertions')
+const { tokenizeWxmlElements } = require('../../scripts/verify-miniprogram')
+const { ACTION_CLASS, assertButtonsClassified, hasStaticClass } = require('../helpers/button-alignment-assertions')
 
 const ROOT = path.resolve(__dirname, '../..')
 const stylePath = path.join(ROOT, 'miniprogram/styles/action-button.wxss')
@@ -54,7 +55,9 @@ const treatmentPageFiles = [
   'miniprogram/pages/treatment-reminder-detail/treatment-reminder-detail.wxml'
 ].map((file) => path.join(ROOT, file))
 const treatmentContentButtons = new Set([
+  'calendar-page__month-button',
   'calendar-page__day',
+  'calendar-page__add',
   'calendar-page__choice-button',
   'treatment-plan-editor__choice',
   'treatment-plan-editor__chip',
@@ -156,8 +159,41 @@ test('treatment workflow classifies every native button', () => {
   assertButtonsClassified(treatmentPageFiles, treatmentContentButtons)
 })
 
+test('treatment calendar icon controls remain specialized exceptions without the shared class', () => {
+  const file = path.join(ROOT, 'miniprogram/pages/treatment-calendar/treatment-calendar.wxml')
+  const buttons = tokenizeWxmlElements(fs.readFileSync(file, 'utf8')).filter((node) => node.tagName === 'button')
+  for (const [className, expectedCount] of [
+    ['calendar-page__month-button', 2],
+    ['calendar-page__add', 1]
+  ]) {
+    const specialized = buttons.filter((button) => hasStaticClass(button.attributeMap.class, className))
+    assert.equal(specialized.length, expectedCount, `${className} must remain a stable calendar exception`)
+    for (const button of specialized) {
+      assert.equal(
+        hasStaticClass(button.attributeMap.class, ACTION_CLASS),
+        false,
+        `${className} cannot also use ${ACTION_CLASS}`
+      )
+    }
+  }
+})
+
 test('awareness and science packages classify every native button', () => {
   assertButtonsClassified(awarenessAndScienceFiles, new Set(['awareness__article']))
+})
+
+test('awareness observation actions use a wrapping flow row', () => {
+  const wxml = fs.readFileSync(path.join(ROOT, 'miniprogram/subpackages/breast-awareness/pages/home/home.wxml'), 'utf8')
+  const styles = fs.readFileSync(path.join(ROOT, 'miniprogram/subpackages/breast-awareness/pages/home/home.wxss'), 'utf8')
+  const actionRow = wxml.match(/<view\s+wx:if="\{\{!isReadOnly\}\}"\s+class="awareness__observation-actions">([\s\S]*?)<\/view>/)?.[1] || ''
+  const rowRule = styles.match(/\.awareness__observation-actions\s*\{([^}]*)\}/s)?.[1] || ''
+
+  assert.match(actionRow, /class="awareness__edit ui-action-button"/)
+  assert.match(actionRow, /class="awareness__delete ui-action-button"/)
+  assert.match(rowRule, /display:\s*flex/)
+  assert.match(rowRule, /flex-wrap:\s*wrap/)
+  assert.match(rowRule, /gap:\s*[^;]+/)
+  assert.doesNotMatch(styles, /\.awareness__(?:edit|delete)[^}]*position:\s*absolute/s)
 })
 
 test('every WXML file containing a button is covered by the alignment audit', () => {
