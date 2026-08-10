@@ -1,3 +1,5 @@
+@import "../../styles/action-button.wxss";
+
 .pet-avatar {
   position: relative;
   margin: 0 auto;
@@ -82,7 +84,6 @@
 .pet-avatar__hit-zone--scarf { left: 28%; top: 55%; width: 44%; height: 28%; }
 
 .pet-avatar__open-home {
-  display: block;
   min-width: 176rpx;
   min-height: 88rpx;
   margin: 16rpx auto 0;
@@ -92,7 +93,6 @@
   background: #fffaf5;
   color: #655676;
   font-size: var(--font-24);
-  line-height: 86rpx;
 }
 
 .pet-avatar__fallback-text {

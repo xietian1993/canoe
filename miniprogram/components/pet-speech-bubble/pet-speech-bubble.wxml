@@ -3,5 +3,5 @@
   <scroll-view class="pet-speech-bubble__scroll" scroll-y="{{true}}" enhanced="{{true}}" show-scrollbar="{{false}}">
     <text class="pet-speech-bubble__text">{{text}}</text>
   </scroll-view>
-  <button wx:if="{{closable}}" class="pet-speech-bubble__close" bindtap="onDismiss" aria-label="收起小舟的话">收起</button>
+  <button wx:if="{{closable}}" class="pet-speech-bubble__close ui-action-button" bindtap="onDismiss" aria-label="收起小舟的话">收起</button>
 </view>

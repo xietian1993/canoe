@@ -1301,6 +1301,7 @@ module.exports = {
   FORBIDDEN_UI_CONTROL_COPY,
   REQUIRED_BOUNDARY_COPY,
   extractJsStringLiterals,
+  tokenizeWxmlElements,
   parsePng,
   scanMiniProgram,
   verifyComponents,

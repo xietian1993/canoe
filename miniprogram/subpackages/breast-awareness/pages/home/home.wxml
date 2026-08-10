@@ -75,7 +75,9 @@
       <text class="awareness__section-title">轻量观察卡</text>
       <text class="awareness__section-copy">只记录你想带去咨询的时间、变化和下一步；不保存诊断结论。</text>
       <block wx:if="{{!isReadOnly}}">
-        <input class="awareness__input" value="{{observationDraft.observedAt}}" data-field="observedAt" bindinput="onDraftField" placeholder="YYYY-MM-DD" />
+        <picker mode="date" value="{{observationDraft.observedAt}}" bindchange="onObservationDateChange">
+          <view class="awareness__picker">观察日期：{{observationDraft.observedAt}}</view>
+        </picker>
         <picker mode="selector" range="{{concernOptions}}" range-key="label" bindchange="onConcernChange"><view class="awareness__picker">关注类型：{{draftLabels.concernType}}</view></picker>
         <textarea class="awareness__textarea" value="{{observationDraft.note}}" data-field="note" bindinput="onDraftField" maxlength="300" placeholder="写下想告诉医生的变化或问题（最多 300 字）" />
         <picker mode="selector" range="{{nextStepOptions}}" range-key="label" bindchange="onNextStepChange"><view class="awareness__picker">下一步：{{draftLabels.nextStep}}</view></picker>
@@ -86,6 +88,6 @@
     </view>
 
     <text wx:if="{{actionNotice}}" class="awareness__notice" role="status">{{actionNotice}}</text>
-    <view wx:if="{{!isReadOnly}}" class="awareness__switch"><text class="awareness__switch-title">需要进入乳腺健康阶段吗？</text><text class="awareness__switch-copy">只有你主动选择后，才会进入检查与等待等原有阶段；已有资料不会被删除。</text><button class="awareness__secondary" bindtap="onEnterCareJourney">进入乳腺健康阶段</button></view>
+    <view wx:if="{{!isReadOnly}}" class="awareness__switch"><text class="awareness__switch-title">需要进入乳腺健康阶段吗？</text><text class="awareness__switch-copy">只有你主动选择后，才会进入检查与等待等阶段；已有资料不会被删除。</text><button class="awareness__secondary" bindtap="onEnterCareJourney">进入乳腺健康阶段</button></view>
   </block>
 </view>

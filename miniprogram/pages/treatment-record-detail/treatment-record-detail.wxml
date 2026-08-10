@@ -43,7 +43,7 @@
     </view>
 
     <text wx:if="{{deleteError}}" class="detail-page__error" role="alert">{{deleteError}}</text>
-    <button class="detail-page__edit" bindtap="onEdit">修改这条记录</button>
-    <button class="detail-page__delete" loading="{{isDeleting}}" disabled="{{isDeleting}}" bindtap="onDelete">删除记录</button>
+    <button class="ui-action-button detail-page__edit" bindtap="onEdit">修改这条记录</button>
+    <button class="ui-action-button detail-page__delete" loading="{{isDeleting}}" disabled="{{isDeleting}}" bindtap="onDelete">删除记录</button>
   </block>
 </view>

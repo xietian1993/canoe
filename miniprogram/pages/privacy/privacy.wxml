@@ -43,8 +43,8 @@
   </view>
 
   <view class="privacy-page__actions">
-    <button class="privacy-page__button" bindtap="onOpenOfficialContract">查看微信平台隐私保护指引</button>
-    <button class="privacy-page__button privacy-page__button--secondary" open-type="feedback">联系开发者</button>
+    <button class="privacy-page__button ui-action-button" bindtap="onOpenOfficialContract">查看微信平台隐私保护指引</button>
+    <button class="privacy-page__button privacy-page__button--secondary ui-action-button" open-type="feedback">联系开发者</button>
   </view>
   <text wx:if="{{contractNotice}}" class="privacy-page__contract-notice" role="status">{{contractNotice}}</text>
   <text class="privacy-page__footer">运营主体、联系方式及完整处理规则，以小程序资料页和微信平台《用户隐私保护指引》载明的信息为准。</text>

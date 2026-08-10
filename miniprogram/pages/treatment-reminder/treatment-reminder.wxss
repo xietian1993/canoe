@@ -5,5 +5,6 @@
 .reminder-page__time-card { border-color: #d9d0e8; background: rgba(251,249,255,.92); }
 .reminder-page__selected-type { background: #f0edf7; }
 .reminder-page__selected-type .record-page__selected-label { color: #685b85; }
+.reminder-page__preset { display: block; margin-top: 12rpx; color: #5d7558; font-size: var(--font-22); font-weight: 600; line-height: 1.55; }
 .reminder-page__calendar-hint { display: block; margin-top: 12rpx; color: #736883; font-size: var(--font-21); line-height: 1.65; }
 .reminder-page__save { background: #7d70a0; }

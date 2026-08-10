@@ -9,7 +9,7 @@
 .privacy-page__card-title { font-size: var(--font-28); font-weight: 600; }
 .privacy-page__copy { margin-top: 10rpx; color: #746a62; font-size: var(--font-23); line-height: 1.72; }
 .privacy-page__actions { position: relative; z-index: 1; display: flex; gap: 14rpx; margin-top: 28rpx; }
-.privacy-page__button { flex: 1; min-height: 82rpx; margin: 0; padding: 0 15rpx; border-radius: 22rpx; background: #7d9578; color: #fff; font-size: var(--font-22); line-height: 82rpx; }
+.privacy-page__button { flex: 1; min-height: 82rpx; margin: 0; padding: 0 15rpx; border-radius: 22rpx; background: #7d9578; color: #fff; font-size: var(--font-22); }
 .privacy-page__button::after { border: 0; }
 .privacy-page__button--secondary { border: 1rpx solid #cbd7c5; background: #fffdf8; color: #5f755d; }
 .privacy-page__footer { margin-top: 28rpx; color: #968b82; font-size: var(--font-20); line-height: 1.65; text-align: center; }

@@ -43,7 +43,7 @@
     <view wx:for="{{article.sources}}" wx:key="sourceId" class="science-view__source">
       <text class="science-view__source-title">{{item.institution}} · {{item.title}}（{{item.year}}）</text>
       <text class="science-view__url" user-select="true">{{item.url}}</text>
-      <button class="science-view__copy" data-source-id="{{item.sourceId}}" bindtap="copySourceUrl">复制来源链接</button>
+      <button class="science-view__copy ui-action-button" data-source-id="{{item.sourceId}}" bindtap="copySourceUrl">复制来源链接</button>
     </view>
   </view>
 

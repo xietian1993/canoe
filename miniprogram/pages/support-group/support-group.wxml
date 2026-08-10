@@ -32,7 +32,7 @@
       </view>
 
       <view wx:if="{{syncMode === 'cloud' && membership}}" class="support-group__match-tabs">
-        <button wx:for="{{matchTypes}}" wx:key="id" class="support-group__match-tab {{selectedMatchType === item.id ? 'support-group__match-tab--active' : ''}}" data-match-type="{{item.id}}" bindtap="onMatchSelect">{{item.label}} {{matchCounts[item.id]}}</button>
+        <button wx:for="{{matchTypes}}" wx:key="id" class="support-group__match-tab ui-action-button {{selectedMatchType === item.id ? 'support-group__match-tab--active' : ''}}" data-match-type="{{item.id}}" bindtap="onMatchSelect">{{item.label}} {{matchCounts[item.id]}}</button>
       </view>
       <text wx:if="{{matchWarning}}" class="support-group__match-warning">{{matchWarning}}</text>
 
@@ -64,13 +64,13 @@
       <input class="support-group__input support-group__input--secondary" value="{{form.location}}" maxlength="{{maxLocationLength}}" placeholder="也可直接填写城市或地区" bindinput="onLocationInput" disabled="{{isSaving || isLeaving}}" />
 
       <text class="support-group__form-label">就诊医院（可选）</text>
-      <button class="support-group__picker support-group__map-picker" bindtap="onChooseHospital" loading="{{isChoosingHospital}}" disabled="{{isSaving || isLeaving || isChoosingHospital}}">从地图搜索全国医院<text class="support-group__picker-arrow">›</text></button>
+      <button class="support-group__picker support-group__map-picker ui-action-button" bindtap="onChooseHospital" loading="{{isChoosingHospital}}" disabled="{{isSaving || isLeaving || isChoosingHospital}}">从地图搜索全国医院<text class="support-group__picker-arrow">›</text></button>
       <input class="support-group__input support-group__input--secondary" value="{{form.hospital}}" maxlength="{{maxHospitalLength}}" placeholder="也可直接填写医院全称" bindinput="onHospitalInput" disabled="{{isSaving || isLeaving}}" />
       <text class="support-group__field-note">医院搜索由微信地点服务提供，只保存你确认的医院名称，不保存经纬度；搜索结果不代表平台排名、推荐或完整执业机构名录，未找到时可直接输入。</text>
 
       <text class="support-group__form-label">此刻希望怎样出现</text>
       <view class="support-group__statuses">
-        <button wx:for="{{statuses}}" wx:key="id" class="support-group__status {{form.statusId === item.id ? 'support-group__status--active' : ''}}" data-status-id="{{item.id}}" bindtap="onStatusSelect" disabled="{{isSaving || isLeaving}}">{{item.label}}</button>
+        <button wx:for="{{statuses}}" wx:key="id" class="support-group__status ui-action-button {{form.statusId === item.id ? 'support-group__status--active' : ''}}" data-status-id="{{item.id}}" bindtap="onStatusSelect" disabled="{{isSaving || isLeaving}}">{{item.label}}</button>
       </view>
 
       <text class="support-group__form-label">选择谁可以看到你</text>
@@ -92,8 +92,8 @@
 
       <text wx:if="{{inlineError}}" class="support-group__error" role="alert">{{inlineError}}</text>
       <text wx:if="{{notice}}" class="support-group__notice" role="status">{{notice}}</text>
-      <button class="support-group__join" bindtap="onJoin" loading="{{isSaving}}" disabled="{{isSaving || isLeaving}}">{{membership ? '保存修改' : '加入当前阶段小组'}}</button>
-      <button wx:if="{{membership}}" class="support-group__leave" bindtap="onLeave" loading="{{isLeaving}}" disabled="{{isSaving || isLeaving}}">{{syncMode === 'cloud' ? '退出安心小组名单' : '退出本机预览'}}</button>
+      <button class="support-group__join ui-action-button" bindtap="onJoin" loading="{{isSaving}}" disabled="{{isSaving || isLeaving}}">{{membership ? '保存修改' : '加入当前阶段小组'}}</button>
+      <button wx:if="{{membership}}" class="support-group__leave ui-action-button" bindtap="onLeave" loading="{{isLeaving}}" disabled="{{isSaving || isLeaving}}">{{syncMode === 'cloud' ? '退出安心小组名单' : '退出本机预览'}}</button>
     </view>
 
     <view class="support-group__roadmap-card">

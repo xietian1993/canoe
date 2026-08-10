@@ -13,22 +13,34 @@
     <text wx:if="{{planCountLabel}}" class="stage-detail__plan-count" role="status">{{planCountLabel}}</text>
     <text wx:if="{{planLoadWarning}}" class="stage-detail__plan-warning" role="alert">{{planLoadWarning}}</text>
     <view class="stage-detail__plan-actions">
-      <button class="stage-detail__plan-primary" bindtap="onOpenTreatmentTypeSheet">选择治疗类型</button>
-      <button wx:if="{{planCount > 0}}" class="stage-detail__plan-secondary" bindtap="onOpenPlanList">管理治疗方案</button>
+      <button class="stage-detail__plan-primary ui-action-button" bindtap="onOpenTreatmentTypeSheet">选择治疗类型</button>
+      <button wx:if="{{planCount > 0}}" class="stage-detail__plan-secondary ui-action-button" bindtap="onOpenPlanList">管理治疗方案</button>
     </view>
+  </view>
+
+  <view wx:if="{{showStageRecordEntry}}" class="stage-detail__record-entry">
+    <text class="stage-detail__section-title">记下已确定的安排</text>
+    <text class="stage-detail__body">只记录医院已确认的日期；不确定时可以稍后再记。</text>
+    <view class="stage-detail__record-options">
+      <button wx:for="{{stageRecordEntryOptions}}" wx:key="id" class="stage-detail__record-option" data-preset-id="{{item.id}}" bindtap="onOpenStageRecordEntry">
+        <text class="stage-detail__record-option-title">{{item.label}}</text>
+        <text class="stage-detail__record-option-hint">{{item.hint}}</text>
+      </button>
+    </view>
+    <button class="stage-detail__plan-secondary stage-detail__record-other ui-action-button" bindtap="onOpenGenericStageReminder">其他已确定事项</button>
   </view>
 
   <view wx:if="{{nextTreatmentType}}" class="stage-detail__queue-offer">
     <text class="stage-detail__section-title">下一条：{{nextTreatmentTypeLabel}}</text>
     <text class="stage-detail__body">上一条方案已保存。可以继续建立下一条独立方案，也可以稍后再处理。</text>
     <view class="stage-detail__plan-actions">
-      <button class="stage-detail__plan-primary" bindtap="onContinueTreatmentPlanQueue">继续建立{{nextTreatmentTypeLabel}}方案</button>
-      <button class="stage-detail__plan-secondary" bindtap="onSkipRemainingTreatmentPlans">稍后再说</button>
+      <button class="stage-detail__plan-primary ui-action-button" bindtap="onContinueTreatmentPlanQueue">继续建立{{nextTreatmentTypeLabel}}方案</button>
+      <button class="stage-detail__plan-secondary ui-action-button" bindtap="onSkipRemainingTreatmentPlans">稍后再说</button>
     </view>
   </view>
 
   <text wx:if="{{inlinePlanError}}" class="stage-detail__plan-warning" role="alert">{{inlinePlanError}}</text>
-  <button wx:if="{{queueCleanupPending}}" class="stage-detail__plan-secondary" bindtap="onRetryTreatmentPlanQueueCleanup">重试清除连续建立状态</button>
+  <button wx:if="{{queueCleanupPending}}" class="stage-detail__plan-secondary ui-action-button" bindtap="onRetryTreatmentPlanQueueCleanup">重试清除连续建立状态</button>
 
   <view class="stage-detail__explanation">
     <text class="stage-detail__section-title">平台阶段说明</text>
@@ -71,8 +83,8 @@
       </view>
       <text wx:if="{{inlinePlanError}}" class="stage-detail__plan-warning" role="alert">{{inlinePlanError}}</text>
       <view class="stage-detail__sheet-actions">
-        <button class="stage-detail__plan-primary" bindtap="onStartSelectedTreatmentPlans">依次建立所选方案</button>
-        <button class="stage-detail__plan-secondary" bindtap="onSkipTreatmentPlanSetup">暂时跳过</button>
+        <button class="stage-detail__plan-primary ui-action-button" bindtap="onStartSelectedTreatmentPlans">依次建立所选方案</button>
+        <button class="stage-detail__plan-secondary ui-action-button" bindtap="onSkipTreatmentPlanSetup">暂时跳过</button>
       </view>
     </view>
   </view>

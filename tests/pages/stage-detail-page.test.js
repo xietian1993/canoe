@@ -87,6 +87,36 @@ test('other stages never show subtype setup and repository failures preserve rea
   assert.ok(page.data.scienceCards.length)
 })
 
+test('non-cycle stage opens a verified preset reminder with its own stage id', async () => {
+  const routes = []
+  const page = pageFor(createStageDetailPageDefinition({
+    navigateTo: ({ url }) => { routes.push(url); return true }
+  }))
+
+  await page.loadStage('surgery-recovery')
+
+  assert.equal(page.data.showTreatmentPlanEntry, false)
+  assert.equal(page.data.showStageRecordEntry, true)
+  assert.equal(page.data.stageRecordEntryOptions[0].id, 'surgery-date')
+  page.onOpenStageRecordEntry({ currentTarget: { dataset: { presetId: 'surgery-date' } } })
+  page.onOpenGenericStageReminder()
+
+  assert.deepEqual(routes, [
+    '/pages/treatment-reminder/treatment-reminder?stageId=surgery-recovery&eventType=surgery&presetId=surgery-date',
+    '/pages/treatment-reminder/treatment-reminder?stageId=surgery-recovery'
+  ])
+})
+
+test('cycle-treatment stage keeps its existing special plan card and has no generic stage shortcuts', async () => {
+  const page = pageFor(createStageDetailPageDefinition({ listPlans: async () => ({ ok: true, data: [] }) }))
+
+  await page.loadStage('radio-chemo-adjuvant')
+
+  assert.equal(page.data.showTreatmentPlanEntry, true)
+  assert.equal(page.data.showStageRecordEntry, false)
+  assert.deepEqual(page.data.stageRecordEntryOptions, [])
+})
+
 test('multi-select queues independent editor routes and offers the next type only after a save', async () => {
   const routes = []
   let plans = []

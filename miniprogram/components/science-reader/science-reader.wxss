@@ -1,3 +1,5 @@
+@import "../../styles/action-button.wxss";
+
 .science-reader { margin-top: 28rpx; padding: 30rpx; border: 1rpx solid #d8cce1; border-radius: 32rpx; background: linear-gradient(145deg, #f1edf7, #fffaf4); box-shadow: 0 14rpx 34rpx rgba(95,78,62,.06); }
 .science-reader__intro { display: flex; align-items: center; justify-content: space-between; gap: 22rpx; }
 .science-reader__eyebrow, .science-reader__title, .science-reader__copy, .science-reader__progress, .science-reader__message { display: block; }

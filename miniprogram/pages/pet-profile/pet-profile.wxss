@@ -9,7 +9,7 @@
 .pet-profile__hint, .pet-profile__summary { margin-top: 9rpx; color: #7b6f67; font-size: var(--font-22); line-height: 1.55; }
 .pet-profile__switch-row { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; margin-top: 30rpx; padding-top: 24rpx; border-top: 1rpx solid #e3dce5; }
 .pet-profile__switch-row > view { flex: 1; }
-.pet-profile__save, .pet-profile__back { min-height: var(--touch-target); margin-top: 28rpx; border-radius: 99rpx; background: #8f7aa3; color: #fff; font-size: var(--font-26); font-weight: 600; line-height: var(--touch-target); }
+.pet-profile__save, .pet-profile__back { min-height: var(--touch-target); margin-top: 28rpx; border-radius: 99rpx; background: #8f7aa3; color: #fff; font-size: var(--font-26); font-weight: 600; }
 .pet-profile__notice { margin-top: 14rpx; color: #796780; font-size: var(--font-22); text-align: center; }
 .pet-profile__rewards { margin-top: 20rpx; }
 .pet-profile__room-group { margin-top: 22rpx; }
@@ -25,4 +25,4 @@
 .pet-profile__identity .pet-profile__heading { margin-bottom: 12rpx; }
 .pet-profile__back { width: 100%; background: #fffdf9; color: #705f7a; border: 1rpx solid #cfc2d5; }
 .pet-profile__state { color: #655a53; font-size: var(--font-25); line-height: 1.6; text-align: center; }
-.pet-profile__state button { min-height: var(--touch-target); margin-top: 20rpx; border-radius: 99rpx; background: #8f7aa3; color: #fff; font-size: var(--font-25); line-height: var(--touch-target); }
+.pet-profile__state button { min-height: var(--touch-target); margin-top: 20rpx; border-radius: 99rpx; background: #8f7aa3; color: #fff; font-size: var(--font-25); }

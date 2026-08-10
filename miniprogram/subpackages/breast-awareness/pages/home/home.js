@@ -125,6 +125,7 @@ function displayObservation(observation) {
 function createBreastAwarenessPageDefinition(options = {}) {
   const getRepository = typeof options.getRepository === 'function' ? options.getRepository : getJourneyRepository
   const getPet = typeof options.getPetRepository === 'function' ? options.getPetRepository : getPetRepository
+  const getLocalDate = typeof options.getLocalDate === 'function' ? options.getLocalDate : localDate
   const navigateTo = typeof options.navigateTo === 'function' ? options.navigateTo : (options) => wx.navigateTo(options)
   const reLaunch = typeof options.reLaunch === 'function' ? options.reLaunch : (options) => wx.reLaunch(options)
   const pageScrollTo = typeof options.pageScrollTo === 'function'
@@ -138,11 +139,14 @@ function createBreastAwarenessPageDefinition(options = {}) {
       profileLabels: profileLabels(createDefaultAwarenessProfile(0)),
       pet: DEFAULT_PET, petMessage: '先别急着给自己下结论，我们可以把想了解的事一件件理清。',
       ageOptions: AGE_OPTIONS, familyOptions: FAMILY_OPTIONS, concernOptions: CONCERN_OPTIONS, nextStepOptions: NEXT_STEP_OPTIONS,
-      observationDraft: { observedAt: localDate(), concernType: 'general-worry', note: '', nextStep: 'not-decided' },
+      observationDraft: { observedAt: getLocalDate(), concernType: 'general-worry', note: '', nextStep: 'not-decided' },
       draftLabels: { concernType: optionLabel(CONCERN_OPTIONS, 'general-worry'), nextStep: optionLabel(NEXT_STEP_OPTIONS, 'not-decided') },
       isSavingProfile: false, isSavingObservation: false, editingObservationId: '', actionNotice: ''
     },
-    onLoad(options) { this.loadAwareness(options || {}) },
+    onLoad(options) {
+      this.setData({ observationDraft: Object.assign({}, this.data.observationDraft, { observedAt: getLocalDate() }) })
+      this.loadAwareness(options || {})
+    },
     async loadAwareness(options) {
       this.setData({ viewState: 'loading', errorMessage: '', actionNotice: '' })
       const result = await createBreastAwarenessController({ repository: getRepository(), petRepository: getPet() }).load(options || {})
@@ -208,8 +212,15 @@ function createBreastAwarenessPageDefinition(options = {}) {
     onDraftField(event) {
       const field = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.field
       const value = event && event.detail && event.detail.value
-      if (!['observedAt', 'note'].includes(field) || typeof value !== 'string') return
+      if (field !== 'note' || typeof value !== 'string') return
       this.setData({ observationDraft: Object.assign({}, this.data.observationDraft, { [field]: value }) })
+    },
+    onObservationDateChange(event) {
+      const value = event && event.detail && event.detail.value
+      if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return
+      this.setData({
+        observationDraft: Object.assign({}, this.data.observationDraft, { observedAt: value })
+      })
     },
     onConcernChange(event) {
       const option = CONCERN_OPTIONS[Number(event && event.detail && event.detail.value)]
@@ -233,7 +244,7 @@ function createBreastAwarenessPageDefinition(options = {}) {
         observations: editingId
           ? this.data.observations.map((item) => item.id === editingId ? displayObservation(result.data.observation) : item)
           : [displayObservation(result.data.observation)].concat(this.data.observations),
-        observationDraft: { observedAt: localDate(), concernType: 'general-worry', note: '', nextStep: 'not-decided' },
+        observationDraft: { observedAt: getLocalDate(), concernType: 'general-worry', note: '', nextStep: 'not-decided' },
         draftLabels: { concernType: optionLabel(CONCERN_OPTIONS, 'general-worry'), nextStep: optionLabel(NEXT_STEP_OPTIONS, 'not-decided') },
         editingObservationId: '',
         petMessage: result.data.petMessage,

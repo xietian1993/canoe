@@ -1,3 +1,5 @@
+@import "../../styles/action-button.wxss";
+
 .science-view__eyebrow, .science-view__title, .science-view__description, .science-view__reading, .science-view__heading, .science-view__paragraph, .science-view__question, .science-view__source-title, .science-view__url, .science-view__reading-boundary, .science-view__meta text, .science-view__illustration-alt, .science-view__illustration-caption, .science-view__illustration-disclaimer, .science-view__fallback-title, .science-view__fallback-copy { display: block; }
 .science-view__eyebrow { color: #8b7b65; font-size: var(--font-22); letter-spacing: 2rpx; }
 .science-view__title { margin-top: 14rpx; font-family: Georgia, "Songti SC", serif; font-size: var(--font-48); font-weight: 600; line-height: 1.32; }
@@ -24,7 +26,7 @@
 .science-view__source { margin-top: 20rpx; padding: 24rpx; border-radius: 24rpx; background: #f5f2ed; }
 .science-view__source-title { font-size: var(--font-25); font-weight: 600; line-height: 1.6; }
 .science-view__url { margin-top: 12rpx; color: #6a6284; font-size: var(--font-21); line-height: 1.55; word-break: break-all; }
-.science-view__copy { min-height: 88rpx; margin-top: 18rpx; border: 1rpx solid #b8aa97; border-radius: 22rpx; background: rgba(255,255,255,.82); color: #665878; font-size: var(--font-24); line-height: 88rpx; }
+.science-view__copy { min-height: 88rpx; margin-top: 18rpx; border: 1rpx solid #b8aa97; border-radius: 22rpx; background: rgba(255,255,255,.82); color: #665878; font-size: var(--font-24); }
 .science-view__copy::after { border: 0; }
 .science-view__meta { display: flex; justify-content: space-between; gap: 20rpx; margin-top: 24rpx; color: #8b8075; font-size: var(--font-21); line-height: 1.5; }
 .science-view__reading-card { border-color: #d8cce1; }

@@ -6,7 +6,7 @@
   <view wx:elif="{{viewState === 'error'}}" class="treatment-plan-history__state" role="alert">
     <text class="treatment-plan-history__state-title">历史日期暂时没有打开</text>
     <text class="treatment-plan-history__copy">{{inlineError}}</text>
-    <button class="treatment-plan-history__primary" bindtap="onRetry">重新加载</button>
+    <button class="ui-action-button treatment-plan-history__primary" bindtap="onRetry">重新加载</button>
   </view>
 
   <block wx:else>
@@ -55,16 +55,16 @@
         </view>
 
         <view class="treatment-plan-history__decisions" aria-role="radiogroup" aria-label="{{item.sequenceLabel}}的其他处理方式">
-          <button class="treatment-plan-history__decision {{item.decision === 'skipped' ? 'treatment-plan-history__decision--selected' : ''}}" data-occurrence-id="{{item.occurrenceId}}" data-decision="skipped" bindtap="onDecisionSelect" aria-role="radio" aria-checked="{{item.decision === 'skipped'}}">跳过</button>
-          <button class="treatment-plan-history__decision {{item.decision === 'cancelled' ? 'treatment-plan-history__decision--selected' : ''}}" data-occurrence-id="{{item.occurrenceId}}" data-decision="cancelled" bindtap="onDecisionSelect" aria-role="radio" aria-checked="{{item.decision === 'cancelled'}}">取消</button>
-          <button class="treatment-plan-history__decision {{item.decision === 'needs-review' ? 'treatment-plan-history__decision--selected' : ''}}" data-occurrence-id="{{item.occurrenceId}}" data-decision="needs-review" bindtap="onDecisionSelect" aria-role="radio" aria-checked="{{item.decision === 'needs-review'}}">保留待补记</button>
+          <button class="ui-action-button treatment-plan-history__decision {{item.decision === 'skipped' ? 'treatment-plan-history__decision--selected' : ''}}" data-occurrence-id="{{item.occurrenceId}}" data-decision="skipped" bindtap="onDecisionSelect" aria-role="radio" aria-checked="{{item.decision === 'skipped'}}">跳过</button>
+          <button class="ui-action-button treatment-plan-history__decision {{item.decision === 'cancelled' ? 'treatment-plan-history__decision--selected' : ''}}" data-occurrence-id="{{item.occurrenceId}}" data-decision="cancelled" bindtap="onDecisionSelect" aria-role="radio" aria-checked="{{item.decision === 'cancelled'}}">取消</button>
+          <button class="ui-action-button treatment-plan-history__decision {{item.decision === 'needs-review' ? 'treatment-plan-history__decision--selected' : ''}}" data-occurrence-id="{{item.occurrenceId}}" data-decision="needs-review" bindtap="onDecisionSelect" aria-role="radio" aria-checked="{{item.decision === 'needs-review'}}">保留待补记</button>
         </view>
       </view>
 
       <text wx:if="{{inlineError}}" class="treatment-plan-history__error" role="alert">{{inlineError}}</text>
       <view class="treatment-plan-history__sticky-actions">
         <text class="treatment-plan-history__count">已选 {{selectedCount}} 个日期，提交前会再确认记录数量。</text>
-        <button class="treatment-plan-history__primary" disabled="{{isSubmitting}}" bindtap="onReviewSubmit">核对并继续</button>
+        <button class="ui-action-button treatment-plan-history__primary" disabled="{{isSubmitting}}" bindtap="onReviewSubmit">核对并继续</button>
       </view>
     </block>
 
@@ -75,7 +75,7 @@
       <text wx:for="{{failedDates}}" wx:key="*this" class="treatment-plan-history__failure-date">{{item}}</text>
     </view>
 
-    <button class="treatment-plan-history__secondary" disabled="{{isSubmitting}}" bindtap="onDone">返回方案管理</button>
+    <button class="ui-action-button treatment-plan-history__secondary" disabled="{{isSubmitting}}" bindtap="onDone">返回方案管理</button>
   </block>
 
   <view wx:if="{{confirmationVisible}}" class="treatment-plan-history__dialog-mask">
@@ -84,8 +84,8 @@
       <text class="treatment-plan-history__dialog-count">本次将创建 {{confirmationCount}} 条历史健康记录</text>
       <text class="treatment-plan-history__copy">{{confirmationCopy}}跳过、取消和保留待补记不会创建健康记录，也不会播放庆祝动画。</text>
       <view class="treatment-plan-history__dialog-actions">
-        <button class="treatment-plan-history__secondary" disabled="{{isSubmitting}}" bindtap="onCancelConfirmation">返回核对</button>
-        <button class="treatment-plan-history__primary" loading="{{isSubmitting}}" disabled="{{isSubmitting}}" bindtap="onConfirmSubmit">确认提交</button>
+        <button class="ui-action-button treatment-plan-history__secondary" disabled="{{isSubmitting}}" bindtap="onCancelConfirmation">返回核对</button>
+        <button class="ui-action-button treatment-plan-history__primary" loading="{{isSubmitting}}" disabled="{{isSubmitting}}" bindtap="onConfirmSubmit">确认提交</button>
       </view>
     </view>
   </view>
