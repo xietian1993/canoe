@@ -10,7 +10,7 @@
     <view class="treatment-plan-editor__speech-anchor">
       <pet-speech-bubble text="{{stepExplanation}}" visible="{{explanationVisible}}" side="right" reduced-motion="{{reducedMotion}}" closable="{{true}}" bind:dismiss="onDismissExplanation" />
     </view>
-    <button class="treatment-plan-editor__explain" bindtap="onShowExplanation">请小舟解释这一页</button>
+    <button class="ui-action-button treatment-plan-editor__explain" bindtap="onShowExplanation">请小舟解释这一页</button>
   </view>
 
   <view wx:if="{{viewState === 'loading'}}" class="treatment-plan-editor__state" role="status">正在准备方案向导…</view>
@@ -132,17 +132,17 @@
         </view>
       </view>
       <view wx:if="{{preview.totalPages > 1}}" class="treatment-plan-editor__pager">
-        <button disabled="{{preview.page <= 1}}" data-direction="-1" bindtap="onPreviewPage">上一页</button>
+        <button class="ui-action-button" disabled="{{preview.page <= 1}}" data-direction="-1" bindtap="onPreviewPage">上一页</button>
         <text>第 {{preview.page}} / {{preview.totalPages}} 页</text>
-        <button disabled="{{preview.page >= preview.totalPages}}" data-direction="1" bindtap="onPreviewPage">下一页</button>
+        <button class="ui-action-button" disabled="{{preview.page >= preview.totalPages}}" data-direction="1" bindtap="onPreviewPage">下一页</button>
       </view>
     </view>
 
     <text wx:if="{{inlineError}}" class="treatment-plan-editor__error" role="alert">{{inlineError}}</text>
     <view class="treatment-plan-editor__actions">
-      <button wx:if="{{step > 1}}" class="treatment-plan-editor__secondary" disabled="{{isSaving}}" bindtap="onPrevious">返回修改</button>
-      <button wx:if="{{step < 4}}" class="treatment-plan-editor__primary" bindtap="onNext">继续</button>
-      <button wx:else class="treatment-plan-editor__primary" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSave">{{saveRecovery ? '重试修复日期安排' : '确认预览并保存'}}</button>
+      <button wx:if="{{step > 1}}" class="ui-action-button treatment-plan-editor__secondary" disabled="{{isSaving}}" bindtap="onPrevious">返回修改</button>
+      <button wx:if="{{step < 4}}" class="ui-action-button treatment-plan-editor__primary" bindtap="onNext">继续</button>
+      <button wx:else class="ui-action-button treatment-plan-editor__primary" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSave">{{saveRecovery ? '重试修复日期安排' : '确认预览并保存'}}</button>
     </view>
   </block>
 </view>

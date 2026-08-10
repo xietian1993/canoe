@@ -44,9 +44,9 @@
       <view class="reminder-detail__recovery-copy">
         <text class="reminder-detail__recovery-title">{{calendarRecovery.title}}</text>
         <text class="reminder-detail__recovery-message">{{calendarRecovery.message}}</text>
-        <button wx:if="{{calendarRecovery.primaryAction === 'settings'}}" class="reminder-detail__recovery-action" bindtap="onOpenMiniProgramSettings">打开小程序设置</button>
-        <button wx:elif="{{calendarRecovery.primaryAction === 'retry'}}" class="reminder-detail__recovery-action" bindtap="onRetryPhoneCalendar">重新加入手机日历</button>
-        <button wx:if="{{calendarRecovery.kind === 'added' && !notificationHelpVisible}}" class="reminder-detail__help-action" bindtap="onShowNotificationHelp">没有收到日历提醒？</button>
+        <button wx:if="{{calendarRecovery.primaryAction === 'settings'}}" class="ui-action-button reminder-detail__recovery-action" bindtap="onOpenMiniProgramSettings">打开小程序设置</button>
+        <button wx:elif="{{calendarRecovery.primaryAction === 'retry'}}" class="ui-action-button reminder-detail__recovery-action" bindtap="onRetryPhoneCalendar">重新加入手机日历</button>
+        <button wx:if="{{calendarRecovery.kind === 'added' && !notificationHelpVisible}}" class="ui-action-button reminder-detail__help-action" bindtap="onShowNotificationHelp">没有收到日历提醒？</button>
         <text wx:if="{{calendarRecovery.secondaryHint && (calendarRecovery.kind !== 'added' || notificationHelpVisible)}}" class="reminder-detail__recovery-hint">{{calendarRecovery.secondaryHint}}</text>
       </view>
     </view>
@@ -54,9 +54,9 @@
     <text wx:if="{{actionMessage}}" class="reminder-detail__message" role="status">{{actionMessage}}</text>
     <text wx:if="{{actionError}}" class="detail-page__error" role="alert">{{actionError}}</text>
 
-    <button class="detail-page__edit reminder-detail__calendar" loading="{{isAddingCalendar}}" disabled="{{isAddingCalendar || reminder.status !== 'active'}}" bindtap="onAddToPhoneCalendar">添加到手机日历并提醒</button>
-    <button class="reminder-detail__convert" bindtap="onConvertToRecord">按实际情况记为已发生</button>
-    <button class="reminder-detail__edit" disabled="{{reminder.status !== 'active'}}" bindtap="onEdit">修改本机安排</button>
-    <button class="detail-page__delete" loading="{{isCancelling}}" disabled="{{isCancelling || reminder.status !== 'active'}}" bindtap="onCancel">取消本机安排</button>
+    <button class="ui-action-button detail-page__edit reminder-detail__calendar" loading="{{isAddingCalendar}}" disabled="{{isAddingCalendar || reminder.status !== 'active'}}" bindtap="onAddToPhoneCalendar">添加到手机日历并提醒</button>
+    <button class="ui-action-button reminder-detail__convert" bindtap="onConvertToRecord">按实际情况记为已发生</button>
+    <button class="ui-action-button reminder-detail__edit" disabled="{{reminder.status !== 'active'}}" bindtap="onEdit">修改本机安排</button>
+    <button class="ui-action-button detail-page__delete" loading="{{isCancelling}}" disabled="{{isCancelling || reminder.status !== 'active'}}" bindtap="onCancel">取消本机安排</button>
   </block>
 </view>

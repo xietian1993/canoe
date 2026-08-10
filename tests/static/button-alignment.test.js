@@ -33,6 +33,26 @@ const coreContentButtons = new Set([
   'stage-detail__record-option',
   'stage-detail__type-option'
 ])
+const treatmentPageFiles = [
+  'miniprogram/pages/treatment-calendar/treatment-calendar.wxml',
+  'miniprogram/pages/treatment-plan-editor/treatment-plan-editor.wxml',
+  'miniprogram/pages/treatment-plan-history/treatment-plan-history.wxml',
+  'miniprogram/pages/treatment-plan-list/treatment-plan-list.wxml',
+  'miniprogram/pages/treatment-record/treatment-record.wxml',
+  'miniprogram/pages/treatment-record-detail/treatment-record-detail.wxml',
+  'miniprogram/pages/treatment-reminder/treatment-reminder.wxml',
+  'miniprogram/pages/treatment-reminder-detail/treatment-reminder-detail.wxml'
+].map((file) => path.join(ROOT, file))
+const treatmentContentButtons = new Set([
+  'calendar-page__day',
+  'calendar-page__choice-button',
+  'treatment-plan-editor__choice',
+  'treatment-plan-editor__chip',
+  'treatment-plan-history__select-all',
+  'treatment-plan-history__checkbox',
+  'treatment-plan-list__resume-option',
+  'record-page__type'
+])
 
 test('shared action button style centers a wrapping label without fixing its height', () => {
   const style = fs.readFileSync(stylePath, 'utf8')
@@ -96,4 +116,8 @@ test('companion intent actions retain their larger page-specific minimum height'
 
 test('core pages classify every native button', () => {
   assertButtonsClassified(corePageFiles, coreContentButtons)
+})
+
+test('treatment workflow classifies every native button', () => {
+  assertButtonsClassified(treatmentPageFiles, treatmentContentButtons)
 })

@@ -46,7 +46,7 @@
     <block wx:else>
       <view class="record-page__selected-type">
         <text class="record-page__selected-label">当前记录：{{selectedTypeLabel}}</text>
-        <button wx:if="{{mode !== 'edit' && !sourceReminderId}}" class="record-page__change" bindtap="onChangeType">换一种</button>
+        <button wx:if="{{mode !== 'edit' && !sourceReminderId}}" class="ui-action-button record-page__change" bindtap="onChangeType">换一种</button>
       </view>
 
       <view wx:if="{{draft.eventType !== 'emotion'}}" class="record-page__card">
@@ -59,7 +59,7 @@
               <text class="record-page__selected-item-label">{{item.labelSnapshot}}</text>
               <text class="record-page__selected-item-source">{{item.source === 'catalog' ? '标准词库' : '手动填写'}}</text>
             </view>
-            <button class="record-page__remove-item" data-index="{{index}}" bindtap="onRemoveSelectedItem">移除</button>
+            <button class="ui-action-button record-page__remove-item" data-index="{{index}}" bindtap="onRemoveSelectedItem">移除</button>
           </view>
         </view>
         <input class="record-page__search" value="{{catalogQuery}}" placeholder="搜索常见名称" bindinput="onCatalogQuery" />
@@ -67,25 +67,25 @@
           <text class="record-page__catalog-title">{{item.title}}</text>
           <view class="record-page__chips">
             <block wx:for="{{item.items}}" wx:for-item="option" wx:key="itemId">
-              <button wx:if="{{!option.manual}}" class="record-page__chip {{selectedCatalogMap[option.itemId] ? 'record-page__chip--active' : ''}}" data-item-id="{{option.itemId}}" data-label="{{option.label}}" bindtap="onCatalogToggle">{{option.label}}</button>
-              <button wx:else class="record-page__chip record-page__chip--manual" bindtap="onManualChoice">{{option.label}}</button>
+              <button wx:if="{{!option.manual}}" class="ui-action-button record-page__chip {{selectedCatalogMap[option.itemId] ? 'record-page__chip--active' : ''}}" data-item-id="{{option.itemId}}" data-label="{{option.label}}" bindtap="onCatalogToggle">{{option.label}}</button>
+              <button wx:else class="ui-action-button record-page__chip record-page__chip--manual" bindtap="onManualChoice">{{option.label}}</button>
             </block>
           </view>
         </view>
         <view wx:if="{{customLabelMode}}" class="record-page__manual-row">
           <input class="record-page__input record-page__manual-input" value="{{manualLabelDraft}}" maxlength="60" placeholder="填写实际名称" bindinput="onManualLabelInput" />
-          <button class="record-page__manual-add" bindtap="onAddManualItem">加入记录</button>
+          <button class="ui-action-button record-page__manual-add" bindtap="onAddManualItem">加入记录</button>
         </view>
       </view>
 
       <view wx:if="{{draft.eventType === 'emotion'}}" class="record-page__card">
         <text class="record-page__section-title">此刻的感受</text>
         <view class="record-page__chips">
-          <button wx:for="{{moods}}" wx:key="id" class="record-page__chip {{draft.details.moodId === item.id ? 'record-page__chip--active' : ''}}" data-mood-id="{{item.id}}" bindtap="onMoodSelect">{{item.label}}</button>
+          <button wx:for="{{moods}}" wx:key="id" class="ui-action-button record-page__chip {{draft.details.moodId === item.id ? 'record-page__chip--active' : ''}}" data-mood-id="{{item.id}}" bindtap="onMoodSelect">{{item.label}}</button>
         </view>
         <text class="record-page__sub-label">感受有多明显（可选）</text>
         <view class="record-page__chips">
-          <button wx:for="{{intensityOptions}}" wx:key="id" class="record-page__chip {{draft.details.intensity === item.id ? 'record-page__chip--active' : ''}}" data-intensity="{{item.id}}" bindtap="onIntensitySelect">{{item.label}}</button>
+          <button wx:for="{{intensityOptions}}" wx:key="id" class="ui-action-button record-page__chip {{draft.details.intensity === item.id ? 'record-page__chip--active' : ''}}" data-intensity="{{item.id}}" bindtap="onIntensitySelect">{{item.label}}</button>
         </view>
       </view>
 
@@ -132,7 +132,7 @@
       </view>
       <text wx:if="{{inlineError}}" class="record-page__error" role="alert">{{inlineError}}</text>
       <view class="record-page__save-bar">
-        <button class="record-page__save" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSave">{{completionPending ? '重试更新安排状态' : (mode === 'edit' ? '保存修改' : '保存这条记录')}}</button>
+        <button class="ui-action-button record-page__save" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSave">{{completionPending ? '重试更新安排状态' : (mode === 'edit' ? '保存修改' : '保存这条记录')}}</button>
       </view>
     </block>
   </block>

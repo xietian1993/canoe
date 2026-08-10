@@ -40,7 +40,7 @@
     <block wx:else>
       <view class="record-page__selected-type reminder-page__selected-type">
         <text class="record-page__selected-label">安排类型：{{selectedTypeLabel}}</text>
-        <button wx:if="{{mode !== 'edit'}}" class="record-page__change" bindtap="onChangeType">换一种</button>
+        <button wx:if="{{mode !== 'edit'}}" class="ui-action-button record-page__change" bindtap="onChangeType">换一种</button>
       </view>
 
       <view class="record-page__card">
@@ -52,8 +52,8 @@
           <text class="record-page__catalog-title">{{item.title}}</text>
           <view class="record-page__chips">
             <block wx:for="{{item.items}}" wx:for-item="option" wx:key="itemId">
-              <button wx:if="{{!option.manual}}" class="record-page__chip {{draft.catalogItemId === option.itemId ? 'record-page__chip--active' : ''}}" data-item-id="{{option.itemId}}" data-label="{{option.label}}" bindtap="onCatalogSelect">{{option.label}}</button>
-              <button wx:else class="record-page__chip record-page__chip--manual" bindtap="onManualChoice">{{option.label}}</button>
+              <button wx:if="{{!option.manual}}" class="ui-action-button record-page__chip {{draft.catalogItemId === option.itemId ? 'record-page__chip--active' : ''}}" data-item-id="{{option.itemId}}" data-label="{{option.label}}" bindtap="onCatalogSelect">{{option.label}}</button>
+              <button wx:else class="ui-action-button record-page__chip record-page__chip--manual" bindtap="onManualChoice">{{option.label}}</button>
             </block>
           </view>
         </view>
@@ -101,7 +101,7 @@
 
       <text wx:if="{{inlineError}}" class="record-page__error" role="alert">{{inlineError}}</text>
       <view class="record-page__save-bar">
-        <button class="record-page__save reminder-page__save" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSave">{{mode === 'edit' ? '保存修改' : '保存未来安排'}}</button>
+        <button class="ui-action-button record-page__save reminder-page__save" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSave">{{mode === 'edit' ? '保存修改' : '保存未来安排'}}</button>
       </view>
     </block>
   </block>
