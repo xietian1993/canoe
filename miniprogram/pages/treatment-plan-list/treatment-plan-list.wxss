@@ -5,7 +5,7 @@
 .treatment-plan-list__eyebrow { color: #7c6d91; font-size: var(--font-22); letter-spacing: 2rpx; }
 .treatment-plan-list__title { margin-top: 12rpx; color: var(--ink); font-family: Georgia, "Songti SC", serif; font-size: var(--font-48); font-weight: 650; line-height: 1.28; }
 .treatment-plan-list__lead { margin-top: 16rpx; color: var(--muted-ink); font-size: var(--font-25); line-height: 1.7; }
-.treatment-plan-list__primary, .treatment-plan-list__secondary, .treatment-plan-list__action { min-height: var(--touch-target); box-sizing: border-box; padding: 17rpx 22rpx; border-radius: 24rpx; font-size: var(--font-24); font-weight: 600; line-height: 1.45; }
+.treatment-plan-list__primary, .treatment-plan-list__secondary, .treatment-plan-list__action { min-height: var(--touch-target); box-sizing: border-box; padding: 17rpx 22rpx; border-radius: 24rpx; font-size: var(--font-24); font-weight: 600; }
 .treatment-plan-list__primary { margin-top: 24rpx; background: #776990; color: #fff; }
 .treatment-plan-list__secondary { border: 1rpx solid #cec4d8; background: #fff; color: #685b78; }
 .treatment-plan-list__card, .treatment-plan-list__state { margin-top: 28rpx; padding: 28rpx; border: 1rpx solid #ddd3e2; border-radius: var(--radius-card); background: rgba(255,253,249,.92); box-shadow: 0 14rpx 34rpx rgba(80,67,90,.07); }
