@@ -11,6 +11,6 @@
   <view wx:else class="science-pack-page__state">
     <text class="science-pack-page__title">这篇内容暂时无法打开</text>
     <text class="science-pack-page__copy">可能是链接不完整，重新返回选择后还可以继续阅读其他内容。</text>
-    <button class="science-pack-page__back" bindtap="onBack">重新返回选择</button>
+    <button class="science-pack-page__back ui-action-button" bindtap="onBack">重新返回选择</button>
   </view>
 </view>

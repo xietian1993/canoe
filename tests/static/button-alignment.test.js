@@ -6,6 +6,16 @@ const { assertButtonsClassified } = require('../helpers/button-alignment-asserti
 
 const ROOT = path.resolve(__dirname, '../..')
 const stylePath = path.join(ROOT, 'miniprogram/styles/action-button.wxss')
+
+function findWxmlWithButtons(directory, files = []) {
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const target = path.join(directory, entry.name)
+    if (entry.isDirectory()) findWxmlWithButtons(target, files)
+    else if (entry.name.endsWith('.wxml') && fs.readFileSync(target, 'utf8').includes('<button')) files.push(target)
+  }
+  return files.sort()
+}
+
 const companionAndActionComponents = [
   'miniprogram/pages/companion/companion.wxml',
   'miniprogram/components/pet-avatar/pet-avatar.wxml',
@@ -53,6 +63,30 @@ const treatmentContentButtons = new Set([
   'treatment-plan-list__resume-option',
   'record-page__type'
 ])
+const awarenessAndScienceFiles = [
+  'miniprogram/subpackages/breast-awareness/pages/home/home.wxml',
+  'miniprogram/subpackages/science-check-waiting/pages/article/article.wxml',
+  'miniprogram/subpackages/science-diagnosis-understanding/pages/article/article.wxml',
+  'miniprogram/subpackages/science-treatment-planning/pages/article/article.wxml',
+  'miniprogram/subpackages/science-preoperative-treatment/pages/article/article.wxml',
+  'miniprogram/subpackages/science-surgery-recovery/pages/article/article.wxml',
+  'miniprogram/subpackages/science-radio-chemo-adjuvant/pages/article/article.wxml',
+  'miniprogram/subpackages/science-long-term-recovery/pages/article/article.wxml',
+  'miniprogram/subpackages/science-follow-up-life/pages/article/article.wxml'
+].map((file) => path.join(ROOT, file))
+const intentionallySpecializedComponents = [
+  'miniprogram/components/bottom-nav/bottom-nav.wxml',
+  'miniprogram/components/font-size-control/font-size-control.wxml',
+  'miniprogram/components/privacy-card/privacy-card.wxml',
+  'miniprogram/components/stage-path/stage-path.wxml'
+].map((file) => path.join(ROOT, file))
+const allPlannedButtonFiles = [
+  ...companionAndActionComponents,
+  ...corePageFiles,
+  ...treatmentPageFiles,
+  ...awarenessAndScienceFiles,
+  ...intentionallySpecializedComponents
+].sort()
 
 test('shared action button style centers a wrapping label without fixing its height', () => {
   const style = fs.readFileSync(stylePath, 'utf8')
@@ -120,4 +154,23 @@ test('core pages classify every native button', () => {
 
 test('treatment workflow classifies every native button', () => {
   assertButtonsClassified(treatmentPageFiles, treatmentContentButtons)
+})
+
+test('awareness and science packages classify every native button', () => {
+  assertButtonsClassified(awarenessAndScienceFiles, new Set(['awareness__article']))
+})
+
+test('every WXML file containing a button is covered by the alignment audit', () => {
+  const discovered = findWxmlWithButtons(path.join(ROOT, 'miniprogram'))
+  assert.deepEqual(discovered, allPlannedButtonFiles)
+})
+
+test('specialized components keep their deliberate content layouts', () => {
+  assertButtonsClassified(intentionallySpecializedComponents, new Set([
+    'bottom-nav__item',
+    'font-size-control__option',
+    'privacy-card__check',
+    'stage-path__node',
+    'stage-path__branch'
+  ]))
 })
