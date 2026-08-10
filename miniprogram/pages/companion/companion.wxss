@@ -43,6 +43,7 @@
 .companion__task-actions .companion__task-primary { border-color: #8e7aa3; background: #8e7aa3; color: #fff; }
 .companion__intents { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14rpx; margin-top: 20rpx; }
 .companion__intents button { min-height: 104rpx; padding: 18rpx; border: 1rpx solid #d5c8d9; border-radius: 24rpx; background: linear-gradient(145deg, #fffdf9, #f2ecf4); color: #62566a; font-size: var(--font-24); line-height: 1.45; }
+.companion__intents .ui-action-button { min-height: 104rpx; }
 .companion__feeling-heading { display: block; margin: 0 4rpx 14rpx; color: #8b788f; font-size: var(--font-22); letter-spacing: 2rpx; }
 .companion__feeling-heading--steady { margin-top: 24rpx; color: #71816b; }
 .companion__feelings { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14rpx; }
@@ -61,7 +62,7 @@
 .companion__state { padding: 44rpx 30rpx; border: 1rpx solid #d9cddd; background: #fffdf9; text-align: center; }
 .companion__state-title { color: #554a43; font-size: var(--font-31); font-weight: 600; }
 .companion__state-copy { margin-top: 14rpx; color: #766a62; font-size: var(--font-24); line-height: 1.6; }
-.companion__state-action { min-width: 220rpx; min-height: var(--touch-target); margin-top: 24rpx; border-radius: 99rpx; background: #8e7aa3; color: #fff; font-size: var(--font-25); line-height: var(--touch-target); }
+.companion__state-action { min-width: 220rpx; min-height: var(--touch-target); margin-top: 24rpx; border-radius: 99rpx; background: #8e7aa3; color: #fff; font-size: var(--font-25); }
 @media (max-width: 340px) {
   .companion { padding-left: 22rpx; padding-right: 22rpx; }
   .companion__task-actions { grid-template-columns: 1fr; }

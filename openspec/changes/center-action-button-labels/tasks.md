@@ -1,16 +1,16 @@
 ## 1. Shared style contract and static guardrails
 
-- [ ] 1.1 Create `miniprogram/styles/action-button.wxss` with the semantic `ui-action-button` flex-centering, touch-target, natural-line-height, symmetric-padding, and wrapping contract; do not add a fixed height or positional centering workaround.
-- [ ] 1.2 Import the shared style from `miniprogram/app.wxss` so main-package and subpackage pages receive the contract.
-- [ ] 1.3 Export the existing WXML tokenizer and add reusable static assertions that reject every unclassified native button while allowing only a finite explicit content-button exception set.
+- [x] 1.1 Create `miniprogram/styles/action-button.wxss` with the semantic `ui-action-button` flex-centering, touch-target, natural-line-height, symmetric-padding, and wrapping contract; do not add a fixed height or positional centering workaround.
+- [x] 1.2 Import the shared style from `miniprogram/app.wxss` so main-package and subpackage pages receive the contract.
+- [x] 1.3 Export the existing WXML tokenizer and add reusable static assertions that reject every unclassified native button while allowing only a finite explicit content-button exception set.
 - [ ] 1.4 Add static tests for the shared CSS declarations, the app import, full registered-WXML classification, and the companion screenshot-action regression set.
 
 ## 2. Companion and reusable components
 
-- [ ] 2.1 Apply `ui-action-button` to all companion state, gesture-confirmation, profile, pet-control, task, intent, and feeling actions; remove only local declarations that conflict with natural shared alignment.
-- [ ] 2.2 Apply the shared class and direct WXSS import to style-isolated pet-avatar, pet-speech-bubble, state-panel, science-article-view, and science-reader action controls, including retry, close, open-home, copy, playback, navigation, stop, and speed controls.
+- [x] 2.1 Apply `ui-action-button` to all companion state, gesture-confirmation, profile, pet-control, task, intent, and feeling actions; remove only local declarations that conflict with natural shared alignment.
+- [x] 2.2 Apply the shared class and direct WXSS import to style-isolated pet-avatar, pet-speech-bubble, state-panel, science-article-view, and science-reader action controls, including retry, close, open-home, copy, playback, navigation, stop, and speed controls.
 - [ ] 2.3 Audit bottom navigation, font-size controls, and other supporting shared components; classify every native button as shared action or explicit specialized exception.
-- [ ] 2.4 Run the focused companion/component/static test suites and correct classification or cascade failures.
+- [x] 2.4 Run the focused companion/component/static test suites and correct classification or cascade failures.
 
 ## 3. Core page packages
 

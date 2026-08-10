@@ -6,6 +6,14 @@ const { assertButtonsClassified } = require('../helpers/button-alignment-asserti
 
 const ROOT = path.resolve(__dirname, '../..')
 const stylePath = path.join(ROOT, 'miniprogram/styles/action-button.wxss')
+const companionAndActionComponents = [
+  'miniprogram/pages/companion/companion.wxml',
+  'miniprogram/components/pet-avatar/pet-avatar.wxml',
+  'miniprogram/components/pet-speech-bubble/pet-speech-bubble.wxml',
+  'miniprogram/components/science-article-view/science-article-view.wxml',
+  'miniprogram/components/science-reader/science-reader.wxml',
+  'miniprogram/components/state-panel/state-panel.wxml'
+].map((file) => path.join(ROOT, file))
 
 test('shared action button style centers a wrapping label without fixing its height', () => {
   const style = fs.readFileSync(stylePath, 'utf8')
@@ -34,4 +42,27 @@ test('button classifier rejects an unclassified native button', () => {
     () => assertButtonsClassified([fixture], new Set()),
     /unclassified button/
   )
+})
+
+test('companion and isolated action components classify every native button', () => {
+  assertButtonsClassified(companionAndActionComponents, new Set())
+})
+
+test('isolated action components import the shared alignment style', () => {
+  const styles = [
+    'miniprogram/components/pet-avatar/pet-avatar.wxss',
+    'miniprogram/components/pet-speech-bubble/pet-speech-bubble.wxss',
+    'miniprogram/components/science-article-view/science-article-view.wxss',
+    'miniprogram/components/science-reader/science-reader.wxss',
+    'miniprogram/components/state-panel/state-panel.wxss'
+  ]
+  for (const file of styles) {
+    const source = fs.readFileSync(path.join(ROOT, file), 'utf8')
+    assert.match(source, /@import\s+["']\.\.\/\.\.\/styles\/action-button\.wxss["'];/)
+  }
+})
+
+test('companion intent actions retain their larger page-specific minimum height', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'miniprogram/pages/companion/companion.wxss'), 'utf8')
+  assert.match(source, /\.companion__intents\s+\.ui-action-button\s*\{[^}]*min-height:\s*104rpx/s)
 })

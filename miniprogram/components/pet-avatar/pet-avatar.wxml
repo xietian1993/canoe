@@ -64,5 +64,5 @@
       <view class="pet-avatar__hit-zone pet-avatar__hit-zone--scarf" data-zone="scarf" bindtap="onZoneTap" />
     </block>
   </view>
-  <button wx:if="{{interactive && normalizedInteractionMode === 'journey' && openHomeVisible}}" class="pet-avatar__open-home" bindtap="onOpenHome">去小屋看看</button>
+  <button wx:if="{{interactive && normalizedInteractionMode === 'journey' && openHomeVisible}}" class="pet-avatar__open-home ui-action-button" bindtap="onOpenHome">去小屋看看</button>
 </view>

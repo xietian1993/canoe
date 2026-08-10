@@ -7,7 +7,7 @@
   <view wx:elif="{{viewState === 'error'}}" class="companion__state">
     <text class="companion__state-title">暂时没能打开小屋</text>
     <text class="companion__state-copy">{{errorMessage}}</text>
-    <button class="companion__state-action" bindtap="onRetry">重新加载</button>
+    <button class="companion__state-action ui-action-button" bindtap="onRetry">重新加载</button>
   </view>
 
   <block wx:else>
@@ -44,12 +44,12 @@
       <view wx:if="{{replyVisible && reply}}" class="companion__speech-reserve" aria-hidden="true"></view>
       <view wx:if="{{gestureHintVisible}}" class="companion__gesture-hint" role="status">
         <text>可以轻点头、身体或围巾，也可以轻轻滑动或长按陪伴。</text>
-        <button bindtap="onDismissGestureHint">知道了</button>
+        <button class="ui-action-button" bindtap="onDismissGestureHint">知道了</button>
       </view>
       <view class="companion__pet-controls {{replyVisible && reply ? 'companion__pet-controls--reply-visible' : ''}}" aria-label="与{{nickname}}互动">
-        <button class="companion__pet-control companion__pet-control--profile" bindtap="onPetProfile" aria-label="打开{{nickname}}的资料页">资料</button>
-        <button class="companion__pet-control" bindtap="onStrokePet">摸摸{{nickname}}</button>
-        <button class="companion__pet-control" bindtap="onQuietWithPet">陪我坐会儿</button>
+        <button class="companion__pet-control companion__pet-control--profile ui-action-button" bindtap="onPetProfile" aria-label="打开{{nickname}}的资料页">资料</button>
+        <button class="companion__pet-control ui-action-button" bindtap="onStrokePet">摸摸{{nickname}}</button>
+        <button class="companion__pet-control ui-action-button" bindtap="onQuietWithPet">陪我坐会儿</button>
       </view>
       <text wx:if="{{syncNotice}}" class="companion__sync-notice">{{syncNotice}}</text>
     </view>
@@ -75,9 +75,9 @@
         </view>
         <text wx:if="{{expandedTaskId === item.taskId}}" class="companion__prepare-copy">{{item.preparation}}</text>
         <view class="companion__task-actions">
-          <button data-task-id="{{item.taskId}}" bindtap="onPrepareTask">陪我准备</button>
-          <button data-task-id="{{item.taskId}}" bindtap="onSnoozeTask">稍后再看</button>
-          <button class="companion__task-primary" data-task-id="{{item.taskId}}" bindtap="onRecordTask">{{item.sourceKind === 'treatment-plan' ? '打开日历' : '去记录'}}</button>
+          <button class="ui-action-button" data-task-id="{{item.taskId}}" bindtap="onPrepareTask">陪我准备</button>
+          <button class="ui-action-button" data-task-id="{{item.taskId}}" bindtap="onSnoozeTask">稍后再看</button>
+          <button class="companion__task-primary ui-action-button" data-task-id="{{item.taskId}}" bindtap="onRecordTask">{{item.sourceKind === 'treatment-plan' ? '打开日历' : '去记录'}}</button>
         </view>
       </view>
     </view>
@@ -85,21 +85,21 @@
     <view class="companion__intent-section">
       <text class="companion__section-title">现在想让{{nickname}}陪你做什么？</text>
       <view class="companion__intents">
-        <button data-intent="today-plan" bindtap="onIntentSelect">看看今天安排</button>
-        <button data-intent="record-event" bindtap="onIntentSelect">记录刚刚发生的事</button>
-        <button data-intent="share-feeling" bindtap="onIntentSelect">说说现在的感受</button>
-        <button data-intent="quiet" bindtap="onIntentSelect">只想安静一下</button>
+        <button class="ui-action-button" data-intent="today-plan" bindtap="onIntentSelect">看看今天安排</button>
+        <button class="ui-action-button" data-intent="record-event" bindtap="onIntentSelect">记录刚刚发生的事</button>
+        <button class="ui-action-button" data-intent="share-feeling" bindtap="onIntentSelect">说说现在的感受</button>
+        <button class="ui-action-button" data-intent="quiet" bindtap="onIntentSelect">只想安静一下</button>
       </view>
     </view>
 
     <view wx:if="{{showFeelings}}" class="companion__feeling-section" role="radiogroup" aria-label="选择现在的感受">
       <text class="companion__feeling-heading">想被轻轻接住时</text>
       <view class="companion__feelings">
-        <button wx:for="{{tenderFeelings}}" wx:key="id" class="companion__feeling {{selectedFeelingId === item.id ? 'companion__feeling--active' : ''}}" data-feeling-id="{{item.id}}" bindtap="onFeelingSelect" aria-checked="{{selectedFeelingId === item.id}}">{{item.label}}</button>
+        <button wx:for="{{tenderFeelings}}" wx:key="id" class="companion__feeling ui-action-button {{selectedFeelingId === item.id ? 'companion__feeling--active' : ''}}" data-feeling-id="{{item.id}}" bindtap="onFeelingSelect" aria-checked="{{selectedFeelingId === item.id}}">{{item.label}}</button>
       </view>
       <text class="companion__feeling-heading companion__feeling-heading--steady">此刻有一点安稳时</text>
       <view class="companion__feelings">
-        <button wx:for="{{steadyFeelings}}" wx:key="id" class="companion__feeling companion__feeling--steady {{selectedFeelingId === item.id ? 'companion__feeling--steady-active' : ''}}" data-feeling-id="{{item.id}}" bindtap="onFeelingSelect" aria-checked="{{selectedFeelingId === item.id}}">{{item.label}}</button>
+        <button wx:for="{{steadyFeelings}}" wx:key="id" class="companion__feeling companion__feeling--steady ui-action-button {{selectedFeelingId === item.id ? 'companion__feeling--steady-active' : ''}}" data-feeling-id="{{item.id}}" bindtap="onFeelingSelect" aria-checked="{{selectedFeelingId === item.id}}">{{item.label}}</button>
       </view>
       <view class="companion__care-copy">
         <text class="companion__care-title">{{care.guidanceTitle}}</text>

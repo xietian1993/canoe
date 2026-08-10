@@ -452,7 +452,7 @@ test('layered pet avatar exposes existing calm motions plus bounded treatment ce
   assert.match(markup, /bindtouchend="onTouchEnd"/)
   assert.match(markup, /pet-avatar--run-\{\{motionRunClass\}\}/)
   assert.match(markup, /id="pet-avatar-reaction"[^>]*data-animation-root="pet-avatar-reaction"[^>]*bindanimationend="onMotionEnd"/s)
-  assert.match(markup, /wx:if="\{\{interactive && normalizedInteractionMode === 'journey' && openHomeVisible\}\}"[^>]*class="pet-avatar__open-home"[^>]*bindtap="onOpenHome"[^>]*>\s*去小屋看看\s*<\/button>/s)
+  assert.match(markup, /wx:if="\{\{interactive && normalizedInteractionMode === 'journey' && openHomeVisible\}\}"[^>]*class="[^"]*\bpet-avatar__open-home\b[^"]*"[^>]*bindtap="onOpenHome"[^>]*>\s*去小屋看看\s*<\/button>/s)
   assert.doesNotMatch(markup, /catchtouchmove|canvas/i)
   assert.doesNotMatch(markup, /\.includes\s*\(/, 'WXML expressions must not call Array.prototype methods')
   assert.doesNotMatch(style, /:not\s*\(/, 'WXSS motion selectors must remain class-only')

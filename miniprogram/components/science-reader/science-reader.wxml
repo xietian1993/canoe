@@ -5,7 +5,7 @@
       <text class="science-reader__title">听这篇科普</text>
       <text class="science-reader__copy">从标题开始逐段朗读，离开页面会自动暂停。</text>
     </view>
-    <button class="science-reader__primary" bindtap="onPrimaryTap">{{status === 'playing' || status === 'loading' ? '暂停' : (status === 'paused' ? '继续播放' : '播放阅读')}}</button>
+    <button class="science-reader__primary ui-action-button" bindtap="onPrimaryTap">{{status === 'playing' || status === 'loading' ? '暂停' : (status === 'paused' ? '继续播放' : '播放阅读')}}</button>
   </view>
 
   <view wx:else class="science-reader__intro science-reader__intro--unavailable">
@@ -14,21 +14,21 @@
       <text class="science-reader__title">朗读功能准备中</text>
       <text class="science-reader__copy">当前版本暂未开放语音朗读，文字内容仍可正常阅读。</text>
     </view>
-    <button class="science-reader__primary science-reader__primary--disabled" disabled="{{true}}">暂未开放</button>
+    <button class="science-reader__primary science-reader__primary--disabled ui-action-button" disabled="{{true}}">暂未开放</button>
   </view>
 
   <view wx:if="{{available && expanded}}" class="science-reader__controls">
     <text wx:if="{{total}}" class="science-reader__progress">第 {{currentNumber}} / {{total}} 段</text>
     <text wx:if="{{message}}" class="science-reader__message">{{message}}</text>
     <view class="science-reader__row">
-      <button bindtap="onPrevious" disabled="{{!total || currentIndex === 0}}">上一段</button>
-      <button bindtap="onStop" disabled="{{!total}}">停止</button>
-      <button bindtap="onNext" disabled="{{!total || currentNumber === total}}">下一段</button>
+      <button class="ui-action-button" bindtap="onPrevious" disabled="{{!total || currentIndex === 0}}">上一段</button>
+      <button class="ui-action-button" bindtap="onStop" disabled="{{!total}}">停止</button>
+      <button class="ui-action-button" bindtap="onNext" disabled="{{!total || currentNumber === total}}">下一段</button>
     </view>
     <view class="science-reader__rates" aria-label="朗读速度">
-      <button data-rate="0.8" bindtap="onRate" class="{{playbackRate === 0.8 ? 'is-active' : ''}}">0.8×</button>
-      <button data-rate="1" bindtap="onRate" class="{{playbackRate === 1 ? 'is-active' : ''}}">1.0×</button>
-      <button data-rate="1.2" bindtap="onRate" class="{{playbackRate === 1.2 ? 'is-active' : ''}}">1.2×</button>
+      <button data-rate="0.8" bindtap="onRate" class="ui-action-button {{playbackRate === 0.8 ? 'is-active' : ''}}">0.8×</button>
+      <button data-rate="1" bindtap="onRate" class="ui-action-button {{playbackRate === 1 ? 'is-active' : ''}}">1.0×</button>
+      <button data-rate="1.2" bindtap="onRate" class="ui-action-button {{playbackRate === 1.2 ? 'is-active' : ''}}">1.2×</button>
     </view>
   </view>
 </view>

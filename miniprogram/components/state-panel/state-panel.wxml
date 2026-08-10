@@ -2,5 +2,5 @@
   <view class="state-panel__halo"></view>
   <text class="state-panel__title">{{title}}</text>
   <text class="state-panel__description">{{description}}</text>
-  <button wx:if="{{mode === 'error'}}" class="state-panel__retry" bindtap="onRetry">重新加载</button>
+  <button wx:if="{{mode === 'error'}}" class="state-panel__retry ui-action-button" bindtap="onRetry">重新加载</button>
 </view>
