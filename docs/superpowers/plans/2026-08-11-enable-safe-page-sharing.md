@@ -4,7 +4,7 @@
 
 **Goal:** Enable privacy-safe friend forwarding and built-in copy-link support on every registered Mini Program page while limiting timeline sharing to packaged public science articles.
 
-**Architecture:** A focused \`page-sharing\` service builds closed, allowlisted payloads and wraps page definitions without reading repositories or arbitrary local data. The existing universal font-size page shell composes the sharing wrapper, giving all registered pages a safe generic policy; public science article definitions override it with validated article-aware friend and timeline handlers.
+**Architecture:** A focused \`page-sharing\` service builds closed, allowlisted payloads and wraps page definitions without reading repositories or arbitrary local data. The existing universal font-size page shell gives every registered page a safe generic policy; public science definitions declare \`sharePublicScience: true\`. A readable authority deterministically generates the compact runtime required by the main-package budget.
 
 **Tech Stack:** WeChat Mini Program JavaScript lifecycle APIs, CommonJS modules, Node.js \`node:test\`, OpenSpec, existing release verifier.
 
@@ -20,18 +20,24 @@
 - Preserve \`project.config.json\` as an unrelated user/Developer Tools change and do not stage it.
 - Keep the main package within the repository's existing 1.8 MiB release budget.
 
+**Package-budget adaptation:** The first readable runtime exceeded the release gate. The final implementation therefore keeps readable policy code under \`sources/\`, generates \`miniprogram/services/page-sharing.js\` with the locked Terser version, and uses \`sharePublicScience: true\` instead of duplicating article handlers. The behavior and privacy contract are unchanged.
+
 ---
 
 ### Task 1: Safe sharing policy and universal composition
 
 **Files:**
-- Create: \`miniprogram/services/page-sharing.js\`
+- Create: \`sources/miniprogram/services/page-sharing.js\`
+- Generate: \`miniprogram/services/page-sharing.js\`
+- Create: \`scripts/build-page-sharing.js\`
+- Modify: \`package.json\`
 - Modify: \`miniprogram/services/with-font-size-preference.js\`
 - Create: \`tests/services/page-sharing.test.js\`
+- Create: \`tests/static/page-sharing-build.test.js\`
 - Modify: \`tests/services/with-font-size-preference.test.js\`
 
 **Interfaces:**
-- Produces: \`GENERIC_SHARE_TITLE\`, \`GENERIC_SHARE_PATH\`, \`SAFE_SHARE_IMAGE\`, \`buildGenericFriendShare()\`, \`buildArticleFriendShare(article, route)\`, \`buildArticleTimelineShare(article)\`, and \`withSafePageSharing(definition, dependencies)\`.
+- Produces: \`withSafePageSharing(definition, dependencies)\` and the \`sharePublicScience: true\` classification contract.
 - \`withSafePageSharing\` consumes only an existing page definition and optional \`getWxApi\`; it never consumes repositories or page data.
 
 - [ ] **Step 1: Write the failing generic payload and validation tests**
@@ -160,15 +166,14 @@ Do not add \`project.config.json\`.
 - Create: \`tests/pages/science-pack-sharing.test.js\`
 
 **Interfaces:**
-- Consumes the three article/generic builders from Task 1.
-- Consumes \`getScienceArticleRoute(articleId)\` as the canonical packaged route.
-- Produces page-level \`onShareAppMessage\` and \`onShareTimeline\` handlers for all nine public article registrations.
+- Consumes the \`sharePublicScience: true\` contract from Task 1.
+- Produces wrapper-derived \`onShareAppMessage\` and \`onShareTimeline\` handlers for all nine public article registrations.
 
 - [ ] **Step 1: Write failing main-article handler tests**
 
 \`\`\`js
 test('shares the current published article to friends and timeline', () => {
-  const definition = createScienceArticlePageDefinition()
+  const definition = withFontSizePreference(createScienceArticlePageDefinition())
   const page = {
     data: resolveScienceArticle({ articleId: 'dense-breasts-imaging' })
   }
@@ -183,7 +188,7 @@ test('shares the current published article to friends and timeline', () => {
 })
 
 test('not-found articles never echo an untrusted identifier', () => {
-  const definition = createScienceArticlePageDefinition()
+  const definition = withFontSizePreference(createScienceArticlePageDefinition())
   const page = { data: resolveScienceArticle({ articleId: '../private' }) }
   assert.equal(
     definition.onShareAppMessage.call(page).path,
@@ -203,25 +208,13 @@ Run: \`node --test tests/pages/science-article-page.test.js tests/pages/science-
 
 Expected: FAIL because article share handlers do not exist.
 
-- [ ] **Step 4: Implement article-aware handlers**
+- [ ] **Step 4: Classify the packaged article definitions**
 
 \`\`\`js
-onShareAppMessage() {
-  const article = this && this.data &&
-    this.data.viewState === 'ready' ? this.data.article : null
-  return buildArticleFriendShare(
-    article,
-    article ? getScienceArticleRoute(article.articleId) : ''
-  )
-},
-onShareTimeline() {
-  const article = this && this.data &&
-    this.data.viewState === 'ready' ? this.data.article : null
-  return buildArticleTimelineShare(article)
-}
+sharePublicScience: true
 \`\`\`
 
-The stage-pack factory additionally requires \`article.stageId === stageId\`.
+The existing packaged article resolvers leave \`data.article\` null for malformed, unknown, or stage-mismatched identifiers before the wrapper builds a payload.
 
 - [ ] **Step 5: Run page and service tests**
 
@@ -289,6 +282,8 @@ Expected: PASS with all 27 registered pages covered and exactly nine public time
 \`\`\`bash
 npm test
 npm run verify
+npm run build:sharing
+git diff --exit-code -- miniprogram/services/page-sharing.js
 npm run build:journey
 git diff --exit-code -- miniprogram/pages/journey/journey.js
 npm run build:companion

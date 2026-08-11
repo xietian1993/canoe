@@ -2,6 +2,7 @@
   "name": "canoe-miniprogram",
   "private": true,
   "scripts": {
+    "build:sharing": "node scripts/build-page-sharing.js",
     "build:companion": "node scripts/build-companion-page.js",
     "build:journey": "node scripts/build-journey-page.js",
     "test": "node --test",

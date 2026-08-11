@@ -2,6 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const { withFontSizePreference } = require('../../miniprogram/services/with-font-size-preference')
 const {
   decodeArticleId,
   resolveScienceArticle,
@@ -49,7 +50,7 @@ test('returns a recoverable state for unknown or malformed ids', () => {
 })
 
 test('shares the current published article to friends and timeline', () => {
-  const definition = createScienceArticlePageDefinition()
+  const definition = withFontSizePreference(createScienceArticlePageDefinition())
   const page = { data: resolveScienceArticle({ articleId: 'dense-breasts-imaging' }) }
   const friend = definition.onShareAppMessage.call(page)
   const timeline = definition.onShareTimeline.call(page)
@@ -64,7 +65,7 @@ test('shares the current published article to friends and timeline', () => {
 })
 
 test('not-found articles fall back without echoing an untrusted identifier', () => {
-  const definition = createScienceArticlePageDefinition()
+  const definition = withFontSizePreference(createScienceArticlePageDefinition())
   const page = { data: resolveScienceArticle({ articleId: '../private' }) }
   assert.deepEqual(definition.onShareAppMessage.call(page), {
     title: '轻舟陪伴｜乳腺健康记录与温和科普',

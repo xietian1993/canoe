@@ -1,8 +1,7 @@
 const { withFontSizePreference } = require('../../services/with-font-size-preference')
-const { buildArticleFriendShare, buildArticleTimelineShare } = require('../../services/page-sharing')
 const { STAGES } = require('../../domain/stages')
 const { getScienceArticle } = require('../../content/science/index')
-const { getScienceArticleRoute, getScienceIllustration } = require('../../content/science/science-illustrations')
+const { getScienceIllustration } = require('../../content/science/science-illustrations')
 const { EXTENDED_READING, FULL_DISCLAIMER } = require('../../content/science/science-sources')
 
 function decodeArticleId(value) {
@@ -36,14 +35,7 @@ function createScienceArticlePageDefinition(dependencies = {}) {
   return {
     data: { viewState: 'loading', article: null, stage: null, illustration: null, disclaimer: FULL_DISCLAIMER, extendedReading: EXTENDED_READING },
     onLoad(options) { this.setData(resolveScienceArticle(options)) },
-    onShareAppMessage() {
-      const article = this && this.data && this.data.viewState === 'ready' ? this.data.article : null
-      return buildArticleFriendShare(article, article ? getScienceArticleRoute(article.articleId) : '')
-    },
-    onShareTimeline() {
-      const article = this && this.data && this.data.viewState === 'ready' ? this.data.article : null
-      return buildArticleTimelineShare(article)
-    },
+    sharePublicScience: true,
     onBack() { navigateBack() },
     async copySourceUrl(event) {
       const sourceId = event && event.currentTarget && event.currentTarget.dataset.sourceId

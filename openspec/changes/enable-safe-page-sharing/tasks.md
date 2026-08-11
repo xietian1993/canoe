@@ -11,6 +11,6 @@
 
 ## 3. Coverage and release verification
 
-- [ ] 3.1 Add a static test that covers every `app.json` page and allowlists timeline sharing to the nine public science article registrations.
-- [ ] 3.2 Run focused tests, full Node tests, `npm run verify`, strict OpenSpec validation, generated-runtime checks, package budget verification, and `git diff --check`.
+- [x] 3.1 Add a static test that covers every `app.json` page and allowlists timeline sharing to the nine public science article registrations.
+- [x] 3.2 Run focused tests, full Node tests, `npm run verify`, strict OpenSpec validation, generated-runtime checks, package budget verification, and `git diff --check`.
 - [ ] 3.3 Compile the Mini Program in WeChat Developer Tools and verify friend sharing, built-in copy link, article timeline sharing, and non-public timeline exclusion.

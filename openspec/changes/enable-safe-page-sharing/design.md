@@ -26,7 +26,7 @@ WeChat friend sharing is page-lifecycle based. Timeline sharing is additionally 
 
 ### Central policy module with the existing page shell as the composition point
 
-Add `services/page-sharing.js` to own constants, payload construction, lifecycle composition, and WeChat menu calls. `withFontSizePreference` will compose the page definition through this module, which ensures every currently registered page receives the generic friend-share policy without editing 27 registrations. The sharing module remains independently testable and the font-size wrapper only acts as the already-universal page-shell integration point.
+Add `services/page-sharing.js` to own payload construction, lifecycle composition, and WeChat menu calls. `withFontSizePreference` composes the page definition through this module, which ensures every currently registered page receives the generic friend-share policy without editing 27 registrations. The readable authority lives under `sources/miniprogram/services` and produces a deterministic minified runtime so the feature remains inside the existing main-package budget.
 
 Alternative considered: add duplicate handlers to every page. Rejected because it creates drift across 27 pages and makes future page registration easy to miss. Alternative considered: monkey-patch the global `Page` constructor in `app.js`. Rejected because the behavior would be implicit, fragile under initialization order, and difficult to test.
 
@@ -36,13 +36,13 @@ The default `onShareAppMessage` returns a fixed public title, `/pages/onboarding
 
 The wrapper calls `wx.showShareMenu` on page show with `shareAppMessage`. It preserves and delegates to existing `onShow` behavior. API absence or failure is non-blocking because lifecycle handlers remain the source of share capability.
 
-### Explicit public-article override
+### Explicit public-article classification
 
-The main science article definition and shared subpackage article factory define article-aware handlers using pure helpers from the sharing module. A valid loaded article returns its title, canonical article route, encoded `articleId`, and the fixed safe image. `onShareTimeline` returns the title, encoded article query, and safe image; it does not attempt to customize a path because WeChat does not support that field for timeline sharing.
+The main science article definition and shared subpackage article factory declare `sharePublicScience: true`. The centralized wrapper then reads only their packaged `data.article` value and supplies article-aware handlers. A valid loaded article returns its title, canonical packaged route, validated `articleId`, and the fixed safe image. `onShareTimeline` returns the title, article query, and safe image; it does not attempt to customize a path because WeChat does not support that field for timeline sharing.
 
 If an article is absent, invalid, or not in `ready` state, both builders fall back safely: friend sharing uses the generic public entry, and timeline sharing returns a generic public-science title with no article query. No raw route/query value is accepted without article lookup and the existing article-ID validation.
 
-Public article pages request both `shareAppMessage` and `shareTimeline`. All other pages omit `onShareTimeline` and request only friend sharing.
+Public article pages request both `shareAppMessage` and `shareTimeline`. All other pages omit the public-science classification and `onShareTimeline`, and request only friend sharing.
 
 ### Static route coverage and privacy boundary
 
@@ -61,8 +61,8 @@ The share payload contract allows only `title`, `path` or `query`, and `imageUrl
 ## Migration Plan
 
 1. Add failing unit/static tests for payload safety, lifecycle preservation, route coverage, and timeline allowlisting.
-2. Add the centralized sharing service and compose it through the universal page wrapper.
-3. Add article-aware handlers to the main and subpackage science article factories.
+2. Add the centralized sharing service, its deterministic package-budget build, and compose it through the universal page wrapper.
+3. Classify the main and subpackage science article factories as packaged public content.
 4. Regenerate the journey and companion runtimes only if their readable authorities change; this design should avoid changing them.
 5. Run all Node tests, strict OpenSpec validation, release verification, package budget checks, and WeChat Developer Tools compilation.
 6. Roll back by reverting the sharing service, wrapper composition, and article overrides; no stored data or schema migration is involved.
