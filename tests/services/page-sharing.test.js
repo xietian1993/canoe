@@ -37,6 +37,21 @@ test('wrapper requests both share menus and gives generic pages a private-data-f
   assert.doesNotMatch(JSON.stringify(definition.onShareTimeline.call(context)), /private|evt_1|secret/)
 })
 
+test('generic timeline sharing never reads its page context', () => {
+  const context = new Proxy({}, {
+    get() {
+      throw new Error('generic timeline sharing must not read page context')
+    }
+  })
+  const definition = withSafePageSharing({})
+
+  assert.deepEqual(definition.onShareTimeline.call(context), {
+    title: '轻舟陪伴｜乳腺健康记录与温和科普',
+    query: '',
+    imageUrl: '/assets/companion/companion-neutral.png'
+  })
+})
+
 test('wrapper derives both article shares from packaged public-article metadata', () => {
   const article = {
     articleId: 'dense-breasts-imaging',

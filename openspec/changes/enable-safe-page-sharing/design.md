@@ -71,4 +71,4 @@ The share payload contract allows only `title`, `path` or `query`, and `imageUrl
 
 ## Open Questions
 
-None. The user selected fixed existing artwork, generic safe routing for non-public pages, friend sharing on all pages, and timeline sharing only for public science articles.
+None. The user selected fixed existing artwork, generic safe routing for non-public pages, friend and privacy-safe generic timeline sharing on all pages, with article-aware timeline payloads limited to public science articles.

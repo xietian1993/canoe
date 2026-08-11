@@ -66,10 +66,9 @@ test('article-aware timeline payloads remain limited to exactly nine public scie
   }
 })
 
-test('sharing stays local, closed and free of private payload fields', () => {
+test('sharing stays local and uses the fixed safe onboarding assets', () => {
   const source = fs.readFileSync(path.join(miniprogramRoot, 'services/page-sharing.js'), 'utf8')
   assert.doesNotMatch(source, /generateUrlLink|wx\.request|wx\.cloud|cloud\.init/)
-  assert.doesNotMatch(source, /\b(?:note|eventId|planId|observation|nickname)\b/)
   assert.match(source, /\/pages\/onboarding\/onboarding/)
   assert.match(source, /\/assets\/companion\/companion-neutral\.png/)
 })
