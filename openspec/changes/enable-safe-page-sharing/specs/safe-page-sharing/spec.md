@@ -22,16 +22,20 @@ The Mini Program SHALL share a validated, successfully loaded science article us
 - **WHEN** the article identifier is malformed, unknown, stage-mismatched, or the article page is not ready
 - **THEN** the share payload falls back to the generic public onboarding entry without the untrusted identifier
 
-### Requirement: Timeline sharing is limited to public science articles
-The Mini Program SHALL expose `onShareTimeline` only on the main science article page and the eight stage science article subpackage pages. It MUST NOT expose timeline sharing on any page that renders local or interactive user state.
+### Requirement: Every registered page supports privacy-safe timeline sharing
+The Mini Program SHALL expose `onShareTimeline` on every page registered in `app.json`. A non-article page MUST return only a fixed public title, an empty query, and the approved packaged Xiaozhou image, and MUST NOT derive its payload from page data or local storage.
 
 #### Scenario: Valid science article is shared to timeline
 - **WHEN** a ready public science article is shared to the WeChat timeline
 - **THEN** the payload contains the article title, an encoded `articleId` query, and the approved packaged Xiaozhou image
 
-#### Scenario: User opens a non-public page menu
+#### Scenario: User shares a non-public page to timeline
 - **WHEN** the current page is not a public science article page
-- **THEN** the page requests friend sharing only and does not register a timeline lifecycle handler
+- **THEN** the page requests timeline sharing and returns the fixed generic payload without local health, treatment, awareness, profile, pet, note, identifier, form, or route-state data
+
+#### Scenario: Recipient opens a generic timeline share
+- **WHEN** WeChat opens the shared current route without the recipient having its required local context
+- **THEN** the page's existing route guard or safe empty state handles the visit without receiving any sharer-specific data
 
 ### Requirement: Sharing preserves page lifecycle behavior
 The sharing composition SHALL delegate existing `onLoad`, `onShow`, and other page callbacks without changing their arguments, return values, or `this` binding. Menu API failures MUST be non-blocking.
@@ -48,7 +52,7 @@ The Mini Program SHALL rely on WeChat's client-provided page link entry after fr
 - **THEN** no URL Link secret, backend endpoint, cloud environment, or network request is introduced
 
 ### Requirement: Registered page coverage is enforced
-Automated verification SHALL classify every page and subpackage page registered in `app.json`, and SHALL fail when a registered page bypasses the universal sharing composition or when a non-public page gains timeline sharing.
+Automated verification SHALL classify every page and subpackage page registered in `app.json`, and SHALL fail when a registered page bypasses the universal sharing composition or when a non-article page derives a timeline payload from page data.
 
 #### Scenario: A new page is registered without sharing classification
 - **WHEN** `app.json` contains a new page whose JavaScript entry does not use the universal page shell

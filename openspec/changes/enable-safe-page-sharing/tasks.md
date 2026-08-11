@@ -11,6 +11,13 @@
 
 ## 3. Coverage and release verification
 
-- [x] 3.1 Add a static test that covers every `app.json` page and allowlists timeline sharing to the nine public science article registrations.
+- [x] 3.1 Add a static test that covers every `app.json` page and identifies the nine public science article registrations.
 - [x] 3.2 Run focused tests, full Node tests, `npm run verify`, strict OpenSpec validation, generated-runtime checks, package budget verification, and `git diff --check`.
-- [ ] 3.3 Compile the Mini Program in WeChat Developer Tools and verify friend sharing, built-in copy link, article timeline sharing, and non-public timeline exclusion.
+- [ ] 3.3 Compile the Mini Program in WeChat Developer Tools and verify friend sharing, built-in copy link, article timeline sharing, and generic timeline sharing.
+
+## 4. Universal timeline follow-up
+
+- [ ] 4.1 Add failing unit and static tests proving generic pages request and expose privacy-safe timeline sharing.
+- [ ] 4.2 Implement the universal generic timeline payload while preserving article-aware timeline payloads.
+- [ ] 4.3 Regenerate the packaged sharing runtime and run focused, full, package-budget, deterministic-build, and strict OpenSpec verification.
+- [ ] 4.4 Upload a new development version and verify the current iOS WeChat menu on a generic page.
