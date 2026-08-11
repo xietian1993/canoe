@@ -10,6 +10,14 @@ function genericShare() {
   }
 }
 
+function genericTimelineShare() {
+  return {
+    title: '轻舟陪伴｜乳腺健康记录与温和科普',
+    query: '',
+    imageUrl: SHARE_IMAGE
+  }
+}
+
 function shareArticle(page, timeline) {
   let article = page?.data?.article
   if (!article || !validId(article.articleId) || !validId(article.stageId) || typeof article.title !== 'string' || !article.title.trim()) article = null
@@ -33,25 +41,20 @@ function withSafePageSharing(definition = {}, dependencies = {}) {
   const getWxApi = dependencies.getWxApi || (() => wx)
   const originalOnShow = definition.onShow
   const publicScience = definition.sharePublicScience === true
-  const timelineHandler = publicScience && function onShareTimeline() {
-    return shareArticle(this, true)
-  }
   return {
     ...definition,
     onShow(...args) {
       try {
-        getWxApi().showShareMenu({
-          menus: timelineHandler
-            ? ['shareAppMessage', 'shareTimeline']
-            : ['shareAppMessage']
-        })
+        getWxApi().showShareMenu({ menus: ['shareAppMessage', 'shareTimeline'] })
       } catch (error) {}
       return originalOnShow && originalOnShow.apply(this, args)
     },
     onShareAppMessage: publicScience
       ? function onShareAppMessage() { return shareArticle(this, false) }
       : genericShare,
-    ...(timelineHandler ? { onShareTimeline: timelineHandler } : {})
+    onShareTimeline: publicScience
+      ? function onShareTimeline() { return shareArticle(this, true) }
+      : genericTimelineShare
   }
 }
 

@@ -13,9 +13,9 @@ test('generic shares use a fixed public payload and ignore private input', () =>
   assert.doesNotMatch(JSON.stringify(payload), /private|evt_1|secret/)
 })
 
-test('wrapper requests the friend menu and preserves the original onShow contract', () => {
+test('wrapper requests both share menus and gives generic pages a private-data-free timeline payload', () => {
   const calls = []
-  const context = { marker: 'page' }
+  const context = { marker: 'page', data: { note: 'private', eventId: 'evt_1', nickname: 'secret' } }
   const definition = withSafePageSharing({
     onShow(value) {
       calls.push(['original', this.marker, value])
@@ -26,11 +26,15 @@ test('wrapper requests the friend menu and preserves the original onShow contrac
   })
   assert.equal(definition.onShow.call(context, 'argument'), 'shown')
   assert.deepEqual(calls, [
-    ['menu', { menus: ['shareAppMessage'] }],
+    ['menu', { menus: ['shareAppMessage', 'shareTimeline'] }],
     ['original', 'page', 'argument']
   ])
-  assert.equal(definition.onShareAppMessage.call({ data: { note: 'private' } }).path, '/pages/onboarding/onboarding')
-  assert.equal(Object.hasOwn(definition, 'onShareTimeline'), false)
+  assert.deepEqual(definition.onShareTimeline.call(context), {
+    title: '轻舟陪伴｜乳腺健康记录与温和科普',
+    query: '',
+    imageUrl: '/assets/companion/companion-neutral.png'
+  })
+  assert.doesNotMatch(JSON.stringify(definition.onShareTimeline.call(context)), /private|evt_1|secret/)
 })
 
 test('wrapper derives both article shares from packaged public-article metadata', () => {

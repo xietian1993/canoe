@@ -31,7 +31,7 @@ test('wraps page lifecycle without hiding the original handlers', () => {
   assert.deepEqual(calls, [['load', 'one'], ['show']])
 })
 
-test('universal page shell adds safe friend sharing and preserves onShow once', () => {
+test('universal page shell adds safe sharing menus and preserves onShow once', () => {
   const calls = []
   const definition = withFontSizePreference({
     onShow(value) {
@@ -48,7 +48,7 @@ test('universal page shell adds safe friend sharing and preserves onShow once', 
   const page = pageFor(definition)
   assert.equal(definition.onShow.call(page, 'argument'), 'visible')
   assert.deepEqual(calls, [
-    ['menu', { menus: ['shareAppMessage'] }],
+    ['menu', { menus: ['shareAppMessage', 'shareTimeline'] }],
     ['show', 'argument']
   ])
   assert.deepEqual(definition.onShareAppMessage(), {
