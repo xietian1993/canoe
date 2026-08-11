@@ -21,7 +21,7 @@ function registeredPages() {
   return main.concat(packs)
 }
 
-test('all registered pages receive the universal friend-share policy', () => {
+test('all registered pages receive universal friend and timeline sharing', () => {
   const pages = registeredPages()
   assert.equal(pages.length, 27)
   for (const page of pages) {
@@ -30,10 +30,14 @@ test('all registered pages receive the universal friend-share policy', () => {
     assert.match(source, /withFontSizePreference\(/, page.route)
   }
   const wrapperSource = fs.readFileSync(path.join(miniprogramRoot, 'services/with-font-size-preference.js'), 'utf8')
+  const sharingSource = fs.readFileSync(path.join(miniprogramRoot, 'services/page-sharing.js'), 'utf8')
   assert.match(wrapperSource, /withSafePageSharing\(/)
+  assert.match(sharingSource, /onShareAppMessage/)
+  assert.match(sharingSource, /onShareTimeline/)
+  assert.match(sharingSource, /shareAppMessage.{0,80}shareTimeline/)
 })
 
-test('timeline sharing is allowlisted to exactly nine public science article registrations', () => {
+test('article-aware timeline payloads remain limited to exactly nine public science registrations', () => {
   const pages = registeredPages()
   const publicRoutes = pages.filter((page) => page.kind === 'public-science').map((page) => page.route)
   assert.deepEqual(publicRoutes, [
