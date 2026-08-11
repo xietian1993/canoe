@@ -4,6 +4,7 @@ const {
   readFontSizePreference,
   writeFontSizePreference
 } = require('./font-size-preference')
+const { withSafePageSharing } = require('./page-sharing')
 
 function fontSizePatch(level) {
   return { fontSizeLevel: level, fontSizeClass: fontSizeClassFor(level) }
@@ -20,7 +21,8 @@ function syncFontSizeToPageStack(level, pages) {
   return updated
 }
 
-function withFontSizePreference(definition = {}, dependencies = {}) {
+function withFontSizePreference(input = {}, dependencies = {}) {
+  const definition = withSafePageSharing(input, { getWxApi: dependencies.getWxApi })
   const getWxApi = typeof dependencies.getWxApi === 'function'
     ? dependencies.getWxApi
     : () => (typeof wx !== 'undefined' ? wx : null)

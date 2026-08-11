@@ -31,6 +31,33 @@ test('wraps page lifecycle without hiding the original handlers', () => {
   assert.deepEqual(calls, [['load', 'one'], ['show']])
 })
 
+test('universal page shell adds safe friend sharing and preserves onShow once', () => {
+  const calls = []
+  const definition = withFontSizePreference({
+    onShow(value) {
+      calls.push(['show', value])
+      return 'visible'
+    }
+  }, {
+    getWxApi: () => ({
+      getStorageSync: () => 'standard',
+      showShareMenu: (options) => calls.push(['menu', options])
+    }),
+    getCurrentPages: () => []
+  })
+  const page = pageFor(definition)
+  assert.equal(definition.onShow.call(page, 'argument'), 'visible')
+  assert.deepEqual(calls, [
+    ['menu', { menus: ['shareAppMessage'] }],
+    ['show', 'argument']
+  ])
+  assert.deepEqual(definition.onShareAppMessage(), {
+    title: '轻舟陪伴｜乳腺健康记录与温和科普',
+    path: '/pages/onboarding/onboarding',
+    imageUrl: '/assets/companion/companion-neutral.png'
+  })
+})
+
 test('changes every live page immediately and persists the validated level', () => {
   const writes = []
   const stack = [{ data: {}, setData(patch) { Object.assign(this.data, patch) } }, { data: {}, setData(patch) { Object.assign(this.data, patch) } }]

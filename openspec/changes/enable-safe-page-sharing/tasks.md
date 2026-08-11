@@ -1,8 +1,8 @@
 ## 1. Safe share policy
 
-- [ ] 1.1 Add failing unit tests for generic payload safety, article payload validation, menu selection, and lifecycle preservation.
-- [ ] 1.2 Implement the pure share payload builders and page-definition wrapper using the fixed Xiaozhou artwork and safe onboarding route.
-- [ ] 1.3 Compose the share wrapper through the existing universal page shell without changing font-size behavior.
+- [x] 1.1 Add failing unit tests for generic payload safety, article payload validation, menu selection, and lifecycle preservation.
+- [x] 1.2 Implement the pure share payload builders and page-definition wrapper using the fixed Xiaozhou artwork and safe onboarding route.
+- [x] 1.3 Compose the share wrapper through the existing universal page shell without changing font-size behavior.
 
 ## 2. Public article sharing
 
