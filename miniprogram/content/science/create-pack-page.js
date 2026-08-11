@@ -1,6 +1,7 @@
 const { STAGES } = require('../../domain/stages')
+const { buildArticleFriendShare, buildArticleTimelineShare } = require('../../services/page-sharing')
 const { getScienceArticle } = require('./index')
-const { getScienceIllustration } = require('./science-illustrations')
+const { getScienceArticleRoute, getScienceIllustration } = require('./science-illustrations')
 const { EXTENDED_READING, FULL_DISCLAIMER } = require('./science-sources')
 
 function decodeArticleId(value) {
@@ -34,6 +35,18 @@ function createPackPageDefinition(stageId, dependencies = {}) {
   return {
     data: { viewState: 'loading', article: null, stage: null, illustration: null, disclaimer: FULL_DISCLAIMER, extendedReading: EXTENDED_READING },
     onLoad(options) { this.setData(resolvePackArticle(stageId, options)) },
+    onShareAppMessage() {
+      const article = this && this.data && this.data.viewState === 'ready' && this.data.article && this.data.article.stageId === stageId
+        ? this.data.article
+        : null
+      return buildArticleFriendShare(article, article ? getScienceArticleRoute(article.articleId) : '')
+    },
+    onShareTimeline() {
+      const article = this && this.data && this.data.viewState === 'ready' && this.data.article && this.data.article.stageId === stageId
+        ? this.data.article
+        : null
+      return buildArticleTimelineShare(article)
+    },
     onBack() { navigateBack() }
   }
 }

@@ -48,6 +48,36 @@ test('returns a recoverable state for unknown or malformed ids', () => {
   assert.equal(resolveScienceArticle({ articleId: 'missing' }).viewState, 'not-found')
 })
 
+test('shares the current published article to friends and timeline', () => {
+  const definition = createScienceArticlePageDefinition()
+  const page = { data: resolveScienceArticle({ articleId: 'dense-breasts-imaging' }) }
+  const friend = definition.onShareAppMessage.call(page)
+  const timeline = definition.onShareTimeline.call(page)
+  assert.equal(friend.title, page.data.article.title)
+  assert.equal(friend.path, '/subpackages/science-check-waiting/pages/article/article?articleId=dense-breasts-imaging')
+  assert.equal(friend.imageUrl, '/assets/companion/companion-neutral.png')
+  assert.deepEqual(timeline, {
+    title: page.data.article.title,
+    query: 'articleId=dense-breasts-imaging',
+    imageUrl: '/assets/companion/companion-neutral.png'
+  })
+})
+
+test('not-found articles fall back without echoing an untrusted identifier', () => {
+  const definition = createScienceArticlePageDefinition()
+  const page = { data: resolveScienceArticle({ articleId: '../private' }) }
+  assert.deepEqual(definition.onShareAppMessage.call(page), {
+    title: '轻舟陪伴｜乳腺健康记录与温和科普',
+    path: '/pages/onboarding/onboarding',
+    imageUrl: '/assets/companion/companion-neutral.png'
+  })
+  assert.deepEqual(definition.onShareTimeline.call(page), {
+    title: '轻舟陪伴｜乳腺健康科普',
+    query: '',
+    imageUrl: '/assets/companion/companion-neutral.png'
+  })
+})
+
 test('copies a selected HTTPS source and handles clipboard failure', async () => {
   const calls = []
   const definition = createScienceArticlePageDefinition({

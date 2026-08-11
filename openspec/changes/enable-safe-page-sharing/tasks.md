@@ -6,8 +6,8 @@
 
 ## 2. Public article sharing
 
-- [ ] 2.1 Add failing page tests for current-article friend and timeline payloads, including invalid and stage-mismatched fallbacks.
-- [ ] 2.2 Add article-aware share handlers to the main science article page and shared stage subpackage page factory.
+- [x] 2.1 Add failing page tests for current-article friend and timeline payloads, including invalid and stage-mismatched fallbacks.
+- [x] 2.2 Add article-aware share handlers to the main science article page and shared stage subpackage page factory.
 
 ## 3. Coverage and release verification
 
