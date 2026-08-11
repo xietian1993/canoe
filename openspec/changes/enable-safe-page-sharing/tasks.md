@@ -17,7 +17,7 @@
 
 ## 4. Universal timeline follow-up
 
-- [x] 4.1 Add failing unit and static tests proving generic pages request and expose privacy-safe timeline sharing.
+- [ ] 4.1 Add failing unit and static tests proving generic pages request and expose privacy-safe timeline sharing.
 - [x] 4.2 Implement the universal generic timeline payload while preserving article-aware timeline payloads.
 - [ ] 4.3 Regenerate the packaged sharing runtime and run focused, full, package-budget, deterministic-build, and strict OpenSpec verification.
 - [ ] 4.4 Upload a new development version and verify the current iOS WeChat menu on a generic page.
