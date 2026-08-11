@@ -1,0 +1,16 @@
+## 1. Safe share policy
+
+- [ ] 1.1 Add failing unit tests for generic payload safety, article payload validation, menu selection, and lifecycle preservation.
+- [ ] 1.2 Implement the pure share payload builders and page-definition wrapper using the fixed Xiaozhou artwork and safe onboarding route.
+- [ ] 1.3 Compose the share wrapper through the existing universal page shell without changing font-size behavior.
+
+## 2. Public article sharing
+
+- [ ] 2.1 Add failing page tests for current-article friend and timeline payloads, including invalid and stage-mismatched fallbacks.
+- [ ] 2.2 Add article-aware share handlers to the main science article page and shared stage subpackage page factory.
+
+## 3. Coverage and release verification
+
+- [ ] 3.1 Add a static test that covers every `app.json` page and allowlists timeline sharing to the nine public science article registrations.
+- [ ] 3.2 Run focused tests, full Node tests, `npm run verify`, strict OpenSpec validation, generated-runtime checks, package budget verification, and `git diff --check`.
+- [ ] 3.3 Compile the Mini Program in WeChat Developer Tools and verify friend sharing, built-in copy link, article timeline sharing, and non-public timeline exclusion.
