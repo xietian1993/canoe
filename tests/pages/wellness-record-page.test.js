@@ -154,3 +154,54 @@ test('changing the weight date loads an existing record and the error state expo
   assert.equal(page.data.weightUnit, 'jin')
   assert.equal(page.data.weightSaveLabel, '更新今天的体重')
 })
+
+test('wellness domain error codes without messages become actionable copy and retain their code', async () => {
+  const sleepInput = { sleepDate: '2026-08-11', sleepTime: '23:30', wakeDate: '2026-08-12', wakeTime: '06:30' }
+  for (const [code, expected] of [
+    ['SLEEP_OVERLAPS', /与已有记录重叠/],
+    ['INVALID_SLEEP_INTERVAL', /晚于入睡时间/],
+    ['SLEEP_DURATION_TOO_LONG', /不能超过24小时/],
+    ['SLEEP_WAKE_IN_FUTURE', /不能晚于现在/]
+  ]) {
+    const result = await createWellnessRecordController({
+      wellnessRepository: fakeRepository({ createSleepSession: async () => ({ ok: false, error: { code } }) }),
+      now: () => NOW
+    }).saveSleep(sleepInput, 'slp_error123')
+    assert.equal(result.error.code, code)
+    assert.match(result.error.message, expected)
+  }
+
+  for (const [code, expected] of [
+    ['INVALID_WEIGHT_VALUE', /有效的体重数值/],
+    ['WEIGHT_OUT_OF_RANGE', /1–500 kg/],
+    ['UNRECOGNIZED_CODE', /体重暂时没有保存/]
+  ]) {
+    const result = await createWellnessRecordController({
+      wellnessRepository: fakeRepository({ upsertWeightRecord: async () => ({ ok: false, error: { code } }) }),
+      now: () => NOW
+    }).saveWeight({ localDate: '2026-08-12', value: '60', unit: 'kg' })
+    assert.equal(result.error.code, code)
+    assert.match(result.error.message, expected)
+  }
+})
+
+test('sleep overlap failure without a repository message leaves the editable draft intact', async () => {
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => fakeRepository({
+      createSleepSession: async () => ({ ok: false, error: { code: 'SLEEP_OVERLAPS' } })
+    }),
+    now: () => NOW
+  })
+  const page = pageFor(definition)
+  page.data.sleepDate = '2026-08-11'
+  page.data.sleepTime = '23:30'
+  page.data.wakeDate = '2026-08-12'
+  page.data.wakeTime = '06:30'
+  const before = [page.data.sleepDate, page.data.sleepTime, page.data.wakeDate, page.data.wakeTime]
+
+  const result = await definition.onSaveSleep.call(page)
+
+  assert.equal(result.error.code, 'SLEEP_OVERLAPS')
+  assert.match(page.data.inlineError, /与已有记录重叠/)
+  assert.deepEqual([page.data.sleepDate, page.data.sleepTime, page.data.wakeDate, page.data.wakeTime], before)
+})

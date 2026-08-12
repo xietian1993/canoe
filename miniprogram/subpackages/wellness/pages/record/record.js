@@ -6,6 +6,27 @@ const { sleepGrowthEventId, weightGrowthEventId } = require('../../domain/wellne
 const RECORD_TYPES = new Set(['sleep', 'weight'])
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/
+const WELLNESS_ERROR_MESSAGES = Object.freeze({
+  INVALID_SLEEP_SESSION: '这段睡眠的时间无效，请重新选择。',
+  INVALID_SLEEP_INTERVAL: '起床时间需要晚于入睡时间，请重新选择。',
+  SLEEP_DURATION_TOO_LONG: '单段睡眠不能超过24小时，请重新选择。',
+  SLEEP_WAKE_IN_FUTURE: '起床时间不能晚于现在，请重新选择。',
+  SLEEP_OVERLAPS: '这段睡眠与已有记录重叠，请调整入睡或起床时间后再保存。',
+  INVALID_TIMESTAMP: '日期或时间无效，请重新选择。',
+  INVALID_SESSION_ID: '这段睡眠暂时无法保存，请再试一次。',
+  INVALID_WEIGHT_RECORD: '体重记录无效，请重新填写。',
+  INVALID_WEIGHT_VALUE: '请输入有效的体重数值。',
+  WEIGHT_OUT_OF_RANGE: '体重需要在 1–500 kg 范围内，请重新填写。',
+  INVALID_WEIGHT_UNIT: '请选择 kg 或斤后再保存。',
+  INVALID_LOCAL_DATE: '请选择有效的测量日期。',
+  WEIGHT_DATE_IN_FUTURE: '测量日期不能晚于今天，请重新选择。',
+  INVALID_RECORD_ID: '这条体重记录暂时无法保存，请再试一次。',
+  STORAGE_READ_FAILED: '暂时没能读取本机健康记录，请重新加载。',
+  STORAGE_WRITE_FAILED: '本机健康记录没有保存成功，请再试一次。',
+  OPERATION_CONFLICT: '这段睡眠与之前保存的内容不一致，请重新打开后再试。',
+  RUNTIME_UNAVAILABLE: '当前环境暂时不能读取本机健康记录。',
+  NOT_FOUND: '没有找到这条记录，请重新加载。'
+})
 
 function success(data) {
   return { ok: true, data }
@@ -15,12 +36,29 @@ function failure(message) {
   return { ok: false, error: { code: 'REQUEST_FAILED', message } }
 }
 
+function messageForWellnessError(code, fallback) {
+  return WELLNESS_ERROR_MESSAGES[code] || fallback
+}
+
+function normalizeResult(result, fallback) {
+  if (!result || typeof result.ok !== 'boolean') return failure(fallback)
+  if (result.ok) return result
+  const error = result.error && typeof result.error === 'object' ? result.error : {}
+  const code = typeof error.code === 'string' ? error.code : 'REQUEST_FAILED'
+  return {
+    ...result,
+    error: {
+      ...error,
+      code,
+      message: messageForWellnessError(code, fallback)
+    }
+  }
+}
+
 function invoke(repository, method, args, message) {
   try {
     if (!repository || typeof repository[method] !== 'function') throw new Error('Repository unavailable')
-    return Promise.resolve(repository[method](...args)).then((result) => (
-      result && typeof result.ok === 'boolean' ? result : failure(message)
-    )).catch(() => failure(message))
+    return Promise.resolve(repository[method](...args)).then((result) => normalizeResult(result, message)).catch(() => failure(message))
   } catch {
     return Promise.resolve(failure(message))
   }
