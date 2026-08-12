@@ -170,3 +170,16 @@ Constraints: no medical result, no anatomy, no breast image, no diagnostic categ
 
 - 医学内容已按公开权威资料核对并通过静态安全扫描，但正式发布前仍建议由具备资质的本地临床/影像专业人员做编辑审阅，尤其确认中国本地转诊用语与机构流程。
 - 9 张既有水彩图在仓库历史中没有可恢复的最初生成工具和 prompt；本次没有改动这些图片，`ATTRIBUTION.md` 已将其标为项目既有原创概念重绘资产。若后续面向外部分发需要完整权属链，项目方应补充原始创作记录。
+
+## Fix round 1/5：限定活检与病理表述
+
+- Important finding：`birads-boundaries` 原文“只有病理检查能在需要时确认组织性质”把 NCI 关于活检用于确诊乳腺癌的边界扩大到所有乳腺状况，可能让读者误以为良性囊肿等发现都必须取样。
+- 根因与修复：去掉“所有组织性质只能由病理确认”的绝对命题，改为“当影像仍需确认或排除乳腺癌时，医生可能建议活检；是否需要取样应结合完整影像和临床评估决定。”保留进一步评估不等于已经得到诊断的边界。
+- 回归覆盖：新增真实内容读取测试，拒绝“只有/仅有病理检查确认组织性质”及“所有组织性质必须/只能病理”等绝对表达，并要求上述限定文案存在。
+- TDD RED：`node --test tests/content/breast-awareness-content.test.js` 为 8 项中 7 通过、1 失败；失败准确命中旧句 `/只有病理检查...确认组织性质/`。
+- TDD GREEN：同一内容测试 8/8 通过。
+- 聚焦兼容：`node --test tests/content/breast-awareness-content.test.js tests/pages/breast-awareness-page.test.js` PASS，23/23。
+- 分包验证：`npm run verify` PASS，`RESULT=PASS`；主包 1,825,101 bytes，`subpackages/breast-awareness` 843,678 bytes。
+- 差异检查：`git diff --check` PASS，无输出。
+- 提交主题：`fix: narrow awareness biopsy wording`；本轮创建独立后续提交，不改写 `18b24a0`，最终哈希以 `git log -1` 和父任务回报为准。
+- 范围确认：只修改该段医学文案、对应内容测试与本报告；按复核要求未处理 NCI 标题精确性、`accessedAt/sourceType` 测试或 640×480 尺寸测试。

@@ -172,6 +172,18 @@ test('awareness discovery keywords stay unique and point to real article section
   }
 })
 
+test('BI-RADS follow-up copy limits biopsy to clinically indicated cancer confirmation', () => {
+  const article = getAwarenessArticleById('birads-boundaries')
+  const copy = article.sections.flatMap((section) => section.paragraphs).join('')
+
+  assert.doesNotMatch(copy, /(?:只有|仅有)病理检查.{0,20}(?:确认|判断)组织性质/)
+  assert.doesNotMatch(copy, /所有.{0,12}组织性质.{0,12}(?:必须|只能|只有).{0,12}病理/)
+  assert.match(
+    copy,
+    /当影像仍需确认或排除乳腺癌时，医生可能建议活检；是否需要取样应结合完整影像和临床评估决定。/
+  )
+})
+
 test('medical safety scan rejects diagnosis, risk grading, fixed schedules, automatic BI-RADS readings, and food cures', () => {
   const copy = JSON.stringify(getAwarenessArticles())
   const prohibited = [
