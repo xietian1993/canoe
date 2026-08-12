@@ -34,7 +34,7 @@
       <button class="record-center__tab ui-action-button {{activeFilter === 'sleep' ? 'record-center__tab--active' : ''}}" data-filter="sleep" bindtap="onFilterSelect">睡眠</button>
       <button class="record-center__tab ui-action-button {{activeFilter === 'weight' ? 'record-center__tab--active' : ''}}" data-filter="weight" bindtap="onFilterSelect">体重</button>
     </view>
-    <view wx:if="{{!visibleItems.length}}" class="record-center__empty">
+    <view wx:if="{{showEmptyState}}" class="record-center__empty">
       <text class="record-center__empty-title">还没有日常记录</text>
       <text class="record-center__copy">需要时再记，不需要为了打卡而记录。</text>
     </view>
@@ -47,9 +47,9 @@
         <button class="record-center__delete ui-action-button" data-id="{{item.sourceId}}" bindtap="onDeleteObservation">删除</button>
       </view>
     </view>
-    <view wx:if="{{!sources.observation.ok || !sources.sleep.ok || !sources.weight.ok}}" class="record-center__partial" role="status">
-      <text>有一类记录暂时没有读取成功，其他内容仍可以查看。</text>
-      <button class="record-center__retry ui-action-button" bindtap="onRetry">重试读取</button>
+    <view wx:for="{{visibleSourceErrors}}" wx:key="type" class="record-center__partial" role="status">
+      <text>{{item.message}} 其他读取成功的内容仍可以查看。</text>
+      <button class="record-center__retry ui-action-button" bindtap="onRetry">重新读取{{item.label}}</button>
     </view>
     <text wx:if="{{actionNotice}}" class="record-center__notice" role="status">{{actionNotice}}</text>
     <text wx:if="{{inlineError}}" class="record-center__error" role="alert">{{inlineError}}</text>

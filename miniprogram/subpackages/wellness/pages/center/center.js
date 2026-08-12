@@ -21,6 +21,11 @@ const NEXT_STEP_OPTIONS = Object.freeze([
   { value: 'not-decided', label: '暂时还没决定' }, { value: 'prepare-appointment', label: '准备咨询' },
   { value: 'appointment-made', label: '已约咨询' }, { value: 'discussed', label: '已经讨论过' }
 ])
+const SOURCE_ERROR_COPY = Object.freeze({
+  observation: Object.freeze({ label: '观察卡', message: '观察卡暂时没有读取成功。' }),
+  sleep: Object.freeze({ label: '睡眠记录', message: '睡眠记录暂时没有读取成功。' }),
+  weight: Object.freeze({ label: '体重记录', message: '体重记录暂时没有读取成功。' })
+})
 
 function success(data) { return { ok: true, data } }
 function failure(code, message) { return { ok: false, error: { code, message } } }
@@ -66,6 +71,23 @@ function projectionInput(observationsResult, sleepResult, weightResult) {
 function applyFilter(items, filter) {
   return filter === 'all' ? items.slice() : items.filter((item) => item.type === filter)
 }
+function buildSourceErrors(sources) {
+  return Object.entries(SOURCE_ERROR_COPY).flatMap(([type, copy]) => (
+    sources?.[type]?.ok === false ? [{ type, ...copy }] : []
+  ))
+}
+function applySourceErrorFilter(errors, filter) {
+  return filter === 'all' ? errors.slice() : errors.filter((item) => item.type === filter)
+}
+function filteredRecordState(items, errors, filter) {
+  const visibleItems = applyFilter(items, filter)
+  const visibleSourceErrors = applySourceErrorFilter(errors, filter)
+  return {
+    visibleItems,
+    visibleSourceErrors,
+    showEmptyState: visibleItems.length === 0 && visibleSourceErrors.length === 0
+  }
+}
 function callWx(wxApi, method, options) {
   try {
     if (wxApi && typeof wxApi[method] === 'function') {
@@ -94,12 +116,14 @@ function createAwarenessRecordCenterDefinition(options = {}) {
       safeInvoke(wellnessRepository, 'listWeightRecords', [], 'WEIGHT_READ_FAILED', '暂时没能读取体重记录。')
     ])
     const projection = buildAwarenessRecordProjection(projectionInput(observationsResult, sleepResult, weightResult))
+    const sourceErrors = buildSourceErrors(projection.sources)
     page._observations = awarenessEntries(observationsResult).map((entry) => ({ ...entry }))
     page.setData({
       items: projection.items,
-      visibleItems: applyFilter(projection.items, page.data.activeFilter),
       counts: projection.counts,
-      sources: projection.sources
+      sources: projection.sources,
+      sourceErrors,
+      ...filteredRecordState(projection.items, sourceErrors, page.data.activeFilter)
     })
     return projection
   }
@@ -109,6 +133,7 @@ function createAwarenessRecordCenterDefinition(options = {}) {
       viewState: 'loading', activeFilter: 'all', items: [], visibleItems: [],
       counts: { all: 0, observation: 0, sleep: 0, weight: 0 },
       sources: { observation: { ok: true }, sleep: { ok: true }, weight: { ok: true } },
+      sourceErrors: [], visibleSourceErrors: [], showEmptyState: true,
       today, observationDraft: emptyDraft(today), draftLabels: draftLabels(emptyDraft(today)),
       concernOptions: CONCERN_OPTIONS, nextStepOptions: NEXT_STEP_OPTIONS,
       editingObservationId: '', isSavingObservation: false, actionNotice: '', inlineError: '',
@@ -145,7 +170,10 @@ function createAwarenessRecordCenterDefinition(options = {}) {
     onRetry() { return definition.loadRecords.call(this) },
     onFilterSelect(event) {
       const filter = event?.currentTarget?.dataset?.filter
-      if (FILTERS.has(filter)) this.setData({ activeFilter: filter, visibleItems: applyFilter(this.data.items, filter) })
+      if (FILTERS.has(filter)) this.setData({
+        activeFilter: filter,
+        ...filteredRecordState(this.data.items, this.data.sourceErrors, filter)
+      })
     },
     onObservationDateChange(event) {
       const value = event?.detail?.value

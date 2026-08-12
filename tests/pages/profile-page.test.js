@@ -171,10 +171,15 @@ test('awareness shortcuts open editable profile, wellness center, shared compani
 
 test('care switches to awareness only after explicit confirmation, persisted write, and verified read-back', async () => {
   const calls = []
-  let mode = 'care-journey'
   const repository = {
-    saveExperienceMode: async (nextMode) => { calls.push(['save', nextMode]); mode = nextMode; return { ok: true, data: nextMode } },
-    getExperienceMode: async () => { calls.push(['read']); return { ok: true, data: mode } }
+    switchExperienceMode: async (input, finalize) => {
+      calls.push(['switch', input])
+      const navigated = await finalize()
+      calls.push(['finalized', navigated.ok])
+      return navigated.ok
+        ? { ok: true, data: { mode: input.mode, stageId: 'surgery-recovery' } }
+        : navigated
+    }
   }
   const wxApi = {
     showModal(options) {
@@ -194,16 +199,21 @@ test('care switches to awareness only after explicit confirmation, persisted wri
   assert.equal(calls[0][0], 'modal')
   assert.equal(calls[0][1].content, '只改变默认首页和导航，不删除任何资料')
   assert.deepEqual(calls.slice(1), [
-    ['save', 'awareness'],
-    ['read'],
-    ['reLaunch', '/pages/breast-awareness/breast-awareness']
+    ['switch', { expectedMode: 'care-journey', mode: 'awareness' }],
+    ['reLaunch', '/pages/breast-awareness/breast-awareness'],
+    ['finalized', true]
   ])
 })
 
-test('care switch reports an asynchronous relaunch failure without changing the visible profile', async () => {
+test('care switch rolls persistent mode back after an asynchronous relaunch failure and keeps the visible profile', async () => {
+  let mode = 'care-journey'
   const repository = {
-    saveExperienceMode: async () => ({ ok: true, data: 'awareness' }),
-    getExperienceMode: async () => ({ ok: true, data: 'awareness' })
+    switchExperienceMode: async (input, finalize) => {
+      mode = input.mode
+      const finalized = await finalize()
+      if (!finalized.ok) mode = input.expectedMode
+      return finalized.ok ? { ok: true, data: { mode, stageId: 'surgery-recovery' } } : finalized
+    }
   }
   const definition = createProfilePageDefinition({
     getRepository: () => repository,
@@ -227,7 +237,41 @@ test('care switch reports an asynchronous relaunch failure without changing the 
   assert.equal(page.data.shortcuts, originalShortcuts)
   assert.equal(page.data.stage.label, '手术与恢复')
   assert.equal(page.data.isSwitchingMode, false)
-  assert.equal(page.data.actionError, '已保存使用方向，请重新打开页面继续。')
+  assert.equal(page.data.actionError, '暂时没有切换成功，原使用方向已保留。')
+  assert.equal(mode, 'care-journey')
+})
+
+test('an overlapping profile mode-switch request is ignored while the first transaction is pending', async () => {
+  let releaseSwitch
+  const pendingSwitch = new Promise((resolve) => { releaseSwitch = resolve })
+  let switchCount = 0
+  let modalCount = 0
+  const repository = {
+    switchExperienceMode: async () => {
+      switchCount += 1
+      return pendingSwitch
+    }
+  }
+  const definition = createProfilePageDefinition({
+    getRepository: () => repository,
+    getWxApi: () => ({
+      showModal(options) { modalCount += 1; options.success({ confirm: true }) }
+    })
+  })
+  const page = createPage(definition, { experienceMode: 'care-journey', isSwitchingMode: false })
+
+  const first = definition.onSwitchExperienceMode.call(page)
+  await new Promise((resolve) => setImmediate(resolve))
+  const second = await definition.onSwitchExperienceMode.call(page)
+
+  assert.equal(second.ok, false)
+  assert.equal(second.error.code, 'MODE_SWITCH_PENDING')
+  assert.equal(modalCount, 1)
+  assert.equal(switchCount, 1)
+
+  releaseSwitch({ ok: true, data: { mode: 'awareness', stageId: 'surgery-recovery' } })
+  await first
+  assert.equal(page.data.isSwitchingMode, true)
 })
 
 test('cancelling care to awareness switch does not write or navigate', async () => {
@@ -267,15 +311,19 @@ test('awareness enters the existing care-stage selector without changing mode fi
   assert.match(source, /不会删除任何资料/)
 })
 
-test('mode write or verification failure keeps the original page and never deletes any repository data', async () => {
-  for (const failurePoint of ['write', 'read-back']) {
+test('mode transaction failure keeps the original page and never deletes any repository data', async () => {
+  for (const failurePoint of ['write', 'read-back', 'rollback']) {
     const destructiveCalls = []
     const navigations = []
     const repository = {
-      saveExperienceMode: async () => failurePoint === 'write'
-        ? { ok: false, error: { message: 'write failed' } }
-        : { ok: true, data: 'awareness' },
-      getExperienceMode: async () => ({ ok: false, error: { message: 'read-back failed' } }),
+      switchExperienceMode: async () => ({
+        ok: false,
+        error: {
+          code: failurePoint === 'rollback' ? 'MODE_SWITCH_ROLLBACK_FAILED' : 'MODE_SWITCH_FAILED',
+          message: `${failurePoint} failed`,
+          rollbackFailed: failurePoint === 'rollback'
+        }
+      }),
       saveStage: async () => { destructiveCalls.push('saveStage') },
       deleteAwarenessObservation: async () => { destructiveCalls.push('deleteAwarenessObservation') },
       clearLocalDemoData: async () => { destructiveCalls.push('clearLocalDemoData') }

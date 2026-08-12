@@ -1,11 +1,8 @@
-const isPossibleStoredLocalDateForTimestamp = require('../../../domain/stored-local-date')
+const {
+  isStoredSleepSession,
+  isStoredWeightRecord
+} = require('../../../domain/wellness-record-validation')
 
-const SLEEP_SESSION_FIELDS = Object.freeze([
-  'schemaVersion', 'sessionId', 'sleepAt', 'wakeAt', 'wakeDate', 'createdAt', 'updatedAt'
-])
-const WEIGHT_RECORD_FIELDS = Object.freeze([
-  'schemaVersion', 'recordId', 'localDate', 'measuredAt', 'valueKg', 'inputUnit', 'createdAt', 'updatedAt'
-])
 const SLEEP_SESSION_ID_PATTERN = /^slp_[A-Za-z0-9_-]{8,80}$/
 const WEIGHT_RECORD_ID_PATTERN = /^wgt_[A-Za-z0-9_-]{4,80}$/
 const WEIGHT_UNITS = new Set(['kg', 'jin'])
@@ -140,43 +137,6 @@ function normalizeWeightRecord(input, options = {}) {
     createdAt: now,
     updatedAt: now
   })
-}
-
-function isStoredSleepSession(value) {
-  return hasExactKeys(value, SLEEP_SESSION_FIELDS)
-    && value.schemaVersion === 1
-    && typeof value.sessionId === 'string'
-    && SLEEP_SESSION_ID_PATTERN.test(value.sessionId)
-    && isSafeTimestamp(value.sleepAt)
-    && isSafeTimestamp(value.wakeAt)
-    && value.wakeAt > value.sleepAt
-    && value.wakeAt - value.sleepAt <= MAX_SLEEP_DURATION_MS
-    && value.wakeAt <= value.updatedAt
-    && validateLocalDate(value.wakeDate)
-    && isPossibleStoredLocalDateForTimestamp(value.wakeDate, value.wakeAt)
-    && isSafeTimestamp(value.createdAt)
-    && isSafeTimestamp(value.updatedAt)
-    && value.updatedAt >= value.createdAt
-}
-
-function isStoredWeightRecord(value) {
-  return hasExactKeys(value, WEIGHT_RECORD_FIELDS)
-    && value.schemaVersion === 1
-    && typeof value.recordId === 'string'
-    && WEIGHT_RECORD_ID_PATTERN.test(value.recordId)
-    && validateLocalDate(value.localDate)
-    && isSafeTimestamp(value.measuredAt)
-    && typeof value.valueKg === 'number'
-    && Number.isFinite(value.valueKg)
-    && Number.isInteger(value.valueKg * 10)
-    && value.valueKg >= 1
-    && value.valueKg <= 500
-    && WEIGHT_UNITS.has(value.inputUnit)
-    && isSafeTimestamp(value.createdAt)
-    && isSafeTimestamp(value.updatedAt)
-    && value.measuredAt <= value.updatedAt
-    && value.updatedAt >= value.createdAt
-    && isPossibleStoredLocalDateForTimestamp(value.localDate, value.measuredAt)
 }
 
 function summarizeSleepByWakeDate(sessions) {

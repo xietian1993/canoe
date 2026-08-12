@@ -104,6 +104,272 @@ test('malformed experience mode fails closed without repairing, deleting, or def
   assert.equal(values.get('canoe:v1:experience-mode'), malformedMode)
 })
 
+test('experience-mode transaction preserves stage and history after a verified care-to-awareness switch', async () => {
+  const values = new Map([
+    ['canoe:v1:consent', { accepted: true, version: 'v1', updatedAt: 1 }],
+    ['canoe:v1:profile', { stageId: 'surgery-recovery' }],
+    ['canoe:v1:journey-records', [{ marker: 'history-is-untouched' }]]
+  ])
+  const storage = {
+    get(key) { return values.get(key) },
+    set(key, value) { values.set(key, value) },
+    remove(key) { values.delete(key) }
+  }
+  const repo = createLocalJourneyRepository({ storage, now: () => 2000 })
+  const finalized = []
+
+  const result = await repo.switchExperienceMode(
+    { expectedMode: 'care-journey', mode: 'awareness' },
+    async () => { finalized.push('after-persist'); return { ok: true, data: null } }
+  )
+
+  assert.deepEqual(result, { ok: true, data: { mode: 'awareness', stageId: 'surgery-recovery' } })
+  assert.deepEqual(await repo.getExperienceMode(), { ok: true, data: 'awareness' })
+  assert.equal((await repo.getProfile()).data.stageId, 'surgery-recovery')
+  assert.deepEqual(values.get('canoe:v1:journey-records'), [{ marker: 'history-is-untouched' }])
+  assert.deepEqual(finalized, ['after-persist'])
+})
+
+test('experience-mode transaction rejects a stale expected mode without writing or finalizing', async () => {
+  const MODE_KEY = 'canoe:v1:experience-mode'
+  const PROFILE_KEY = 'canoe:v1:profile'
+  const values = new Map([
+    ['canoe:v1:consent', { accepted: true, version: 'v1', updatedAt: 1 }],
+    [MODE_KEY, { schemaVersion: 1, mode: 'awareness', createdAt: 1000, updatedAt: 1000 }],
+    [PROFILE_KEY, { stageId: 'check-waiting' }]
+  ])
+  let writeCount = 0
+  let finalizeCount = 0
+  const repo = createLocalJourneyRepository({
+    storage: {
+      get(key) { return values.get(key) },
+      set(key, value) { writeCount += 1; values.set(key, value) },
+      remove(key) { values.delete(key) }
+    },
+    now: () => 2000
+  })
+
+  const result = await repo.switchExperienceMode(
+    { expectedMode: 'care-journey', mode: 'awareness' },
+    async () => { finalizeCount += 1; return { ok: true, data: null } }
+  )
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'MODE_SWITCH_CONFLICT')
+  assert.equal(writeCount, 0)
+  assert.equal(finalizeCount, 0)
+  assert.deepEqual(values.get(MODE_KEY), {
+    schemaVersion: 1,
+    mode: 'awareness',
+    createdAt: 1000,
+    updatedAt: 1000
+  })
+  assert.deepEqual(values.get(PROFILE_KEY), { stageId: 'check-waiting' })
+})
+
+test('experience-mode transaction rejects missing or invalid care stages before touching storage', async () => {
+  const values = new Map([
+    ['canoe:v1:consent', { accepted: true, version: 'v1', updatedAt: 1 }],
+    ['canoe:v1:experience-mode', { schemaVersion: 1, mode: 'awareness', createdAt: 1000, updatedAt: 1000 }],
+    ['canoe:v1:profile', { stageId: 'check-waiting' }]
+  ])
+  let writeCount = 0
+  const repo = createLocalJourneyRepository({
+    storage: {
+      get(key) { return values.get(key) },
+      set(key, value) { writeCount += 1; values.set(key, value) },
+      remove(key) { values.delete(key) }
+    },
+    now: () => 2000
+  })
+
+  for (const input of [
+    { expectedMode: 'awareness', mode: 'care-journey' },
+    { expectedMode: 'awareness', mode: 'care-journey', stageId: 'made-up' },
+    { expectedMode: 'awareness', mode: 'awareness', stageId: 'check-waiting' }
+  ]) {
+    const result = await repo.switchExperienceMode(input)
+    assert.equal(result.ok, false)
+    assert.equal(result.error.code, 'INVALID_STAGE')
+  }
+
+  assert.equal(writeCount, 0)
+  assert.equal((await repo.getExperienceMode()).data, 'awareness')
+  assert.equal((await repo.getProfile()).data.stageId, 'check-waiting')
+})
+
+test('experience-mode transaction rolls back every completed write at each persistence and finalize failure boundary', async () => {
+  const MODE_KEY = 'canoe:v1:experience-mode'
+  const PROFILE_KEY = 'canoe:v1:profile'
+  const CONSENT_KEY = 'canoe:v1:consent'
+  const HISTORY_KEY = 'canoe:v1:breast-awareness-observations'
+  const cases = [
+    { label: 'mode write', fail: 'mode-write' },
+    { label: 'mode adapter throws after persisting', fail: 'post-mode-write' },
+    { label: 'stage write after mode write', fail: 'stage-write' },
+    { label: 'stage adapter throws after persisting', fail: 'post-stage-write' },
+    { label: 'mode read-back after both writes', fail: 'mode-read-back' },
+    { label: 'stage read-back after both writes', fail: 'stage-read-back' },
+    { label: 'native relaunch after persistence verification', fail: 'finalize' }
+  ]
+
+  for (const scenario of cases) {
+    const values = new Map([
+      [CONSENT_KEY, { accepted: true, version: 'v1', updatedAt: 1 }],
+      [PROFILE_KEY, { stageId: 'check-waiting' }],
+      [HISTORY_KEY, { schemaVersion: 1, entries: [{ id: 'keep-me' }], updatedAt: 1 }],
+      [MODE_KEY, { schemaVersion: 1, mode: 'awareness', createdAt: 1000, updatedAt: 1000 }]
+    ])
+    let injected = false
+    let modeSet = false
+    let stageSet = false
+    const storage = {
+      get(key) {
+        if (!injected && scenario.fail === 'mode-read-back' && modeSet && stageSet && key === MODE_KEY) {
+          injected = true
+          throw new Error('mode read-back failed')
+        }
+        if (!injected && scenario.fail === 'stage-read-back' && modeSet && stageSet && key === PROFILE_KEY) {
+          injected = true
+          throw new Error('stage read-back failed')
+        }
+        return values.get(key)
+      },
+      set(key, value) {
+        if (!injected && scenario.fail === 'mode-write' && key === MODE_KEY) {
+          injected = true
+          throw new Error('mode write failed')
+        }
+        if (!injected && scenario.fail === 'stage-write' && key === PROFILE_KEY) {
+          injected = true
+          throw new Error('stage write failed')
+        }
+        values.set(key, value)
+        if (key === MODE_KEY && value.mode === 'care-journey') modeSet = true
+        if (key === PROFILE_KEY && value.stageId === 'follow-up-life') stageSet = true
+        if (!injected && scenario.fail === 'post-mode-write' && key === MODE_KEY && value.mode === 'care-journey') {
+          injected = true
+          throw new Error('mode adapter failed after persisting')
+        }
+        if (!injected && scenario.fail === 'post-stage-write' && key === PROFILE_KEY && value.stageId === 'follow-up-life') {
+          injected = true
+          throw new Error('stage adapter failed after persisting')
+        }
+      },
+      remove(key) { values.delete(key) }
+    }
+    const repo = createLocalJourneyRepository({ storage, now: () => 2000 })
+
+    const result = await repo.switchExperienceMode(
+      { expectedMode: 'awareness', mode: 'care-journey', stageId: 'follow-up-life' },
+      async () => scenario.fail === 'finalize'
+        ? { ok: false, error: { code: 'NAVIGATION_FAILED', message: 'native relaunch failed' } }
+        : { ok: true, data: null }
+    )
+
+    assert.equal(result.ok, false, scenario.label)
+    assert.deepEqual(
+      values.get(MODE_KEY),
+      { schemaVersion: 1, mode: 'awareness', createdAt: 1000, updatedAt: 1000 },
+      scenario.label
+    )
+    assert.deepEqual(values.get(PROFILE_KEY), { stageId: 'check-waiting' }, scenario.label)
+    assert.deepEqual(
+      values.get(HISTORY_KEY),
+      { schemaVersion: 1, entries: [{ id: 'keep-me' }], updatedAt: 1 },
+      scenario.label
+    )
+  }
+})
+
+test('experience-mode transaction restores a missing legacy mode key when navigation fails', async () => {
+  const MODE_KEY = 'canoe:v1:experience-mode'
+  const values = new Map([
+    ['canoe:v1:consent', { accepted: true, version: 'v1', updatedAt: 1 }],
+    ['canoe:v1:profile', { stageId: 'surgery-recovery' }]
+  ])
+  const repo = createLocalJourneyRepository({
+    storage: {
+      get(key) { return values.get(key) },
+      set(key, value) { values.set(key, value) },
+      remove(key) { values.delete(key) }
+    },
+    now: () => 2000
+  })
+
+  const result = await repo.switchExperienceMode(
+    { expectedMode: 'care-journey', mode: 'awareness' },
+    async () => ({ ok: false, error: { code: 'NAVIGATION_FAILED', message: 'native relaunch failed' } })
+  )
+
+  assert.equal(result.ok, false)
+  assert.equal(values.has(MODE_KEY), false)
+  assert.deepEqual(await repo.getExperienceMode(), { ok: true, data: 'care-journey' })
+  assert.equal((await repo.getProfile()).data.stageId, 'surgery-recovery')
+})
+
+test('experience-mode transaction restores a missing legacy profile key when a care switch fails', async () => {
+  const PROFILE_KEY = 'canoe:v1:profile'
+  const values = new Map([
+    ['canoe:v1:consent', { accepted: true, version: 'v1', updatedAt: 1 }],
+    ['canoe:v1:experience-mode', { schemaVersion: 1, mode: 'awareness', createdAt: 1000, updatedAt: 1000 }]
+  ])
+  const repo = createLocalJourneyRepository({
+    storage: {
+      get(key) { return values.get(key) },
+      set(key, value) { values.set(key, value) },
+      remove(key) { values.delete(key) }
+    },
+    now: () => 2000
+  })
+
+  const result = await repo.switchExperienceMode(
+    { expectedMode: 'awareness', mode: 'care-journey', stageId: 'check-waiting' },
+    async () => ({ ok: false, error: { code: 'NAVIGATION_FAILED', message: 'native relaunch failed' } })
+  )
+
+  assert.equal(result.ok, false)
+  assert.equal(values.has(PROFILE_KEY), false)
+  assert.equal((await repo.getProfile()).data.stageId, null)
+})
+
+test('experience-mode transaction reports rollback failure as possible inconsistent state without clearing data', async () => {
+  const MODE_KEY = 'canoe:v1:experience-mode'
+  const values = new Map([
+    ['canoe:v1:consent', { accepted: true, version: 'v1', updatedAt: 1 }],
+    ['canoe:v1:profile', { stageId: 'check-waiting' }],
+    ['canoe:v1:journey-records', [{ marker: 'keep' }]],
+    [MODE_KEY, { schemaVersion: 1, mode: 'awareness', createdAt: 1000, updatedAt: 1000 }]
+  ])
+  let newModeWritten = false
+  const repo = createLocalJourneyRepository({
+    storage: {
+      get(key) { return values.get(key) },
+      set(key, value) {
+        if (key === MODE_KEY && value.mode === 'awareness' && newModeWritten) {
+          throw new Error('rollback refused')
+        }
+        values.set(key, value)
+        if (key === MODE_KEY && value.mode === 'care-journey') newModeWritten = true
+      },
+      remove(key) { values.delete(key) }
+    },
+    now: () => 2000
+  })
+
+  const result = await repo.switchExperienceMode(
+    { expectedMode: 'awareness', mode: 'care-journey', stageId: 'follow-up-life' },
+    async () => ({ ok: false, error: { code: 'NAVIGATION_FAILED', message: 'native relaunch failed' } })
+  )
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'MODE_SWITCH_ROLLBACK_FAILED')
+  assert.equal(result.error.rollbackFailed, true)
+  assert.equal(result.error.causeCode, 'NAVIGATION_FAILED')
+  assert.match(result.error.message, /未能恢复原设置/)
+  assert.deepEqual(values.get('canoe:v1:journey-records'), [{ marker: 'keep' }])
+})
+
 test('awareness observations are consent-gated, editable, removable, and stay separate from treatment records', async () => {
   const repo = createLocalJourneyRepository({ storage: createMemoryStorage(), now: () => 2000 })
   const input = {

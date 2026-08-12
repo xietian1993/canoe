@@ -159,28 +159,13 @@ function createProfileController(options = {}) {
         serviceNotice: membership.ok ? '' : membership.error.message
       })
     },
-    async switchToAwareness() {
-      const saved = await safelyCall(
+    async switchToAwareness(finalize) {
+      return safelyCall(
         repository,
-        'saveExperienceMode',
-        ['awareness'],
+        'switchExperienceMode',
+        [{ expectedMode: 'care-journey', mode: 'awareness' }, finalize],
         '使用方向没有保存成功，请再试一次。'
       )
-      if (!saved.ok) return saved
-      if (saved.data !== 'awareness') {
-        return failure('使用方向没有保存成功，请再试一次。', 'MODE_WRITE_NOT_VERIFIED')
-      }
-      const verified = await safelyCall(
-        repository,
-        'getExperienceMode',
-        [],
-        '暂时没能确认使用方向，请重新加载。'
-      )
-      if (!verified.ok) return verified
-      if (verified.data !== 'awareness') {
-        return failure('暂时没能确认使用方向，请重新加载。', 'MODE_READ_BACK_MISMATCH')
-      }
-      return success('awareness')
     },
     leaveLegacyMembership() {
       return safelyCall(repository, 'leaveSupportGroupMembership', [], '暂时没能删除旧版本名单，请稍后重试。')
@@ -351,20 +336,19 @@ function createProfilePageDefinition(options = {}) {
       if (!confirmed) return success({ cancelled: true })
 
       this.setData({ isSwitchingMode: true, actionError: '', actionNotice: '' })
-      const result = await createProfileController({ repository: getRepository(), petRepository: getPet() }).switchToAwareness()
+      const result = await createProfileController({ repository: getRepository(), petRepository: getPet() }).switchToAwareness(async () => {
+        const reLaunched = await requestReLaunch((navigation) => {
+          const wxApi = getWxApi()
+          if (!wxApi || typeof wxApi.reLaunch !== 'function') return false
+          wxApi.reLaunch(navigation)
+        }, AWARENESS_ROUTE)
+        return reLaunched
+          ? success(null)
+          : failure('暂时没有切换成功，原使用方向已保留。', 'NAVIGATION_FAILED')
+      })
       if (!result.ok) {
         this.setData({ isSwitchingMode: false, actionError: result.error.message })
         return result
-      }
-      const reLaunched = await requestReLaunch((navigation) => {
-        const wxApi = getWxApi()
-        if (!wxApi || typeof wxApi.reLaunch !== 'function') return false
-        return wxApi.reLaunch(navigation)
-      }, AWARENESS_ROUTE)
-      if (!reLaunched) {
-        const navigationFailure = failure('已保存使用方向，请重新打开页面继续。', 'NAVIGATION_FAILED')
-        this.setData({ isSwitchingMode: false, actionError: navigationFailure.error.message })
-        return navigationFailure
       }
       return result
     },

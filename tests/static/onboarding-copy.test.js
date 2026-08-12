@@ -312,6 +312,86 @@ test('awareness completion saves consent and direction without creating a treatm
   assert.deepEqual(routes, ['/pages/breast-awareness/breast-awareness'])
 })
 
+test('awareness-to-care edit uses the shared atomic mode transaction and navigates inside its finalize boundary', async () => {
+  const calls = []
+  const result = await createOnboardingController({
+    modeSwitch: true,
+    repository: {
+      saveConsent: async () => { calls.push('unexpected-consent-write'); return { ok: true, data: null } },
+      saveExperienceMode: async () => { calls.push('unexpected-mode-write'); return { ok: true, data: null } },
+      saveStage: async () => { calls.push('unexpected-stage-write'); return { ok: true, data: null } },
+      switchExperienceMode: async (input, finalize) => {
+        calls.push(['switch', input])
+        const finalized = await finalize()
+        calls.push(['finalized', finalized.ok])
+        return finalized.ok
+          ? { ok: true, data: { mode: input.mode, stageId: input.stageId } }
+          : finalized
+      }
+    },
+    reLaunch: (options) => {
+      calls.push(['reLaunch', options.url])
+      options.success()
+    }
+  }).finish({ step: 3, experienceMode: 'care-journey', stageId: 'follow-up-life', consentAccepted: true })
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(calls, [
+    ['switch', { expectedMode: 'awareness', mode: 'care-journey', stageId: 'follow-up-life' }],
+    ['reLaunch', '/pages/journey/journey'],
+    ['finalized', true]
+  ])
+})
+
+test('awareness-to-care edit rolls persistent mode and stage back when native relaunch fails', async () => {
+  let persistent = { mode: 'awareness', stageId: 'check-waiting' }
+  const result = await createOnboardingController({
+    modeSwitch: true,
+    repository: {
+      switchExperienceMode: async (input, finalize) => {
+        const previous = { ...persistent }
+        persistent = { mode: input.mode, stageId: input.stageId }
+        const finalized = await finalize()
+        if (!finalized.ok) persistent = previous
+        return finalized.ok ? { ok: true, data: persistent } : finalized
+      }
+    },
+    reLaunch: (options) => queueMicrotask(() => options.fail({ errMsg: 'reLaunch:fail' }))
+  }).finish({ step: 3, experienceMode: 'care-journey', stageId: 'follow-up-life', consentAccepted: true })
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'NAVIGATION_FAILED')
+  assert.deepEqual(persistent, { mode: 'awareness', stageId: 'check-waiting' })
+})
+
+test('choose-care page marks only the explicit edit entry as a mode-switch transaction', async () => {
+  const calls = []
+  const definition = createOnboardingPageDefinition({
+    getRepository: () => ({
+      getProfile: () => successfulProfile('check-waiting', true),
+      switchExperienceMode: async (input, finalize) => {
+        calls.push(input)
+        return finalize()
+      }
+    }),
+    reLaunch: (options) => options.success()
+  })
+  const page = pageFor(definition)
+
+  await page.onLoad({ mode: 'choose-care' })
+  page.data.onboarding = {
+    step: 3,
+    experienceMode: 'care-journey',
+    stageId: 'follow-up-life',
+    consentAccepted: true
+  }
+  await page.onFinish()
+
+  assert.deepEqual(calls, [
+    { expectedMode: 'awareness', mode: 'care-journey', stageId: 'follow-up-life' }
+  ])
+})
+
 test('stage edit loads a complete profile and saves only the new stage', async () => {
   const calls = []
   const routes = []

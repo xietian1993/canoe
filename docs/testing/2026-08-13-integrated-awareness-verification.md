@@ -35,17 +35,17 @@ node --test ... tests/static/integrated-awareness-boundaries.test.js
 236/236 PASS, 0 fail
 
 npm test
-1017/1017 PASS, 0 fail
+1031/1031 PASS, 0 fail
 
 npm run verify
 RESULT=PASS
 pages=33
 components=10
 assets=24
-package_bytes/total=10440730
-main_package_bytes=1857674
+package_bytes/total=10449740
+main_package_bytes=1868148
 subpackage=subpackages/breast-awareness bytes=857381
-subpackage=subpackages/wellness bytes=136880
+subpackage=subpackages/wellness bytes=135416
 
 openspec validate integrate-awareness-experience --strict
 Change 'integrate-awareness-experience' is valid
@@ -104,4 +104,6 @@ OpenSpec 7.4 保持未勾选。仍需由实际操作人员逐项观察并留证�
 
 ## 独立审查
 
-独立只读审查首轮结论为 **Ready to merge: Yes**，0 Critical、0 Important，无需修复轮次。审查提出两个非阻断 Minor：后续可将明确面向用户的 JS/view-model 动态文案加入医学安全扫描，并把各页面关键控件与 88rpx 契约逐项绑定；现有内容、button/component 和 WXML/WXSS 测试已覆盖当前产品行为。
+最终集成首轮只读审查发现三项阻断问题：主包反向依赖 wellness 分包、记录中心无法指出失败来源，以及模式切换在导航失败时可能留下已持久化的新模式。三项问题均已修复，并分别增加包依赖方向、按来源错误状态和事务回滚测试；修复后复审确认 0 Critical、0 Important。
+
+复审另建议为模式切换的陈旧 expected mode、非法阶段和重叠请求增加直接回归覆盖；这些用例已在提交前补齐。此前记录的两个非阻断 Minor（扩展 JS/view-model 医学安全扫描、将关键控件逐项绑定 88rpx 契约）仍属于后续增强，不影响当前实现。

@@ -1,9 +1,9 @@
 const { validateAwarenessObservation } = require('./breast-awareness')
-const { buildLocalDateWindow } = require('../subpackages/wellness/domain/wellness-trend')
+const { buildLocalDateWindow } = require('./local-date-window')
 const {
   isStoredSleepSession,
   isStoredWeightRecord
-} = require('../subpackages/wellness/domain/wellness-record')
+} = require('./wellness-record-validation')
 
 const OBSERVATION_STATUS_LABELS = Object.freeze({
   'not-decided': '待整理',

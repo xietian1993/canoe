@@ -195,10 +195,19 @@ test('one rejected source leaves other records visible and filters never reread 
 
   assert.deepEqual(page.data.items.map((item) => item.type), ['observation', 'weight'])
   assert.equal(page.data.sources.sleep.ok, false)
+  assert.deepEqual(page.data.sourceErrors, [{
+    type: 'sleep',
+    label: '睡眠记录',
+    message: '睡眠记录暂时没有读取成功。'
+  }])
+  assert.deepEqual(page.data.visibleSourceErrors, page.data.sourceErrors)
+  assert.equal(page.data.showEmptyState, false)
   for (const filter of ['observation', 'sleep', 'weight', 'all']) {
     definition.onFilterSelect.call(page, { currentTarget: { dataset: { filter } } })
     assert.equal(page.data.activeFilter, filter)
     assert.equal(page.data.visibleItems.every((item) => filter === 'all' || item.type === filter), true)
+    assert.deepEqual(page.data.visibleSourceErrors.map((item) => item.type), ['sleep'].filter((type) => filter === 'all' || type === filter))
+    assert.equal(page.data.showEmptyState, false)
   }
   assert.deepEqual(calls, { observation: 1, sleep: 1, weight: 1 })
 })
@@ -346,6 +355,8 @@ test('record center static page exposes accessible controls without fixed one-li
   assert.match(template, /<picker mode="date"/)
   for (const label of ['全部', '观察卡', '睡眠', '体重']) assert.match(template, new RegExp(`>${label}<`))
   assert.match(template, /bindtap="onRetry"/)
+  assert.match(template, /wx:for="\{\{visibleSourceErrors\}\}"/)
+  assert.match(template, /wx:if="\{\{showEmptyState\}\}"/)
   assert.match(template, /还没有日常记录/)
   assert.match(template, /class="[^"]*ui-action-button[^"]*"/)
   assert.match(styles, /min-height:\s*var\(--touch-target\)/)
