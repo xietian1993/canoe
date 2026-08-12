@@ -82,6 +82,28 @@ test('awareness mode keeps legacy users on the care journey and stores local pro
   })
 })
 
+test('malformed experience mode fails closed without repairing, deleting, or defaulting the stored value', async () => {
+  const malformedMode = { schemaVersion: 1, mode: 'unknown', createdAt: 1000, updatedAt: 1000 }
+  let setCount = 0
+  let removeCount = 0
+  const values = new Map([['canoe:v1:experience-mode', malformedMode]])
+  const repo = createLocalJourneyRepository({
+    storage: {
+      get(key) { return values.get(key) },
+      set() { setCount += 1 },
+      remove() { removeCount += 1 }
+    }
+  })
+
+  const result = await repo.getExperienceMode()
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'STORAGE_READ_FAILED')
+  assert.equal(setCount, 0)
+  assert.equal(removeCount, 0)
+  assert.equal(values.get('canoe:v1:experience-mode'), malformedMode)
+})
+
 test('awareness observations are consent-gated, editable, removable, and stay separate from treatment records', async () => {
   const repo = createLocalJourneyRepository({ storage: createMemoryStorage(), now: () => 2000 })
   const input = {

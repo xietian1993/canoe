@@ -16,10 +16,30 @@ function completeProfile() {
   }
 }
 
+function awarenessSummary(overrides = {}) {
+  return {
+    observationCount: 2,
+    latestObservationDate: '2026-08-11',
+    hasPrepareConsultation: true,
+    hasRecentSleep: false,
+    hasRecentWeight: true,
+    ...overrides
+  }
+}
+
+function createPage(definition, overrides = {}) {
+  return {
+    ...definition,
+    data: { ...definition.data, ...overrides },
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+}
+
 test('profile controller loads the current stage while legacy membership remains optional', async () => {
   const result = await createProfileController({
     repository: {
       getProfile: async () => ({ ok: true, data: completeProfile() }),
+      getExperienceMode: async () => ({ ok: true, data: 'care-journey' }),
       getSupportGroupMembership: async () => ({ ok: false, error: { message: '旧名单不可用' } })
     }
   }).load()
@@ -30,18 +50,299 @@ test('profile controller loads the current stage while legacy membership remains
   assert.equal(result.data.serviceNotice, '旧名单不可用')
 })
 
-test('profile stays available in daily awareness mode without requiring a treatment stage', async () => {
+test('profile normalizes malformed repository failures instead of throwing while loading care', async () => {
   const result = await createProfileController({
     repository: {
-      getProfile: async () => ({ ok: true, data: { stageId: null, consent: { accepted: true, version: 'v1', updatedAt: 1 } } }),
-      getExperienceMode: async () => ({ ok: true, data: 'awareness' })
+      getProfile: async () => ({ ok: true, data: completeProfile() }),
+      getExperienceMode: async () => ({ ok: true, data: 'care-journey' }),
+      getSupportGroupMembership: async () => ({ ok: false })
     }
   }).load()
 
   assert.equal(result.ok, true)
-  assert.equal(result.data.redirectToOnboarding, false)
-  assert.equal(result.data.mode, 'awareness')
-  assert.equal(result.data.stage, null)
+  assert.equal(result.data.experienceMode, 'care-journey')
+  assert.equal(result.data.legacyMembership, null)
+  assert.equal(result.data.serviceNotice, '旧版本名单状态暂时无法读取，你仍可正常使用阶段与记录功能。')
+})
+
+test('profile stays available in daily awareness mode without requiring a treatment stage', async () => {
+  let treatmentReadCount = 0
+  const result = await createProfileController({
+    repository: {
+      getProfile: async () => ({ ok: true, data: { stageId: null, consent: { accepted: true, version: 'v1', updatedAt: 1 } } }),
+      getExperienceMode: async () => ({ ok: true, data: 'awareness' }),
+      getAwarenessProfile: async () => ({
+        ok: true,
+        data: {
+          schemaVersion: 1,
+          ageBand: 'prefer-not-to-say',
+          familyHistory: {
+            breastCancer: 'unknown', ovarianCancer: 'unknown', knownPathogenicVariant: 'unknown'
+          },
+          createdAt: 1786492800000,
+          updatedAt: 1786492800000
+        }
+      }),
+      getSupportGroupMembership: async () => { treatmentReadCount += 1; throw new Error('care-only') },
+      listJourneyRecords: async () => { treatmentReadCount += 1; throw new Error('care-only') }
+    },
+    petRepository: { getAwarenessSummary: async () => ({ ok: true, data: awarenessSummary() }) }
+  }).load()
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.data, {
+    experienceMode: 'awareness',
+    observationCount: 2,
+    latestObservationDate: '2026-08-11',
+    awarenessProfileComplete: true,
+    shortcuts: ['awareness', 'records', 'companion', 'font']
+  })
+  assert.equal(treatmentReadCount, 0)
+})
+
+test('awareness profile completeness depends only on a successful saved timestamp', async () => {
+  for (const [profile, expected] of [
+    [{ createdAt: 0, updatedAt: 0 }, false],
+    [{ createdAt: 1786492800000, updatedAt: 1786492800000, ageBand: 'prefer-not-to-say' }, true]
+  ]) {
+    const result = await createProfileController({
+      repository: {
+        getProfile: async () => ({ ok: true, data: { stageId: null, consent: { accepted: true, version: 'v1', updatedAt: 1 } } }),
+        getExperienceMode: async () => ({ ok: true, data: 'awareness' }),
+        getAwarenessProfile: async () => ({ ok: true, data: profile })
+      },
+      petRepository: { getAwarenessSummary: async () => ({ ok: true, data: awarenessSummary() }) }
+    }).load()
+
+    assert.equal(result.ok, true)
+    assert.equal(result.data.awarenessProfileComplete, expected)
+  }
+})
+
+test('care profile keeps its stage summary and opens awareness as read-only without changing mode', async () => {
+  let saveModeCount = 0
+  const repository = {
+    getProfile: async () => ({ ok: true, data: completeProfile() }),
+    getExperienceMode: async () => ({ ok: true, data: 'care-journey' }),
+    getSupportGroupMembership: async () => ({ ok: true, data: null }),
+    saveExperienceMode: async () => { saveModeCount += 1; return { ok: true, data: 'awareness' } }
+  }
+  const result = await createProfileController({
+    repository,
+    petRepository: { getAwarenessSummary: async () => { throw new Error('awareness-only') } }
+  }).load()
+  const routes = []
+  const definition = createProfilePageDefinition({
+    getRepository: () => repository,
+    getWxApi: () => ({ navigateTo: ({ url }) => routes.push(url) })
+  })
+  const page = createPage(definition, { experienceMode: 'care-journey' })
+
+  definition.onOpenAwareness.call(page)
+
+  assert.equal(result.ok, true)
+  assert.equal(result.data.experienceMode, 'care-journey')
+  assert.equal(result.data.stage.label, '手术与恢复')
+  assert.deepEqual(routes, ['/pages/breast-awareness/breast-awareness?preview=1'])
+  assert.equal(saveModeCount, 0)
+})
+
+test('awareness shortcuts open editable profile, wellness center, shared companion, and existing font control', () => {
+  const routes = []
+  const definition = createProfilePageDefinition({
+    getWxApi: () => ({ navigateTo: ({ url }) => routes.push(url) })
+  })
+  const page = createPage(definition, { experienceMode: 'awareness' })
+
+  definition.onOpenAwareness.call(page)
+  definition.onOpenRecords.call(page)
+  definition.onOpenCompanion.call(page)
+
+  assert.deepEqual(routes, [
+    '/subpackages/breast-awareness/pages/profile/profile',
+    '/subpackages/wellness/pages/center/center',
+    '/pages/companion/companion'
+  ])
+  const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/profile/profile.wxml'), 'utf8')
+  assert.match(source, /shortcuts/)
+  assert.match(source, /font-size-control/)
+  assert.match(source, /bind:change="onGlobalFontSizeChange"/)
+})
+
+test('care switches to awareness only after explicit confirmation, persisted write, and verified read-back', async () => {
+  const calls = []
+  let mode = 'care-journey'
+  const repository = {
+    saveExperienceMode: async (nextMode) => { calls.push(['save', nextMode]); mode = nextMode; return { ok: true, data: nextMode } },
+    getExperienceMode: async () => { calls.push(['read']); return { ok: true, data: mode } }
+  }
+  const wxApi = {
+    showModal(options) {
+      calls.push(['modal', options])
+      options.success({ confirm: true })
+    },
+    reLaunch(options) {
+      calls.push(['reLaunch', options.url])
+      options.success()
+    }
+  }
+  const definition = createProfilePageDefinition({ getRepository: () => repository, getWxApi: () => wxApi })
+  const page = createPage(definition, { experienceMode: 'care-journey', shortcuts: [] })
+
+  await definition.onSwitchExperienceMode.call(page)
+
+  assert.equal(calls[0][0], 'modal')
+  assert.equal(calls[0][1].content, '只改变默认首页和导航，不删除任何资料')
+  assert.deepEqual(calls.slice(1), [
+    ['save', 'awareness'],
+    ['read'],
+    ['reLaunch', '/pages/breast-awareness/breast-awareness']
+  ])
+})
+
+test('care switch reports an asynchronous relaunch failure without changing the visible profile', async () => {
+  const repository = {
+    saveExperienceMode: async () => ({ ok: true, data: 'awareness' }),
+    getExperienceMode: async () => ({ ok: true, data: 'awareness' })
+  }
+  const definition = createProfilePageDefinition({
+    getRepository: () => repository,
+    getWxApi: () => ({
+      showModal(options) { options.success({ confirm: true }) },
+      reLaunch(options) { queueMicrotask(() => options.fail({ errMsg: 'reLaunch:fail' })) }
+    })
+  })
+  const originalShortcuts = ['care-stage', 'care-records']
+  const page = createPage(definition, {
+    experienceMode: 'care-journey',
+    shortcuts: originalShortcuts,
+    stage: { id: 'surgery-recovery', label: '手术与恢复' }
+  })
+
+  const result = await definition.onSwitchExperienceMode.call(page)
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'NAVIGATION_FAILED')
+  assert.equal(page.data.experienceMode, 'care-journey')
+  assert.equal(page.data.shortcuts, originalShortcuts)
+  assert.equal(page.data.stage.label, '手术与恢复')
+  assert.equal(page.data.isSwitchingMode, false)
+  assert.equal(page.data.actionError, '已保存使用方向，请重新打开页面继续。')
+})
+
+test('cancelling care to awareness switch does not write or navigate', async () => {
+  let saveCount = 0
+  let navigationCount = 0
+  const definition = createProfilePageDefinition({
+    getRepository: () => ({ saveExperienceMode: async () => { saveCount += 1; return { ok: true, data: 'awareness' } } }),
+    getWxApi: () => ({
+      showModal(options) { options.success({ confirm: false }) },
+      reLaunch() { navigationCount += 1 }
+    })
+  })
+  const page = createPage(definition, { experienceMode: 'care-journey' })
+
+  await definition.onSwitchExperienceMode.call(page)
+
+  assert.equal(saveCount, 0)
+  assert.equal(navigationCount, 0)
+  assert.equal(page.data.experienceMode, 'care-journey')
+})
+
+test('awareness enters the existing care-stage selector without changing mode first', async () => {
+  let saveCount = 0
+  const routes = []
+  const definition = createProfilePageDefinition({
+    getRepository: () => ({ saveExperienceMode: async () => { saveCount += 1; return { ok: true, data: 'care-journey' } } }),
+    getWxApi: () => ({ navigateTo: ({ url }) => routes.push(url) })
+  })
+  const page = createPage(definition, { experienceMode: 'awareness' })
+
+  await definition.onSwitchExperienceMode.call(page)
+
+  assert.deepEqual(routes, ['/pages/onboarding/onboarding?mode=choose-care'])
+  assert.equal(saveCount, 0)
+  assert.equal(page.data.experienceMode, 'awareness')
+  const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/profile/profile.wxml'), 'utf8')
+  assert.match(source, /不会删除任何资料/)
+})
+
+test('mode write or verification failure keeps the original page and never deletes any repository data', async () => {
+  for (const failurePoint of ['write', 'read-back']) {
+    const destructiveCalls = []
+    const navigations = []
+    const repository = {
+      saveExperienceMode: async () => failurePoint === 'write'
+        ? { ok: false, error: { message: 'write failed' } }
+        : { ok: true, data: 'awareness' },
+      getExperienceMode: async () => ({ ok: false, error: { message: 'read-back failed' } }),
+      saveStage: async () => { destructiveCalls.push('saveStage') },
+      deleteAwarenessObservation: async () => { destructiveCalls.push('deleteAwarenessObservation') },
+      clearLocalDemoData: async () => { destructiveCalls.push('clearLocalDemoData') }
+    }
+    const petRepository = {
+      clearLocalPetData: async () => { destructiveCalls.push('clearLocalPetData') }
+    }
+    const wellnessRepository = {
+      deleteSleepSession: async () => { destructiveCalls.push('deleteSleepSession') },
+      deleteWeightRecord: async () => { destructiveCalls.push('deleteWeightRecord') },
+      clearLocalWellnessData: async () => { destructiveCalls.push('clearLocalWellnessData') }
+    }
+    const wxApi = {
+      showModal(options) { options.success({ confirm: true }) },
+      reLaunch({ url }) { navigations.push(url) }
+    }
+    const definition = createProfilePageDefinition({
+      getRepository: () => repository,
+      getPetRepository: () => petRepository,
+      getWellnessRepository: () => wellnessRepository,
+      getWxApi: () => wxApi
+    })
+    const originalShortcuts = ['care-stage', 'care-records']
+    const page = createPage(definition, {
+      experienceMode: 'care-journey', shortcuts: originalShortcuts, stage: { id: 'surgery-recovery', label: '手术与恢复' }
+    })
+
+    await definition.onSwitchExperienceMode.call(page)
+
+    assert.equal(page.data.experienceMode, 'care-journey', failurePoint)
+    assert.equal(page.data.shortcuts, originalShortcuts, failurePoint)
+    assert.equal(page.data.stage.label, '手术与恢复', failurePoint)
+    assert.deepEqual(navigations, [], failurePoint)
+    assert.deepEqual(destructiveCalls, [], failurePoint)
+    assert.equal(page.data.isSwitchingMode, false, failurePoint)
+    assert.match(page.data.actionError, /failed/, failurePoint)
+  }
+})
+
+test('mode read failure is retryable and never defaults the visible profile to care', async () => {
+  let modeReads = 0
+  const repository = {
+    getProfile: async () => ({ ok: true, data: { stageId: null, consent: { accepted: true, version: 'v1', updatedAt: 1 } } }),
+    getExperienceMode: async () => {
+      modeReads += 1
+      return modeReads === 1
+        ? { ok: false, error: { message: 'mode damaged' } }
+        : { ok: true, data: 'awareness' }
+    },
+    getAwarenessProfile: async () => ({ ok: true, data: { createdAt: 0, updatedAt: 0 } })
+  }
+  const definition = createProfilePageDefinition({
+    getRepository: () => repository,
+    getPetRepository: () => ({ getAwarenessSummary: async () => ({ ok: true, data: awarenessSummary() }) }),
+    getWxApi: () => ({})
+  })
+  const page = createPage(definition, { experienceMode: 'awareness', shortcuts: ['awareness', 'records', 'companion', 'font'] })
+
+  await definition.loadProfile.call(page)
+  assert.equal(page.data.viewState, 'error')
+  assert.equal(page.data.experienceMode, 'awareness')
+  assert.match(page.data.errorMessage, /mode damaged/)
+
+  await definition.onRetry.call(page)
+  assert.equal(page.data.viewState, 'ready')
+  assert.equal(page.data.experienceMode, 'awareness')
+  assert.equal(modeReads, 2)
 })
 
 test('profile page exposes the complete minimum account and data-rights surface', () => {
