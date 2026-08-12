@@ -492,6 +492,105 @@ test('metadata retry re-reads and preserves a newer other-kind calendar fingerpr
   )
 })
 
+test('metadata retry refuses to mark an old fingerprint added after the same reminder time changes', async () => {
+  let current = preferences({
+    weightReminder: { enabled: true, time: '09:00', phoneCalendarFingerprint: null, phoneCalendarState: 'not-added' }
+  })
+  let failFirstAddedSave = true
+  let nativeCalls = 0
+  let allowConfirmation = true
+  const confirmations = []
+  const repository = {
+    async getPreferences() { return successful(JSON.parse(JSON.stringify(current))) },
+    async savePreferences(input) {
+      if (input.weightReminder.phoneCalendarState === 'added' && failFirstAddedSave) {
+        failFirstAddedSave = false
+        return { ok: false, error: { code: 'STORAGE_WRITE_FAILED', message: '状态没有保存成功。' } }
+      }
+      current = { schemaVersion: 1, ...JSON.parse(JSON.stringify(input)), updatedAt: NOW }
+      return successful(JSON.parse(JSON.stringify(current)))
+    }
+  }
+  const definition = createWellnessRemindersPageDefinition({
+    getWellnessRepository: () => repository,
+    confirmPhoneCalendar: async (details) => { confirmations.push(details); return allowConfirmation },
+    addDailyWellnessReminder: async () => {
+      nativeCalls += 1
+      return successful({ kind: 'weight', calendarState: 'added', addedAt: NOW, addedFingerprint: 'fp_1oyxzle', lastErrorCode: null })
+    },
+    now: () => NOW
+  })
+  const page = await loadPage(definition)
+  await definition.onAddPhoneCalendar.call(page, { currentTarget: { dataset: { kind: 'weight' } } })
+  assert.equal(page.data.calendarMetadataPending.weight, true)
+
+  definition.onTimeChange.call(page, { currentTarget: { dataset: { kind: 'weight' } }, detail: { value: '10:00' } })
+  await definition.onSavePreferences.call(page)
+  const retried = await definition.onRetryCalendarMetadata.call(page, { currentTarget: { dataset: { kind: 'weight' } } })
+
+  assert.equal(retried.ok, false)
+  assert.equal(retried.error.code, 'CALENDAR_OPERATION_STALE')
+  assert.deepEqual(
+    [current.weightReminder.time, current.weightReminder.phoneCalendarState, current.weightReminder.phoneCalendarFingerprint],
+    ['10:00', 'unknown', 'fp_1oyxzle']
+  )
+  assert.equal(page.data.calendarMessages.weight, OLD_REMINDER_GUIDANCE)
+  assert.equal(page.data.calendarMetadataPending.weight, false)
+  assert.equal(nativeCalls, 1)
+
+  allowConfirmation = false
+  await definition.onAddPhoneCalendar.call(page, { currentTarget: { dataset: { kind: 'weight' } } })
+  assert.equal(confirmations.at(-1).needsOldRemoval, true)
+  assert.equal(nativeCalls, 1)
+})
+
+test('native completion stays unknown when the same reminder time changes while the add is in flight', async () => {
+  let current = preferences({
+    weightReminder: { enabled: true, time: '09:00', phoneCalendarFingerprint: null, phoneCalendarState: 'not-added' }
+  })
+  const repository = {
+    async getPreferences() { return successful(JSON.parse(JSON.stringify(current))) },
+    async savePreferences(input) {
+      current = { schemaVersion: 1, ...JSON.parse(JSON.stringify(input)), updatedAt: NOW }
+      return successful(JSON.parse(JSON.stringify(current)))
+    }
+  }
+  let nativeCalls = 0
+  let finishNative
+  let markNativeStarted
+  const nativeStarted = new Promise((resolve) => { markNativeStarted = resolve })
+  const nativeResult = new Promise((resolve) => { finishNative = resolve })
+  const definition = createWellnessRemindersPageDefinition({
+    getWellnessRepository: () => repository,
+    confirmPhoneCalendar: async () => true,
+    addDailyWellnessReminder: async () => {
+      nativeCalls += 1
+      markNativeStarted()
+      return nativeResult
+    },
+    now: () => NOW
+  })
+  const page = await loadPage(definition)
+  const addPromise = definition.onAddPhoneCalendar.call(page, { currentTarget: { dataset: { kind: 'weight' } } })
+  await nativeStarted
+
+  definition.onTimeChange.call(page, { currentTarget: { dataset: { kind: 'weight' } }, detail: { value: '10:00' } })
+  await definition.onSavePreferences.call(page)
+  finishNative(successful({ kind: 'weight', calendarState: 'added', addedAt: NOW, addedFingerprint: 'fp_1oyxzle', lastErrorCode: null }))
+  const added = await addPromise
+
+  assert.equal(added.metadataSaved, false)
+  assert.equal(added.staleOperation, true)
+  assert.deepEqual(
+    [current.weightReminder.time, current.weightReminder.phoneCalendarState, current.weightReminder.phoneCalendarFingerprint],
+    ['10:00', 'unknown', 'fp_1oyxzle']
+  )
+  assert.equal(page.data.calendarStates.weight, 'unknown')
+  assert.equal(page.data.calendarMessages.weight, OLD_REMINDER_GUIDANCE)
+  assert.equal(page.data.calendarMetadataPending.weight, false)
+  assert.equal(nativeCalls, 1)
+})
+
 test('disabling a possibly added reminder only asks the user to check the phone calendar', async () => {
   const repository = fakeRepository(preferences({
     weightReminder: {

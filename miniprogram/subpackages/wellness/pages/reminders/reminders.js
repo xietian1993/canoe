@@ -101,6 +101,27 @@ function deviceMessage(state) {
   return ''
 }
 
+function calendarOperationMatches(kind, reminder, operation) {
+  return Boolean(
+    operation
+      && operation.kind === kind
+      && operation.enabled === true
+      && reminder
+      && reminder.enabled === true
+      && reminder.time === operation.time
+      && reminder.phoneCalendarState === 'unknown'
+      && reminder.phoneCalendarFingerprint === operation.fingerprint
+      && reminderFingerprint(kind, reminder.time) === operation.fingerprint
+  )
+}
+
+function staleCalendarOperation(latest) {
+  return {
+    ...failure('CALENDAR_OPERATION_STALE', OLD_REMINDER_GUIDANCE),
+    latest: clone(latest)
+  }
+}
+
 function createWellnessRemindersPageDefinition(options = {}) {
   const getWellness = typeof options.getWellnessRepository === 'function' ? options.getWellnessRepository : getWellnessRepository
   const addReminder = typeof options.addDailyWellnessReminder === 'function' ? options.addDailyWellnessReminder : addDailyWellnessReminder
@@ -118,6 +139,7 @@ function createWellnessRemindersPageDefinition(options = {}) {
       const latest = await invoke(getWellness(), 'getPreferences', [], '暂时没能读取最新提醒设置。')
       if (!latest.ok) return latest
       const input = mutate(clone(latest.data))
+      if (input && input.ok === false) return input
       return invoke(getWellness(), 'savePreferences', [input], fallback)
     })
     page._preferenceWriteQueue = operation.then(() => undefined, () => undefined)
@@ -273,6 +295,7 @@ function createWellnessRemindersPageDefinition(options = {}) {
         return failure('REMINDER_DISABLED', message)
       }
       const fingerprint = reminderFingerprint(kind, reminder.time)
+      const calendarOperation = { kind, enabled: reminder.enabled, time: reminder.time, fingerprint }
       if (this._pendingCalendarMetadata && this._pendingCalendarMetadata[kind]) {
         this.setData({ calendarMessages: { ...this.data.calendarMessages, [kind]: METADATA_UNCERTAIN_GUIDANCE } })
         return failure('CALENDAR_METADATA_PENDING', METADATA_UNCERTAIN_GUIDANCE)
@@ -355,7 +378,11 @@ function createWellnessRemindersPageDefinition(options = {}) {
         }
 
         const addedFingerprint = result.data.addedFingerprint || fingerprint
+        const completedOperation = { ...calendarOperation, fingerprint: addedFingerprint }
         const saved = await queuePreferenceMutation(this, (latest) => {
+          if (!calendarOperationMatches(kind, latest[key], completedOperation)) {
+            return staleCalendarOperation(latest)
+          }
           const input = preferencesInput(latest)
           input[key] = {
             ...input[key],
@@ -364,8 +391,21 @@ function createWellnessRemindersPageDefinition(options = {}) {
           }
           return input
         }, '手机日历状态没有保存成功。')
+        if (!saved.ok && saved.error.code === 'CALENDAR_OPERATION_STALE') {
+          this._savedPreferences = clone(saved.latest)
+          this._pendingCalendarMetadata[kind] = null
+          this.setData({
+            [key]: clone(saved.latest[key]),
+            calendarSyncing: { ...this.data.calendarSyncing, [kind]: false },
+            calendarStates: { ...this.data.calendarStates, [kind]: 'unknown' },
+            calendarMessages: { ...this.data.calendarMessages, [kind]: OLD_REMINDER_GUIDANCE },
+            calendarRetryable: { ...this.data.calendarRetryable, [kind]: true },
+            calendarMetadataPending: { ...this.data.calendarMetadataPending, [kind]: false }
+          })
+          return { ...result, metadataSaved: false, staleOperation: true }
+        }
         if (!saved.ok) {
-          this._pendingCalendarMetadata[kind] = { fingerprint: addedFingerprint }
+          this._pendingCalendarMetadata[kind] = completedOperation
           this.setData({
             calendarSyncing: { ...this.data.calendarSyncing, [kind]: false },
             calendarStates: { ...this.data.calendarStates, [kind]: 'unknown' },
@@ -397,6 +437,9 @@ function createWellnessRemindersPageDefinition(options = {}) {
       if (!pending) return failure('NO_PENDING_METADATA', '没有待重试的手机日历状态。')
       const key = reminderKey(kind)
       const result = await queuePreferenceMutation(this, (latest) => {
+        if (!calendarOperationMatches(kind, latest[key], pending)) {
+          return staleCalendarOperation(latest)
+        }
         const input = preferencesInput(latest)
         input[key] = {
           ...input[key],
@@ -405,6 +448,18 @@ function createWellnessRemindersPageDefinition(options = {}) {
         }
         return input
       }, '手机日历状态仍未保存成功，请先检查系统日历。')
+      if (!result.ok && result.error.code === 'CALENDAR_OPERATION_STALE') {
+        this._savedPreferences = clone(result.latest)
+        this._pendingCalendarMetadata[kind] = null
+        this.setData({
+          [key]: clone(result.latest[key]),
+          calendarStates: { ...this.data.calendarStates, [kind]: 'unknown' },
+          calendarMessages: { ...this.data.calendarMessages, [kind]: OLD_REMINDER_GUIDANCE },
+          calendarRetryable: { ...this.data.calendarRetryable, [kind]: true },
+          calendarMetadataPending: { ...this.data.calendarMetadataPending, [kind]: false }
+        })
+        return result
+      }
       if (!result.ok) {
         this.setData({ calendarMessages: { ...this.data.calendarMessages, [kind]: METADATA_UNCERTAIN_GUIDANCE } })
         return result
