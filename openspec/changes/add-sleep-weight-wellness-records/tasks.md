@@ -1,9 +1,9 @@
 ## 1. Task 2 — Pure Wellness Record Domain
 
-- [ ] 1.1 Add failing pure-domain tests for local wake-date derivation, multiple-segment aggregation, half-open overlap rules, time and date boundaries, decimal kg/斤 normalization, stored validators, and stable date-level growth IDs.
-- [ ] 1.2 Run `node --test tests/domain/wellness-record.test.js` and confirm it fails because the wellness record domain does not exist.
-- [ ] 1.3 Implement the strict sleep and weight result-object domain, canonical kg conversion, stored validators, wake-date aggregation, and `evt_wellness_*_<YYYYMMDD>` adapters without repository or `wx` dependencies.
-- [ ] 1.4 Re-run the focused domain suite and confirm all tests pass before committing the Task 2 files.
+- [x] 1.1 Add failing pure-domain tests for local wake-date derivation, multiple-segment aggregation, half-open overlap rules, time and date boundaries, decimal kg/斤 normalization, stored validators, and stable date-level growth IDs.
+- [x] 1.2 Run `node --test tests/domain/wellness-record.test.js` and confirm it fails because the wellness record domain does not exist.
+- [x] 1.3 Implement the strict sleep and weight result-object domain, canonical kg conversion, stored validators, wake-date aggregation, and `evt_wellness_*_<YYYYMMDD>` adapters without repository or `wx` dependencies.
+- [x] 1.4 Re-run the focused domain suite and confirm all tests pass before committing the Task 2 files.
 
 ## 2. Task 3 — Verified Local Storage and Full Clear
 
