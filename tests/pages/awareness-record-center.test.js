@@ -119,6 +119,43 @@ test('care mode rejects the center with MODE_MISMATCH and routes to the treatmen
   assert.equal(sourceReads, 0)
 })
 
+test('invalid successful mode payload stays retryable without navigation and a retry can recover', async () => {
+  const routes = []
+  let mode = 'treatment'
+  let sourceReads = 0
+  const definition = createAwarenessRecordCenterDefinition({
+    ...repositories({
+      journeyRepository: {
+        getExperienceMode: async () => success(mode),
+        listAwarenessObservations: async () => { sourceReads += 1; return success({ entries: [] }) }
+      },
+      wellnessRepository: {
+        listSleepSessions: async () => { sourceReads += 1; return success([]) },
+        listWeightRecords: async () => { sourceReads += 1; return success([]) }
+      }
+    }),
+    wxApi: { reLaunch: ({ url }) => routes.push(url) }
+  })
+  const page = pageFor(definition)
+
+  const failed = await definition.loadRecords.call(page)
+
+  assert.equal(failed.ok, false)
+  assert.equal(failed.error.code, 'INVALID_EXPERIENCE_MODE')
+  assert.equal(page.data.viewState, 'error')
+  assert.match(page.data.inlineError, /使用方向/)
+  assert.deepEqual(routes, [])
+  assert.equal(sourceReads, 0)
+
+  mode = 'awareness'
+  const recovered = await definition.onRetry.call(page)
+
+  assert.equal(recovered.ok, true)
+  assert.equal(page.data.viewState, 'ready')
+  assert.deepEqual(routes, [])
+  assert.equal(sourceReads, 3)
+})
+
 test('one rejected source leaves other records visible and filters never reread repositories', async () => {
   const calls = { observation: 0, sleep: 0, weight: 0 }
   const definition = createAwarenessRecordCenterDefinition({

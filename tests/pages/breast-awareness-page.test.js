@@ -101,6 +101,43 @@ test('successful awareness loading initializes the first discovery keyword batch
   assert.deepEqual(context.data.visibleKeywords, context.data.keywordBatches[0])
 })
 
+test('returning from the record center refreshes the observation count without a first-show double read', async () => {
+  let entries = []
+  let observationReads = 0
+  const routes = []
+  const definition = createBreastAwarenessPageDefinition({
+    getRepository: () => ({
+      getProfile: async () => ({ ok: true, data: { consent } }),
+      getExperienceMode: async () => ({ ok: true, data: 'awareness' }),
+      getAwarenessProfile: async () => ({ ok: true, data: profile() }),
+      listAwarenessObservations: async () => {
+        observationReads += 1
+        return { ok: true, data: { entries: structuredClone(entries) } }
+      }
+    }),
+    getPetRepository: () => ({ getProfile: async () => ({ ok: true, data: { nickname: '小舟', reducedMotion: false } }) }),
+    navigateTo: ({ url }) => routes.push(url)
+  })
+  const page = {
+    data: structuredClone(definition.data),
+    setData(patch) { Object.assign(this.data, patch) },
+    loadAwareness(options) { return definition.loadAwareness.call(this, options) }
+  }
+
+  await definition.onLoad.call(page, {})
+  await definition.onShow.call(page)
+  assert.equal(observationReads, 1)
+  assert.equal(page.data.observationCount, 0)
+
+  definition.onOpenRecordCenter.call(page)
+  entries = [{ id: 'obs_return01' }]
+  await definition.onShow.call(page)
+
+  assert.deepEqual(routes, ['/subpackages/wellness/pages/center/center'])
+  assert.equal(observationReads, 2)
+  assert.equal(page.data.observationCount, 1)
+})
+
 test('selecting a discovery keyword expands its article before scrolling to its section', () => {
   const calls = []
   let context

@@ -107,7 +107,17 @@ function createBreastAwarenessPageDefinition(options = {}) {
       isSavingProfile: false, actionNotice: ''
     },
     onLoad(options) {
-      this.loadAwareness(options || {})
+      this._awarenessOptions = options || {}
+      this._awarenessHasShown = false
+      return this.loadAwareness(this._awarenessOptions)
+    },
+    onShow() {
+      if (!this._awarenessHasShown) {
+        this._awarenessHasShown = true
+        return undefined
+      }
+      if (this.data.viewState === 'ready') return this.loadAwareness(this._awarenessOptions || {})
+      return undefined
     },
     async loadAwareness(options) {
       this.setData({ viewState: 'loading', errorMessage: '', actionNotice: '' })

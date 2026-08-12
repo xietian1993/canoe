@@ -3,6 +3,7 @@ const { getJourneyRepository } = require('../../../../repositories/journey-repos
 const { getWellnessRepository } = require('../../repositories/wellness-repository')
 const { buildAwarenessRecordProjection } = require('../../../../domain/awareness-experience-summary')
 const { resolvePrimaryDestination } = require('../../../../domain/primary-navigation')
+const { normalizeExperienceMode } = require('../../../../domain/breast-awareness')
 const { createWellnessConsentGuard } = require('../../services/wellness-consent-guard')
 
 const TREATMENT_CALENDAR_ROUTE = '/pages/treatment-calendar/treatment-calendar'
@@ -126,7 +127,12 @@ function createAwarenessRecordCenterDefinition(options = {}) {
         this.setData({ viewState: 'error', inlineError: mode.error.message })
         return mode
       }
-      if (mode.data !== 'awareness') {
+      const normalizedMode = normalizeExperienceMode(mode.data)
+      if (!normalizedMode.ok) {
+        this.setData({ viewState: 'error', inlineError: normalizedMode.error.message })
+        return normalizedMode
+      }
+      if (normalizedMode.data === 'care-journey') {
         const mismatch = failure('MODE_MISMATCH', '乳腺健康记录请使用治疗日历。')
         this.setData({ viewState: 'redirecting' })
         callWx(wxApi, 'reLaunch', { url: TREATMENT_CALENDAR_ROUTE })
