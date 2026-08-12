@@ -4,6 +4,7 @@ const assert = require('node:assert/strict')
 const { createTreatmentReminder } = require('../../miniprogram/domain/treatment-reminder')
 const {
   addReminderToPhoneCalendar,
+  addRemindersToPhoneCalendar,
   buildPhoneCalendarPayload,
   reminderFingerprint
 } = require('../../miniprogram/services/phone-calendar-reminder')
@@ -111,4 +112,148 @@ test('never invokes native calendar for inactive or overdue reminders', async ()
   assert.equal(overdue.ok, false)
   assert.equal(overdue.error.code, 'REMINDER_EXPIRED')
   assert.equal(calls, 0)
+})
+
+test('adds reminder batches sequentially and continues after an ordinary native failure', async () => {
+  const first = storedReminder()
+  const second = { ...storedReminder(), reminderId: 'rmd_20260802_b123456789', labelSnapshot: '戈舍瑞林' }
+  const third = { ...storedReminder(), reminderId: 'rmd_20260802_c123456789', labelSnapshot: '复查' }
+  const order = []
+  const result = await addRemindersToPhoneCalendar([first, second, third], {
+    now: () => NOW,
+    addOne: async (reminder) => {
+      order.push(reminder.reminderId)
+      return {
+        ok: true,
+        data: {
+          reminderId: reminder.reminderId,
+          calendarState: reminder === second ? 'failed' : 'added',
+          addedAt: reminder === second ? null : NOW,
+          addedFingerprint: null,
+          lastErrorCode: reminder === second ? 'native failed' : null
+        }
+      }
+    }
+  })
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(order, [first.reminderId, second.reminderId, third.reminderId])
+  assert.deepEqual(result.data.map((item) => item.calendarState), ['added', 'failed', 'added'])
+})
+
+test('keeps earlier results when one reminder becomes invalid during sequential export', async () => {
+  const reminders = [
+    storedReminder(),
+    { ...storedReminder(), reminderId: 'rmd_20260802_b123456789' },
+    { ...storedReminder(), reminderId: 'rmd_20260802_c123456789' }
+  ]
+  const result = await addRemindersToPhoneCalendar(reminders, {
+    addOne: async (reminder) => reminder === reminders[1]
+      ? { ok: false, error: { code: 'REMINDER_EXPIRED', message: '时间已到。' } }
+      : {
+          ok: true,
+          data: {
+            reminderId: reminder.reminderId,
+            calendarState: 'added',
+            addedAt: NOW,
+            addedFingerprint: `fp_${reminder.reminderId}`,
+            lastErrorCode: null
+          }
+        }
+  })
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.data.map((item) => item.calendarState), ['added', 'failed', 'added'])
+  assert.equal(result.data[1].lastErrorCode, 'REMINDER_EXPIRED')
+})
+
+test('normalizes a rejected single-item export without losing its native error detail', async () => {
+  const reminders = [
+    storedReminder(),
+    { ...storedReminder(), reminderId: 'rmd_20260802_b123456789' }
+  ]
+  const result = await addRemindersToPhoneCalendar(reminders, {
+    addOne: async (reminder) => {
+      if (reminder === reminders[0]) throw new Error('native calendar rejected')
+      return {
+        ok: true,
+        data: {
+          reminderId: reminder.reminderId,
+          calendarState: 'added',
+          addedAt: NOW,
+          addedFingerprint: null,
+          lastErrorCode: null
+        }
+      }
+    }
+  })
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.data.map((item) => item.calendarState), ['failed', 'added'])
+  assert.equal(result.data[0].lastErrorCode, 'CALENDAR_ITEM_FAILED')
+})
+
+test('stops a reminder batch after permission denial and marks later items skipped', async () => {
+  const reminders = [
+    storedReminder(),
+    { ...storedReminder(), reminderId: 'rmd_20260802_b123456789' },
+    { ...storedReminder(), reminderId: 'rmd_20260802_c123456789' }
+  ]
+  let calls = 0
+  const result = await addRemindersToPhoneCalendar(reminders, {
+    addOne: async (reminder) => {
+      calls += 1
+      return {
+        ok: true,
+        data: {
+          reminderId: reminder.reminderId,
+          calendarState: 'denied',
+          addedAt: null,
+          addedFingerprint: null,
+          lastErrorCode: 'auth deny'
+        }
+      }
+    }
+  })
+
+  assert.equal(result.ok, true)
+  assert.equal(calls, 1)
+  assert.deepEqual(result.data.map((item) => item.calendarState), ['denied', 'skipped', 'skipped'])
+})
+
+test('stops a reminder batch when the device does not support calendar writes', async () => {
+  const reminders = [
+    storedReminder(),
+    { ...storedReminder(), reminderId: 'rmd_20260802_b123456789' }
+  ]
+  let calls = 0
+  const result = await addRemindersToPhoneCalendar(reminders, {
+    addOne: async (reminder) => {
+      calls += 1
+      return {
+        ok: true,
+        data: {
+          reminderId: reminder.reminderId,
+          calendarState: 'unsupported',
+          addedAt: null,
+          addedFingerprint: null,
+          lastErrorCode: 'unavailable'
+        }
+      }
+    }
+  })
+
+  assert.equal(result.ok, true)
+  assert.equal(calls, 1)
+  assert.deepEqual(result.data.map((item) => item.calendarState), ['unsupported', 'skipped'])
+})
+
+test('rejects an empty or malformed phone calendar batch', async () => {
+  const empty = await addRemindersToPhoneCalendar([])
+  const malformed = await addRemindersToPhoneCalendar([storedReminder(), null])
+
+  assert.equal(empty.ok, false)
+  assert.equal(empty.error.code, 'INVALID_REMINDER_BATCH')
+  assert.equal(malformed.ok, false)
+  assert.equal(malformed.error.code, 'INVALID_REMINDER_BATCH')
 })

@@ -13,7 +13,8 @@ function createMemoryStorage(initial = {}) {
   return {
     get: (key) => values.get(key),
     set: (key, value) => values.set(key, value),
-    remove: (key) => values.delete(key)
+    remove: (key) => values.delete(key),
+    values
   }
 }
 
@@ -159,4 +160,170 @@ test('clear removes business, sync and device-only metadata', async () => {
 
   assert.equal((await repo.clearLocalReminderData()).ok, true)
   for (const key of Object.values(REMINDER_STORAGE_KEYS)) assert.equal(storage.get(key), undefined)
+})
+
+test('creates an idempotent batch of independent reminders with one verified persistence operation', async () => {
+  const storage = createMemoryStorage({
+    'canoe:v1:consent': { accepted: true, version: 'v1', updatedAt: 1 }
+  })
+  const repo = repositoryWith(storage)
+  const inputs = [
+    validMedicationReminder(),
+    { ...validMedicationReminder(), catalogItemId: 'med-endocrine-goserelin', labelSnapshot: '戈舍瑞林' }
+  ]
+
+  const first = await repo.createRemindersBatch(inputs, { operationId: 'op_batch_create_123456' })
+  const retry = await repo.createRemindersBatch(inputs, { operationId: 'op_batch_create_123456' })
+
+  assert.equal(first.ok, true)
+  assert.deepEqual(retry.data.map((item) => item.reminderId), first.data.map((item) => item.reminderId))
+  assert.equal(storage.get(REMINDER_STORAGE_KEYS.business).length, 2)
+  assert.equal(Object.keys(storage.get(REMINDER_STORAGE_KEYS.syncMeta)).length, 2)
+})
+
+test('batch creation validates every input before changing local reminder storage', async () => {
+  const storage = createMemoryStorage({
+    'canoe:v1:consent': { accepted: true, version: 'v1', updatedAt: 1 }
+  })
+  const repo = repositoryWith(storage)
+  const result = await repo.createRemindersBatch([
+    validMedicationReminder(),
+    { ...validMedicationReminder(), localTime: '12:31' }
+  ], { operationId: 'op_batch_invalid_12345' })
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'INVALID_LOCAL_TIME')
+  assert.equal(storage.get(REMINDER_STORAGE_KEYS.business), undefined)
+})
+
+test('updates one primary reminder and appends same-type reminders without changing other rows', async () => {
+  const repo = readyRepository()
+  const primary = (await repo.createReminder(validMedicationReminder())).data
+  const other = (await repo.createReminder({
+    ...validMedicationReminder('2026-08-04', 18),
+    labelSnapshot: '另一条安排'
+  })).data
+  const result = await repo.updateReminderAndAppend(
+    primary.reminderId,
+    { ...validMedicationReminder(), note: '一起查看' },
+    primary.revision,
+    [
+      { ...validMedicationReminder(), catalogItemId: 'med-endocrine-goserelin', labelSnapshot: '戈舍瑞林' },
+      { ...validMedicationReminder(), catalogItemId: null, labelSnapshot: '医院确认的支持针' }
+    ],
+    { operationId: 'op_edit_append_1234567' }
+  )
+
+  assert.equal(result.ok, true)
+  assert.equal(result.data[0].reminderId, primary.reminderId)
+  assert.equal(result.data[0].revision, 2)
+  assert.deepEqual(result.data.map((item) => item.labelSnapshot), ['来曲唑', '戈舍瑞林', '医院确认的支持针'])
+  assert.equal((await repo.getReminder(other.reminderId)).data.labelSnapshot, '另一条安排')
+})
+
+test('restores the previous reminder snapshot when batch sync metadata persistence fails', async () => {
+  const storage = createMemoryStorage({
+    'canoe:v1:consent': { accepted: true, version: 'v1', updatedAt: 1 }
+  })
+  const originalSet = storage.set
+  let failed = false
+  storage.set = (key, value) => {
+    if (key === REMINDER_STORAGE_KEYS.syncMeta && !failed) {
+      failed = true
+      throw new Error('sync write failed')
+    }
+    return originalSet(key, value)
+  }
+  const repo = repositoryWith(storage)
+  const result = await repo.createRemindersBatch([
+    validMedicationReminder(),
+    { ...validMedicationReminder(), catalogItemId: 'med-endocrine-goserelin', labelSnapshot: '戈舍瑞林' }
+  ], { operationId: 'op_batch_rollback_1234' })
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'STORAGE_WRITE_FAILED')
+  assert.equal(storage.get(REMINDER_STORAGE_KEYS.business), undefined)
+  assert.equal(storage.get(REMINDER_STORAGE_KEYS.syncMeta), undefined)
+})
+
+test('idempotent retry repairs sync metadata after an interrupted rollback leaves business rows', async () => {
+  const storage = createMemoryStorage({
+    'canoe:v1:consent': { accepted: true, version: 'v1', updatedAt: 1 }
+  })
+  const originalSet = storage.set
+  const originalRemove = storage.remove
+  let failSync = true
+  let failRollback = true
+  storage.set = (key, value) => {
+    if (key === REMINDER_STORAGE_KEYS.syncMeta && failSync) {
+      failSync = false
+      throw new Error('sync write failed')
+    }
+    return originalSet(key, value)
+  }
+  storage.remove = (key) => {
+    if (key === REMINDER_STORAGE_KEYS.business && failRollback) {
+      failRollback = false
+      throw new Error('rollback interrupted')
+    }
+    return originalRemove(key)
+  }
+  const repo = repositoryWith(storage)
+  const inputs = [
+    validMedicationReminder(),
+    { ...validMedicationReminder(), catalogItemId: 'med-endocrine-goserelin', labelSnapshot: '戈舍瑞林' }
+  ]
+
+  const first = await repo.createRemindersBatch(inputs, { operationId: 'op_batch_repair_12345' })
+  const retry = await repo.createRemindersBatch(inputs, { operationId: 'op_batch_repair_12345' })
+
+  assert.equal(first.ok, false)
+  assert.equal(first.error.code, 'STORAGE_RECOVERY_FAILED')
+  assert.equal(retry.ok, true)
+  assert.equal(storage.get(REMINDER_STORAGE_KEYS.business).length, 2)
+  assert.equal(Object.keys(storage.get(REMINDER_STORAGE_KEYS.syncMeta)).length, 2)
+})
+
+test('edit retry repairs sync metadata when the updated primary and appended row survived rollback', async () => {
+  const storage = createMemoryStorage({
+    'canoe:v1:consent': { accepted: true, version: 'v1', updatedAt: 1 }
+  })
+  const repo = repositoryWith(storage)
+  const primary = (await repo.createReminder(validMedicationReminder())).data
+  const originalSet = storage.set
+  let failSync = true
+  let failRollback = true
+  storage.set = (key, value) => {
+    if (key === REMINDER_STORAGE_KEYS.syncMeta && failSync) {
+      failSync = false
+      throw new Error('sync write failed')
+    }
+    if (key === REMINDER_STORAGE_KEYS.business && failRollback
+      && Array.isArray(value) && value.length === 1) {
+      failRollback = false
+      throw new Error('rollback interrupted')
+    }
+    return originalSet(key, value)
+  }
+  const primaryInput = { ...validMedicationReminder(), note: '修改后' }
+  const additions = [{
+    ...validMedicationReminder(),
+    catalogItemId: 'med-endocrine-goserelin',
+    labelSnapshot: '戈舍瑞林'
+  }]
+
+  const first = await repo.updateReminderAndAppend(
+    primary.reminderId, primaryInput, primary.revision, additions,
+    { operationId: 'op_edit_repair_123456' }
+  )
+  const retry = await repo.updateReminderAndAppend(
+    primary.reminderId, primaryInput, primary.revision, additions,
+    { operationId: 'op_edit_repair_123456' }
+  )
+
+  assert.equal(first.ok, false)
+  assert.equal(first.error.code, 'STORAGE_RECOVERY_FAILED')
+  assert.equal(retry.ok, true)
+  assert.equal(storage.get(REMINDER_STORAGE_KEYS.business).length, 2)
+  assert.equal(Object.keys(storage.get(REMINDER_STORAGE_KEYS.syncMeta)).length, 2)
 })

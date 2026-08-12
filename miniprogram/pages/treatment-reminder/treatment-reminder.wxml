@@ -52,16 +52,26 @@
           <text class="record-page__catalog-title">{{item.title}}</text>
           <view class="record-page__chips">
             <block wx:for="{{item.items}}" wx:for-item="option" wx:key="itemId">
-              <button wx:if="{{!option.manual}}" class="ui-action-button record-page__chip {{draft.catalogItemId === option.itemId ? 'record-page__chip--active' : ''}}" data-item-id="{{option.itemId}}" data-label="{{option.label}}" bindtap="onCatalogSelect">{{option.label}}</button>
+              <button wx:if="{{!option.manual}}" class="ui-action-button record-page__chip {{selectedCatalogMap[option.itemId] ? 'record-page__chip--active' : ''}}" data-item-id="{{option.itemId}}" data-label="{{option.label}}" bindtap="onCatalogSelect">{{option.label}}</button>
               <button wx:else class="ui-action-button record-page__chip record-page__chip--manual" bindtap="onManualChoice">{{option.label}}</button>
             </block>
           </view>
         </view>
-        <input wx:if="{{customLabelMode}}" class="record-page__input" value="{{draft.labelSnapshot}}" maxlength="60" placeholder="填写实际安排名称" bindinput="onManualLabelInput" />
+        <view wx:if="{{customLabelMode}}" class="reminder-page__manual-row">
+          <input class="record-page__input reminder-page__manual-input" value="{{manualLabelDraft}}" maxlength="60" placeholder="填写实际安排名称" bindinput="onManualLabelInput" />
+          <button class="ui-action-button reminder-page__manual-add" bindtap="onAddManualItem">添加</button>
+        </view>
+        <view wx:if="{{draft.items.length}}" class="reminder-page__selected-list">
+          <text class="record-page__sub-label reminder-page__selected-title">已选择 {{draft.items.length}} 项</text>
+          <view wx:for="{{draft.items}}" wx:key="index" class="reminder-page__selected-item">
+            <text class="reminder-page__selected-name">{{item.labelSnapshot}}</text>
+            <button class="ui-action-button reminder-page__selected-remove" data-index="{{index}}" bindtap="onRemoveSelected">移除</button>
+          </view>
+        </view>
       </view>
 
       <view class="record-page__card">
-        <text class="record-page__section-title">补充这项安排</text>
+        <text class="record-page__section-title">补充这些安排</text>
         <view wx:if="{{draft.eventType === 'medication'}}" class="record-page__fields">
           <input class="record-page__input" value="{{draft.details.doseValue}}" data-field="doseValue" placeholder="计划用量，例如：1（可选）" bindinput="onDetailInput" />
           <input class="record-page__input" value="{{draft.details.doseUnit}}" data-field="doseUnit" placeholder="单位，例如：片（可选）" bindinput="onDetailInput" />
@@ -86,7 +96,7 @@
         <picker mode="selector" range="{{alarmOptions}}" range-key="label" value="{{alarmIndex}}" bindchange="onAlarmChange">
           <view class="record-page__picker record-page__picker--full">{{alarmOptions[alarmIndex].label}}</view>
         </picker>
-        <text class="reminder-page__calendar-hint">保存本机安排时不会申请手机权限。之后只有你主动点击“添加到手机日历”才会写入。</text>
+        <text class="reminder-page__calendar-hint">先保存到本机；保存成功后会询问是否将这些安排添加到手机系统日历。</text>
         <text class="record-page__sub-label">补充说明（可选）</text>
         <textarea class="record-page__textarea" value="{{draft.note}}" maxlength="500" placeholder="可以写下需要携带的资料或想记住的细节。" bindinput="onNoteInput" />
       </view>

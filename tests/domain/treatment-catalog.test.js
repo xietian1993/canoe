@@ -12,7 +12,7 @@ const {
 } = require('../../miniprogram/domain/treatment-catalog')
 
 test('catalog entries are versioned, immutable and traceable to official sources', () => {
-  assert.equal(CATALOG_VERSION, 'breast-cancer-cn-v1')
+  assert.equal(CATALOG_VERSION, 'breast-cancer-cn-v2')
   assert.ok(CATALOG_ITEMS.length >= 30)
   assert.ok(Object.isFrozen(CATALOG_ITEMS))
   assert.ok(CATALOG_SOURCES.some((source) => source.sourceId === 'nhc-breast-cancer-2022'))
@@ -27,6 +27,61 @@ test('catalog entries are versioned, immutable and traceable to official sources
     assert.ok(Array.isArray(item.aliases))
     assert.ok(Array.isArray(item.stageIds))
   }
+})
+
+test('catalog includes common injection shortcuts, named therapies and supportive injections', () => {
+  const expected = new Map([
+    ['med-endocrine-ovarian-suppression-injection', '卵巢功能抑制针'],
+    ['med-endocrine-leuprorelin', '亮丙瑞林'],
+    ['med-endocrine-triptorelin', '曲普瑞林'],
+    ['med-targeted-her2-injection-infusion', 'HER2 靶向注射或输注'],
+    ['med-support-pegfilgrastim', '长效升白针（聚乙二醇化 G-CSF 类）'],
+    ['med-support-filgrastim', '短效升白针（G-CSF 类）']
+  ])
+
+  for (const [itemId, label] of expected) {
+    const entry = findCatalogItem(itemId)
+    assert.equal(entry && entry.label, label, itemId)
+    assert.equal(entry && entry.type, 'medication')
+  }
+  assert.ok(findCatalogItem('med-endocrine-goserelin').aliases.includes('肚皮针'))
+  assert.ok(findCatalogItem('med-endocrine-fulvestrant').aliases.includes('氟维司群注射'))
+})
+
+test('catalog includes infusion port and central line maintenance under treatment', () => {
+  const port = findCatalogItem('treatment-port-maintenance')
+  const central = findCatalogItem('treatment-central-line-maintenance')
+
+  assert.equal(port.label, '输液港维护')
+  assert.ok(port.aliases.includes('PORT维护'))
+  assert.equal(central.label, 'PICC/CVC 维护')
+  assert.ok(central.aliases.includes('中心静脉导管维护'))
+  assert.equal(port.type, 'treatment')
+  assert.equal(central.type, 'treatment')
+})
+
+test('expanded injection and access items remain traceable to public authoritative sources', () => {
+  const sourceIds = CATALOG_SOURCES.map((source) => source.sourceId)
+  assert.ok(sourceIds.includes('nci-breast-cancer-drugs'))
+  assert.ok(sourceIds.includes('nci-breast-hormone-therapy'))
+  assert.ok(sourceIds.includes('nci-cancer-drug-index'))
+  assert.ok(sourceIds.includes('nhc-vascular-access-care-2023'))
+
+  const leuprorelin = findCatalogItem('med-endocrine-leuprorelin')
+  assert.ok(leuprorelin.sourceIds.includes('nci-breast-hormone-therapy'))
+  assert.ok(!leuprorelin.sourceIds.includes('nci-breast-cancer-drugs'))
+
+  const triptorelin = findCatalogItem('med-endocrine-triptorelin')
+  assert.ok(!triptorelin.sourceIds.includes('nci-breast-cancer-drugs'))
+
+  for (const itemId of ['med-support-pegfilgrastim', 'med-support-filgrastim']) {
+    const entry = findCatalogItem(itemId)
+    assert.ok(entry.sourceIds.includes('nci-cancer-drug-index'), itemId)
+    assert.ok(!entry.sourceIds.includes('nci-breast-cancer-drugs'), itemId)
+  }
+
+  const port = findCatalogItem('treatment-port-maintenance')
+  assert.ok(port.sourceIds.includes('nhc-vascular-access-care-2023'))
 })
 
 test('recent and stage groups precede all items and manual entry is always last', () => {
@@ -86,7 +141,7 @@ test('lookup returns the stable item while invalid inputs return no recommendati
   }), [{
     id: 'manual',
     title: '手动填写',
-    items: [{ itemId: null, label: '手动填写实际发生的内容', manual: true }]
+    items: [{ itemId: null, label: '手动填写其他内容', manual: true }]
   }])
 })
 

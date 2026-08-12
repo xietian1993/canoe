@@ -9,6 +9,7 @@ const {
   completeTreatmentReminder,
   createReminderId,
   createTreatmentReminder,
+  expandReminderBatchInputs,
   isStoredTreatmentReminder,
   updateTreatmentReminder,
   validateTreatmentReminderInput
@@ -173,4 +174,39 @@ test('keeps overdue active reminders valid and rejects malformed stored document
 
 test('creates storage-safe reminder ids', () => {
   assert.match(createReminderId(NOW, 'abc_DEF-123'), /^rmd_[A-Za-z0-9_-]{16,80}$/)
+})
+
+test('expands same-type catalog and custom selections into independent reminder inputs', () => {
+  const { catalogItemId, labelSnapshot, ...shared } = fixtures.medication
+  const result = expandReminderBatchInputs(shared, [
+    { catalogItemId, labelSnapshot, source: 'catalog' },
+    { catalogItemId: 'med-endocrine-goserelin', labelSnapshot: '戈舍瑞林', source: 'catalog' },
+    { catalogItemId: null, labelSnapshot: '  医院确认的支持针  ', source: 'custom' }
+  ], NOW)
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.data.map((item) => [item.catalogItemId, item.labelSnapshot]), [
+    ['med-endocrine-letrozole', '来曲唑'],
+    ['med-endocrine-goserelin', '戈舍瑞林'],
+    [null, '医院确认的支持针']
+  ])
+  assert.equal(result.data.every((item) => item.scheduledAt === SCHEDULED_AT), true)
+  assert.notEqual(result.data[0].details, result.data[1].details)
+})
+
+test('batch expansion rejects empty, oversized, duplicate and cross-type selections without partial data', () => {
+  const { catalogItemId, labelSnapshot, ...shared } = fixtures.medication
+  assert.equal(expandReminderBatchInputs(shared, [], NOW).error.code, 'INVALID_BATCH_ITEMS')
+  assert.equal(expandReminderBatchInputs(shared, Array.from({ length: 31 }, (_, index) => ({
+    catalogItemId: null,
+    labelSnapshot: `自定义 ${index + 1}`,
+    source: 'custom'
+  })), NOW).error.code, 'BATCH_TOO_LARGE')
+  assert.equal(expandReminderBatchInputs(shared, [
+    { catalogItemId, labelSnapshot, source: 'catalog' },
+    { catalogItemId, labelSnapshot, source: 'catalog' }
+  ], NOW).error.code, 'DUPLICATE_BATCH_ITEM')
+  assert.equal(expandReminderBatchInputs(shared, [
+    { catalogItemId: 'exam-blood-routine', labelSnapshot: '血常规', source: 'catalog' }
+  ], NOW).error.code, 'BATCH_TYPE_MISMATCH')
 })

@@ -5,9 +5,11 @@ let singleton
 
 const PUBLIC_METHODS = Object.freeze([
   'createReminder',
+  'createRemindersBatch',
   'getReminder',
   'listReminders',
   'updateReminder',
+  'updateReminderAndAppend',
   'cancelReminder',
   'completeReminder',
   'getDeviceMeta',

@@ -8,3 +8,12 @@
 .reminder-page__preset { display: block; margin-top: 12rpx; color: #5d7558; font-size: var(--font-22); font-weight: 600; line-height: 1.55; }
 .reminder-page__calendar-hint { display: block; margin-top: 12rpx; color: #736883; font-size: var(--font-21); line-height: 1.65; }
 .reminder-page__save { background: #7d70a0; }
+.reminder-page__manual-row { display: flex; align-items: stretch; gap: 16rpx; margin-top: 18rpx; }
+.reminder-page__manual-input { flex: 1; min-width: 0; margin-top: 0; }
+.reminder-page__manual-add { flex: 0 0 132rpx; min-height: var(--touch-target); padding: 12rpx 20rpx; border: 2rpx solid #b9acd0; border-radius: 24rpx; color: #675981; background: #f2edf8; font-size: var(--font-22); }
+.reminder-page__selected-list { margin-top: 24rpx; padding: 20rpx; border-radius: 24rpx; background: #f7f4fa; }
+.reminder-page__selected-title { margin-top: 0; }
+.reminder-page__selected-item { display: flex; align-items: center; gap: 16rpx; min-height: var(--touch-target); padding: 10rpx 0; border-bottom: 1rpx solid rgba(125,112,160,.16); }
+.reminder-page__selected-item:last-child { border-bottom: 0; }
+.reminder-page__selected-name { flex: 1; min-width: 0; color: #514a5c; font-size: var(--font-22); line-height: 1.5; }
+.reminder-page__selected-remove { flex: 0 0 auto; min-height: var(--touch-target); padding: 8rpx 18rpx; border-radius: 22rpx; color: #7b668d; background: #ece5f3; font-size: var(--font-20); }
