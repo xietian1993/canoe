@@ -11,12 +11,17 @@ const {
   registerPetRecord,
   syncPetProgress
 } = require('../../miniprogram/repositories/pet-repository')
+const {
+  STORAGE_KEYS: JOURNEY_STORAGE_KEYS,
+  createLocalJourneyRepository
+} = require('../../miniprogram/repositories/local-journey-repository')
 const { selectPetReply } = require('../../miniprogram/domain/pet-companion')
 const { selectPetInteractionReply } = require('../../miniprogram/domain/pet-interaction')
 
 const NOW = new Date(2026, 7, 3, 10, 0).getTime()
 const WELLNESS_SLEEP_KEY = 'canoe:v1:wellness-sleep-sessions'
 const WELLNESS_WEIGHT_KEY = 'canoe:v1:wellness-weight-records'
+const AWARENESS_OBSERVATION_KEY = 'canoe:v1:breast-awareness-observations'
 
 function createMemoryStorage(initial = {}, behavior = {}) {
   const values = new Map(Object.entries(initial))
@@ -33,6 +38,7 @@ function createMemoryStorage(initial = {}, behavior = {}) {
     remove(key) {
       if (behavior.failRemove === key) throw new Error('remove failed')
       values.delete(key)
+      if (typeof behavior.onRemove === 'function') behavior.onRemove(key)
     }
   }
 }
@@ -492,6 +498,139 @@ test('strict wellness entry schemas reject incomplete, extra, invalid-interval, 
     assert.equal(result.error.code, 'STORAGE_READ_FAILED')
     assert.equal(storage.get(PET_STORAGE_KEYS.progress), undefined)
   }
+})
+
+test('awareness summary exposes exactly five aggregate fields without private observation or wellness values', async () => {
+  const sleepAt = new Date(2026, 7, 2, 22, 0).getTime()
+  const wakeAt = new Date(2026, 7, 3, 6, 0).getTime()
+  const privateMarker = 'private-note-family-imaging-marker'
+  const storage = createMemoryStorage({
+    [AWARENESS_OBSERVATION_KEY]: {
+      schemaVersion: 1,
+      entries: [{
+        id: 'obs_20260802_private',
+        observedAt: '2026-08-02',
+        concernType: 'imaging-follow-up',
+        note: privateMarker,
+        nextStep: 'prepare-appointment',
+        createdAt: NOW,
+        updatedAt: NOW
+      }],
+      updatedAt: NOW
+    },
+    [WELLNESS_SLEEP_KEY]: {
+      schemaVersion: 1,
+      entries: [{
+        schemaVersion: 1,
+        sessionId: 'slp_20260803_private1',
+        sleepAt,
+        wakeAt,
+        wakeDate: '2026-08-03',
+        createdAt: NOW,
+        updatedAt: NOW
+      }],
+      updatedAt: NOW
+    },
+    [WELLNESS_WEIGHT_KEY]: {
+      schemaVersion: 1,
+      entries: [{
+        schemaVersion: 1,
+        recordId: 'wgt_20260803',
+        localDate: '2026-08-03',
+        measuredAt: NOW,
+        valueKg: 63.7,
+        inputUnit: 'kg',
+        createdAt: NOW,
+        updatedAt: NOW
+      }],
+      updatedAt: NOW
+    }
+  })
+
+  const result = await createRepository(storage).getAwarenessSummary()
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(Object.keys(result.data).sort(), [
+    'hasPrepareConsultation', 'hasRecentSleep', 'hasRecentWeight',
+    'latestObservationDate', 'observationCount'
+  ].sort())
+  assert.deepEqual(result.data, {
+    observationCount: 1,
+    latestObservationDate: '2026-08-02',
+    hasPrepareConsultation: true,
+    hasRecentSleep: true,
+    hasRecentWeight: true
+  })
+  assert.doesNotMatch(JSON.stringify(result.data), /private|imaging|63\.7|sleepAt|wakeAt|valueKg/)
+})
+
+test('awareness summary fails closed on any malformed related cache without writing or removing storage', async () => {
+  const malformedStores = [
+    [AWARENESS_OBSERVATION_KEY, { schemaVersion: 2, entries: [], updatedAt: NOW }],
+    [AWARENESS_OBSERVATION_KEY, {
+      schemaVersion: 1,
+      entries: [{
+        id: 'obs_20260231_invalid',
+        observedAt: '2026-02-31',
+        concernType: 'general-worry',
+        note: '',
+        nextStep: 'not-decided',
+        createdAt: NOW,
+        updatedAt: NOW
+      }],
+      updatedAt: NOW
+    }],
+    [WELLNESS_SLEEP_KEY, { schemaVersion: 1, entries: 'malformed', updatedAt: NOW }],
+    [WELLNESS_WEIGHT_KEY, { schemaVersion: 1, entries: [{ localDate: '2026-08-03' }], updatedAt: NOW }]
+  ]
+
+  for (const [key, value] of malformedStores) {
+    let setCount = 0
+    let removeCount = 0
+    const storage = createMemoryStorage({ [key]: value }, {
+      onSet: () => { setCount += 1 },
+      onRemove: () => { removeCount += 1 }
+    })
+
+    const result = await createRepository(storage).getAwarenessSummary()
+
+    assert.equal(result.ok, false, key)
+    assert.equal(result.error.code, 'STORAGE_READ_FAILED', key)
+    assert.equal(setCount, 0, key)
+    assert.equal(removeCount, 0, key)
+    assert.deepEqual(storage.get(key), value, key)
+  }
+})
+
+test('observation create update and delete never change retained pet growth', async () => {
+  const storage = createMemoryStorage({
+    [JOURNEY_STORAGE_KEYS.consent]: { accepted: true, version: 'v1', updatedAt: NOW }
+  })
+  const journeyRepository = createLocalJourneyRepository({ storage, now: () => NOW })
+  const petRepository = createRepository(storage)
+  const before = await petRepository.getProgress()
+
+  const created = await journeyRepository.createAwarenessObservation({
+    observedAt: '2026-08-03',
+    concernType: 'general-worry',
+    note: 'private-observation-marker',
+    nextStep: 'not-decided'
+  })
+  assert.equal(created.ok, true)
+  const updated = await journeyRepository.updateAwarenessObservation(created.data.id, {
+    observedAt: '2026-08-02',
+    concernType: 'pain',
+    note: 'private-observation-marker-updated',
+    nextStep: 'prepare-appointment'
+  })
+  assert.equal(updated.ok, true)
+  assert.equal((await journeyRepository.deleteAwarenessObservation(created.data.id)).ok, true)
+
+  const after = await petRepository.getProgress()
+  assert.deepEqual(after.data.processedEventIds, before.data.processedEventIds)
+  assert.equal(after.data.level, before.data.level)
+  assert.deepEqual(after.data.rewards, before.data.rewards)
+  assert.equal(storage.get(PET_STORAGE_KEYS.progress), undefined)
 })
 
 test('dialogue history compactly retains recent replies in at most twenty entries and snoozes a reminder', async () => {

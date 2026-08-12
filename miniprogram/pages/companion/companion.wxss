@@ -21,10 +21,14 @@
 .companion__pet-control { min-width: 0; min-height: 88rpx; padding: 12rpx 18rpx; border: 1rpx solid #cdbfd5; border-radius: 24rpx; background: rgba(255,253,248,.94); color: #65586d; font-size: var(--font-23); line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
 .companion__pet-control--profile { background: #f4edf6; color: #6f5d7f; }
 .companion__sync-notice { position: relative; z-index: 2; margin: 8rpx 26rpx 0; color: #876f5e; font-size: var(--font-21); }
-.companion__growth, .companion__tasks, .companion__intent-section, .companion__feeling-section, .companion__support-note, .companion__state { position: relative; z-index: 1; margin-top: 24rpx; border-radius: var(--radius-card); }
+.companion__growth, .companion__awareness, .companion__tasks, .companion__intent-section, .companion__feeling-section, .companion__support-note, .companion__state { position: relative; z-index: 1; margin-top: 24rpx; border-radius: var(--radius-card); }
 .companion__growth { padding: 24rpx 28rpx; border: 1rpx solid #d6d1c6; background: rgba(255,253,248,.8); }
 .companion__growth-title { color: #5f5147; font-size: var(--font-29); font-weight: 600; }
 .companion__growth-copy { margin-top: 8rpx; color: #7b6d63; font-size: var(--font-21); line-height: 1.55; }
+.companion__awareness { padding: 28rpx; border: 1rpx solid #c8d5c0; background: rgba(248,250,244,.9); }
+.companion__awareness-copy { display: block; color: #687363; font-size: var(--font-23); line-height: 1.6; }
+.companion__awareness-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14rpx; margin-top: 20rpx; }
+.companion__awareness-actions button { min-height: 104rpx; padding: 18rpx; border: 1rpx solid #c8d5c0; border-radius: 24rpx; background: #fffdf9; color: #5e7059; font-size: var(--font-24); line-height: 1.45; }
 .companion__tasks, .companion__intent-section, .companion__feeling-section { padding: 28rpx; border: 1rpx solid #d9cddd; background: rgba(253,250,247,.88); }
 .companion__section-heading { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 18rpx; }
 .companion__section-title { color: var(--ink); font-size: var(--font-31); font-weight: 600; }
@@ -66,7 +70,7 @@
 @media (max-width: 340px) {
   .companion { padding-left: 22rpx; padding-right: 22rpx; }
   .companion__task-actions { grid-template-columns: 1fr; }
-  .companion__intents, .companion__feelings { grid-template-columns: 1fr; }
+  .companion__intents, .companion__awareness-actions, .companion__feelings { grid-template-columns: 1fr; }
   .companion__gesture-hint, .companion__pet-controls { grid-template-columns: 1fr; }
   .companion__speech-reserve { display: block; height: 180rpx; }
   .companion__scene--reply-visible .companion__pet-avatar { margin-left: 20rpx; margin-right: auto; transform: translateY(18rpx); }

@@ -6,6 +6,7 @@ let singleton
 const PUBLIC_METHODS = Object.freeze([
   'getProfile',
   'saveProfile',
+  'getAwarenessSummary',
   'getProgress',
   'registerPetRecord',
   'syncPetProgress',

@@ -23,6 +23,7 @@ const {
     shouldShowNegativeEncouragement: shouldShowNegativeEncouragement,
   } = require("../../domain/pet-feeling-presentation"),
   { isAcceptedConsent: isAcceptedConsent } = require("../../domain/consent"),
+  { EXPERIENCE_MODES: EXPERIENCE_MODES } = require("../../domain/breast-awareness"),
   {
     getJourneyRepository: getJourneyRepository,
   } = require("../../repositories/journey-repository"),
@@ -58,6 +59,8 @@ const {
   CALENDAR_ROUTE = "/pages/treatment-calendar/treatment-calendar",
   RECORD_ROUTE = "/pages/treatment-record/treatment-record",
   PET_PROFILE_ROUTE = "/pages/pet-profile/pet-profile",
+  AWARENESS_ROUTE = "/pages/breast-awareness/breast-awareness",
+  AWARENESS_RECORD_ROUTE = "/subpackages/wellness/pages/center/center",
   PET_HOME_INTERACTION_TYPES = new Set([
     "tap",
     "long-press",
@@ -159,6 +162,102 @@ function nextLocalDate(timestamp) {
   );
 }
 
+function isLocalDate(value) {
+  if ("string" != typeof value || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    return !1;
+  const [year, month, day] = value.split("-").map(Number),
+    date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+function normalizeAwarenessSummary(value) {
+  if (!value || "object" != typeof value || Array.isArray(value)) return null;
+  const expected = [
+      "hasPrepareConsultation",
+      "hasRecentSleep",
+      "hasRecentWeight",
+      "latestObservationDate",
+      "observationCount",
+    ],
+    keys = Object.keys(value).sort();
+  if (
+    keys.length !== expected.length ||
+    !keys.every((key, index) => key === expected[index]) ||
+    !Number.isSafeInteger(value.observationCount) ||
+    value.observationCount < 0 ||
+    (null !== value.latestObservationDate &&
+      !isLocalDate(value.latestObservationDate)) ||
+    "boolean" != typeof value.hasPrepareConsultation ||
+    "boolean" != typeof value.hasRecentSleep ||
+    "boolean" != typeof value.hasRecentWeight
+  )
+    return null;
+  return {
+    observationCount: value.observationCount,
+    latestObservationDate: value.latestObservationDate,
+    hasPrepareConsultation: value.hasPrepareConsultation,
+    hasRecentSleep: value.hasRecentSleep,
+    hasRecentWeight: value.hasRecentWeight,
+  };
+}
+
+function selectAwarenessCompanionReply(context, history = {}) {
+  if (!context || "awareness" !== context.mode) return null;
+  let interaction = {
+    interactionType: "tap",
+    hitZone: "body",
+    itemId: null,
+    direction: null,
+  };
+  if (context.hasPrepareConsultation)
+    interaction = {
+      interactionType: "tap",
+      hitZone: "head",
+      itemId: null,
+      direction: null,
+    };
+  else if (context.hasRecentSleep)
+    interaction = {
+      interactionType: "long-press",
+      hitZone: "body",
+      itemId: null,
+      direction: null,
+    };
+  else if (context.hasRecentWeight)
+    interaction = {
+      interactionType: "tap",
+      hitZone: "body",
+      itemId: null,
+      direction: null,
+    };
+  else if (context.latestObservationDate)
+    interaction = {
+      interactionType: "stroke",
+      hitZone: "body",
+      itemId: null,
+      direction: "right",
+    };
+  return selectPetInteractionReply(
+    normalizePetInteractionContext({
+      nickname: history.nickname,
+      ...interaction,
+      stageId: null,
+      taskState: null,
+      feelingId: null,
+      timeBand: null,
+      recordCount: 0,
+    }),
+    {
+      entries: history.entries,
+      now: history.now,
+    },
+  );
+}
+
 function unlockedDecorationMap(rewards) {
   const ids = new Set(
     rewards.filter((item) => item.unlocked).map((item) => item.id),
@@ -255,6 +354,10 @@ function createPetHomeController(options = {}) {
       "function" == typeof options.reconcileTreatmentCompletions
         ? options.reconcileTreatmentCompletions
         : reconcileTreatmentCompletions,
+    selectAwarenessReply =
+      "function" == typeof options.selectAwarenessReply
+        ? options.selectAwarenessReply
+        : selectAwarenessCompanionReply,
     now = "function" == typeof options.now ? options.now : Date.now;
   return {
     async load(loadOptions = {}) {
@@ -265,11 +368,147 @@ function createPetHomeController(options = {}) {
         "暂时没能读取当前阶段，请重新加载。",
       );
       if (!journey.ok) return journey;
-      if (
-        !journey.data ||
-        !journey.data.stageId ||
-        !isAcceptedConsent(journey.data.consent)
-      )
+      if (!journey.data || !isAcceptedConsent(journey.data.consent))
+        return {
+          ok: !0,
+          data: {
+            redirectToOnboarding: !0,
+          },
+        };
+      const mode = await invoke(
+        journeyRepository,
+        "getExperienceMode",
+        [],
+        "暂时没能读取使用方向，请重新加载。",
+      );
+      if (!mode.ok) return mode;
+      if (!EXPERIENCE_MODES.includes(mode.data))
+        return {
+          ok: !1,
+          error: {
+            code: "INVALID_EXPERIENCE_MODE",
+            message: "使用方向资料不正确，请重新加载。",
+          },
+        };
+      if ("awareness" === mode.data) {
+        const [profile, summary, history] = await Promise.all([
+          invoke(
+            petRepository,
+            "getProfile",
+            [],
+            "暂时没能读取宠物资料。",
+          ),
+          invoke(
+            petRepository,
+            "getAwarenessSummary",
+            [],
+            "暂时没能读取日常关注摘要。",
+          ),
+          !1 !== loadOptions.includeWelcome
+            ? invoke(
+                petRepository,
+                "getDialogueHistory",
+                [],
+                "暂时没能读取陪伴记录。",
+              )
+            : Promise.resolve({
+                ok: !0,
+                data: { entries: [], snoozedReminders: [] },
+              }),
+        ]);
+        if (!profile.ok) return profile;
+        if (!summary.ok) return summary;
+        if (!history.ok) return history;
+        const awarenessSummary = normalizeAwarenessSummary(summary.data);
+        if (!awarenessSummary)
+          return {
+            ok: !1,
+            error: {
+              code: "INVALID_AWARENESS_SUMMARY",
+              message: "日常关注摘要资料不正确，请重新加载。",
+            },
+          };
+        let progress = await invoke(
+          petRepository,
+          "syncPetProgress",
+          [[]],
+          "宠物成长暂时没有补齐。",
+        );
+        if (!progress.ok) {
+          const stored = await invoke(
+            petRepository,
+            "getProgress",
+            [],
+            "暂时没能读取宠物成长。",
+          );
+          if (!stored.ok) return stored;
+          progress = {
+            ok: !0,
+            data: {
+              processedEventIds: stored.data.processedEventIds,
+              recordCount: stored.data.processedEventIds.length,
+              level: stored.data.level,
+              addedCount: 0,
+              rewards: derivePetRewards(
+                stored.data.processedEventIds.length,
+                stored.data.level,
+              ),
+              syncPending: !0,
+            },
+          };
+        }
+        const processedEventIds = Array.isArray(progress.data.processedEventIds)
+            ? progress.data.processedEventIds
+            : [],
+          recordCount =
+            Number.isSafeInteger(progress.data.recordCount) &&
+            progress.data.recordCount >= 0
+              ? progress.data.recordCount
+              : processedEventIds.length,
+          level =
+            Number.isSafeInteger(progress.data.level) && progress.data.level >= 1
+              ? progress.data.level
+              : 1,
+          rewards = derivePetRewards(recordCount, level),
+          roomItems = derivePetRoomItems(recordCount, level),
+          currentTime = now(),
+          replyContext = {
+            mode: "awareness",
+            ...awarenessSummary,
+          };
+        let reply = null;
+        if (!1 !== loadOptions.includeWelcome) {
+          let replyResult = null;
+          try {
+            replyResult = selectAwarenessReply(replyContext, {
+              entries: history.data.entries,
+              now: currentTime,
+              nickname: profile.data.nickname,
+            });
+          } catch (error) {}
+          replyResult?.ok && (reply = replyResult.data);
+        }
+        return {
+          ok: !0,
+          data: {
+            redirectToOnboarding: !1,
+            experienceMode: "awareness",
+            profile: profile.data,
+            stageId: null,
+            recordCount: recordCount,
+            level: level,
+            rewards: rewards,
+            roomItems: roomItems,
+            tasks: [],
+            reply: reply,
+            syncPending: Boolean(progress.data.syncPending),
+            taskWarning: "",
+            awarenessSummary: awarenessSummary,
+            ...unlockedDecorationMap(rewards),
+          },
+        };
+      }
+      if (!journey.data.stageId)
         return {
           ok: !0,
           data: {
@@ -441,6 +680,7 @@ function createPetHomeController(options = {}) {
         ok: !0,
         data: {
           redirectToOnboarding: !1,
+          experienceMode: "care-journey",
           profile: profile.data,
           stageId: journey.data.stageId,
           recordCount: progress.data.recordCount,
@@ -503,6 +743,10 @@ function createCompanionPageDefinition(options = {}) {
       "function" == typeof options.selectEncouragementReply
         ? options.selectEncouragementReply
         : selectNegativeEncouragementReply,
+    selectAwarenessReply =
+      "function" == typeof options.selectAwarenessReply
+        ? options.selectAwarenessReply
+        : selectAwarenessCompanionReply,
     getWxApi =
       "function" == typeof options.getWxApi
         ? options.getWxApi
@@ -643,8 +887,19 @@ function createCompanionPageDefinition(options = {}) {
         page._petSessionHistoryBarrier === historyBarrier &&
           (page._petSessionHistoryBarrier = null);
       }
+      const awarenessMode = "awareness" === page.data.experienceMode,
+        awarenessSummary = awarenessMode
+          ? normalizeAwarenessSummary(page.data.awarenessSummary)
+          : null;
+      if (awarenessMode && !awarenessSummary) {
+        resetReplyWithoutSelection(page, interaction);
+        return null;
+      }
       const repository = getPet(),
-        useReplySequence = Boolean(interaction) && !page.data.selectedFeelingId,
+        useReplySequence =
+          Boolean(interaction) &&
+          !awarenessMode &&
+          !page.data.selectedFeelingId,
         [history, replySequence] = await Promise.all([
           invoke(
             repository,
@@ -676,7 +931,13 @@ function createCompanionPageDefinition(options = {}) {
         return null;
       }
       const selectionTime = now(),
-        context = interaction
+        awarenessReply = awarenessMode && awarenessSummary,
+        context = awarenessReply
+          ? {
+              mode: "awareness",
+              ...awarenessSummary,
+            }
+          : interaction
           ? normalizePetInteractionContext({
               nickname: page.data.nickname,
               ...interaction,
@@ -687,17 +948,33 @@ function createCompanionPageDefinition(options = {}) {
               recordCount: page.data.recordCount,
             })
           : {
-              nickname: page.data.nickname,
-              intent: intent,
-              stageId: page.data.stageId,
-              eventType: extras.eventType || null,
-              taskState: extras.taskState || null,
-              feelingId: extras.feelingId || null,
-              timeBand: timeBand(selectionTime),
-              recordCount: page.data.recordCount,
-            },
+                nickname: page.data.nickname,
+                intent: intent,
+                stageId: page.data.stageId,
+                eventType: extras.eventType || null,
+                taskState: extras.taskState || null,
+                feelingId: extras.feelingId || null,
+                timeBand: timeBand(selectionTime),
+                recordCount: page.data.recordCount,
+              },
         selection = (() => {
           try {
+            if (awarenessReply) {
+              const proposedCount = interaction
+                ? (Number.isSafeInteger(page._successfulPetInteractions)
+                    ? page._successfulPetInteractions
+                    : 0) + 1
+                : null;
+              return {
+                result: selectAwarenessReply(context, {
+                  entries: history.data.entries,
+                  now: selectionTime,
+                  nickname: page.data.nickname,
+                }),
+                proposedCount: proposedCount,
+                isEncouragement: !1,
+              };
+            }
             if (!interaction)
               return {
                 result: selectPetReply(context, {
@@ -900,6 +1177,14 @@ function createCompanionPageDefinition(options = {}) {
       viewState: "loading",
       errorMessage: "",
       nickname: "小舟",
+      experienceMode: "care-journey",
+      awarenessSummary: {
+        observationCount: 0,
+        latestObservationDate: null,
+        hasPrepareConsultation: !1,
+        hasRecentSleep: !1,
+        hasRecentWeight: !1,
+      },
       stageId: "",
       recordCount: 0,
       level: 1,
@@ -955,6 +1240,7 @@ function createCompanionPageDefinition(options = {}) {
         reminderRepository: getReminders(),
         treatmentPlanRepository: getPlans(),
         petRepository: petRepository,
+        selectAwarenessReply: selectAwarenessReply,
         now: now,
       }).load({
         includeWelcome: !this._welcomed,
@@ -994,9 +1280,15 @@ function createCompanionPageDefinition(options = {}) {
             ),
         tasks = Array.isArray(home.tasks) ? home.tasks : [],
         profile = home.profile || {},
+        experienceMode = EXPERIENCE_MODES.includes(home.experienceMode)
+          ? home.experienceMode
+          : EXPERIENCE_MODES.includes(this.data.experienceMode)
+            ? this.data.experienceMode
+            : "care-journey",
         keepInteraction = activePetInteraction(this);
       const patch = {
         ...home,
+        experienceMode: experienceMode,
         nickname: profile.nickname || this.data.nickname,
         reducedMotion: Boolean(profile.reducedMotion),
         unlockedItems: unlockedInteractionItems(rewards),
@@ -1011,9 +1303,11 @@ function createCompanionPageDefinition(options = {}) {
           : Boolean(home.reply),
         motion: keepInteraction
           ? this.data.motion
-          : tasks.length
+          : "care-journey" === experienceMode && tasks.length
             ? "look-task"
-            : home.reply && home.welcomeUnlocked
+            : "care-journey" === experienceMode &&
+                home.reply &&
+                home.welcomeUnlocked
               ? "welcome"
               : "breathe",
         expression: keepInteraction
@@ -1185,6 +1479,16 @@ function createCompanionPageDefinition(options = {}) {
         url: PET_PROFILE_ROUTE,
       });
     },
+    onOpenAwarenessRecords() {
+      navigateTo({
+        url: AWARENESS_RECORD_ROUTE,
+      });
+    },
+    onOpenAwarenessLibrary() {
+      navigateTo({
+        url: AWARENESS_ROUTE,
+      });
+    },
     handlePetInteraction(value) {
       const normalized = normalizePetInteraction(value);
       if (
@@ -1303,6 +1607,8 @@ function createCompanionPageDefinition(options = {}) {
 ("function" == typeof Page &&
   Page(withFontSizePreference(createCompanionPageDefinition())),
   (module.exports = {
+    AWARENESS_RECORD_ROUTE: AWARENESS_RECORD_ROUTE,
+    AWARENESS_ROUTE: AWARENESS_ROUTE,
     CALENDAR_ROUTE: CALENDAR_ROUTE,
     JOURNEY_ROUTE: JOURNEY_ROUTE,
     PET_PROFILE_ROUTE: PET_PROFILE_ROUTE,
@@ -1311,4 +1617,5 @@ function createCompanionPageDefinition(options = {}) {
     createCompanionPageDefinition: createCompanionPageDefinition,
     createPetHomeController: createPetHomeController,
     nextLocalDate: nextLocalDate,
+    selectAwarenessCompanionReply: selectAwarenessCompanionReply,
   }));

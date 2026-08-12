@@ -28,6 +28,7 @@ function petDependencies(overrides = {}) {
   return {
     journeyRepository: Object.assign({
       getProfile: async () => ({ ok: true, data: { stageId: 'check-waiting', consent: { accepted: true, version: 'v1', updatedAt: 1 } } }),
+      getExperienceMode: async () => ({ ok: true, data: 'care-journey' }),
       getCompanionFeeling: async () => ({ ok: true, data: null }),
       saveCompanionFeeling: async () => ({ ok: true, data: {} })
     }, overrides.journeyRepository),
@@ -177,6 +178,7 @@ test('task home loading never overwrites a previously restored feeling expressio
   })
   assert.equal(page.data.baseExpression, 'concerned')
   assert.equal(page.data.expression, 'concerned')
+  assert.equal(page.data.motion, 'look-task')
 })
 
 test('companion navigation supports journey, record and profile only', () => {
@@ -254,6 +256,230 @@ test('pet home syncs deleted and active records, then derives at most three remi
   assert.equal(result.data.tasks.length, 1)
   assert.equal(result.data.tasks[0].taskState, 'today')
   assert.equal(result.data.reply.text.includes('不应进入对话的检查名'), false)
+})
+
+test('awareness pet home opens without a treatment stage and never touches treatment dependencies', async () => {
+  const treatmentCall = async () => { throw new Error('awareness must not read treatment data') }
+  let summaryReads = 0
+  let progressReads = 0
+  const deps = petDependencies({
+    journeyRepository: {
+      getProfile: async () => ({
+        ok: true,
+        data: { stageId: null, consent: { accepted: true, version: 'v1', updatedAt: 1 } }
+      }),
+      getExperienceMode: async () => ({ ok: true, data: 'awareness' })
+    },
+    healthRepository: {
+      migrateLegacyJourneyRecords: treatmentCall,
+      listHealthEvents: treatmentCall
+    },
+    reminderRepository: { listReminders: treatmentCall },
+    petRepository: {
+      getProfile: async () => ({
+        ok: true,
+        data: { schemaVersion: 1, nickname: '阿福', reducedMotion: true, createdAt: 1, updatedAt: 1 }
+      }),
+      getProgress: treatmentCall,
+      syncPetProgress: async (events) => {
+        progressReads += 1
+        assert.deepEqual(events, [])
+        return {
+          ok: true,
+          data: {
+            processedEventIds: [
+              'evt_wellness_sleep_20260801',
+              'evt_wellness_weight_20260802',
+              'evt_20260803_retained123'
+            ],
+            recordCount: 3,
+            level: 3,
+            rewards: []
+          }
+        }
+      },
+      getAwarenessSummary: async () => {
+        summaryReads += 1
+        return {
+          ok: true,
+          data: {
+            observationCount: 2,
+            latestObservationDate: '2026-08-02',
+            hasPrepareConsultation: true,
+            hasRecentSleep: true,
+            hasRecentWeight: true
+          }
+        }
+      },
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } })
+    }
+  })
+  deps.treatmentPlanRepository = {
+    listPlans: treatmentCall,
+    listOccurrences: treatmentCall
+  }
+  deps.reconcileTreatmentCompletions = treatmentCall
+
+  const result = await createPetHomeController(deps).load()
+
+  assert.equal(result.ok, true)
+  assert.equal(result.data.redirectToOnboarding, false)
+  assert.equal(result.data.experienceMode, 'awareness')
+  assert.equal(result.data.stageId, null)
+  assert.equal(result.data.profile.nickname, '阿福')
+  assert.equal(result.data.recordCount, 3)
+  assert.equal(result.data.level, 3)
+  assert.equal(result.data.tasks.length, 0)
+  assert.equal(result.data.roomItems.some((item) => item.id === 'leaf-plant' && item.unlocked), true)
+  assert.equal(summaryReads, 1)
+  assert.equal(progressReads, 1)
+})
+
+test('pet home rejects a malformed authoritative mode before reading pet or treatment data', async () => {
+  let downstreamReads = 0
+  const read = async () => { downstreamReads += 1; return { ok: true, data: {} } }
+  const result = await createPetHomeController({
+    journeyRepository: {
+      getProfile: async () => ({
+        ok: true,
+        data: { stageId: null, consent: { accepted: true, version: 'v1', updatedAt: 1 } }
+      }),
+      getExperienceMode: async () => ({ ok: true, data: 'unexpected-mode' })
+    },
+    healthRepository: { migrateLegacyJourneyRecords: read, listHealthEvents: read },
+    reminderRepository: { listReminders: read },
+    treatmentPlanRepository: { listPlans: read, listOccurrences: read },
+    petRepository: { getProfile: read, getProgress: read, getAwarenessSummary: read }
+  }).load()
+
+  assert.equal(result.ok, false)
+  assert.equal(downstreamReads, 0)
+})
+
+test('awareness reply receives only mode and five aggregates while storage writes stay marker-free', async () => {
+  const marker = 'note-concern-family-imaging-value-time-duration-trend-private-marker'
+  const sleepAt = new Date(2026, 7, 2, 22, 0).getTime()
+  const wakeAt = new Date(2026, 7, 3, 6, 0).getTime()
+  const values = new Map(Object.entries({
+    'canoe:v1:breast-awareness-observations': {
+      schemaVersion: 1,
+      entries: [{
+        id: 'obs_20260802_private',
+        observedAt: '2026-08-02',
+        concernType: 'imaging-follow-up',
+        note: marker,
+        nextStep: 'prepare-appointment',
+        createdAt: NOW,
+        updatedAt: NOW
+      }],
+      updatedAt: NOW
+    },
+    'canoe:v1:wellness-sleep-sessions': {
+      schemaVersion: 1,
+      entries: [{
+        schemaVersion: 1,
+        sessionId: 'slp_20260803_private1',
+        sleepAt,
+        wakeAt,
+        wakeDate: '2026-08-03',
+        createdAt: NOW,
+        updatedAt: NOW
+      }],
+      updatedAt: NOW
+    },
+    'canoe:v1:wellness-weight-records': {
+      schemaVersion: 1,
+      entries: [{
+        schemaVersion: 1,
+        recordId: 'wgt_20260803',
+        localDate: '2026-08-03',
+        measuredAt: NOW,
+        valueKg: 63.7,
+        inputUnit: 'kg',
+        createdAt: NOW,
+        updatedAt: NOW
+      }],
+      updatedAt: NOW
+    }
+  }))
+  const progressWrites = []
+  const storage = {
+    get: (key) => values.get(key),
+    set: (key, value) => {
+      values.set(key, value)
+      if (key === 'canoe:v1:pet-progress') progressWrites.push(value)
+    },
+    remove: (key) => values.delete(key)
+  }
+  const localPetRepository = createLocalPetRepository({ storage, now: () => NOW })
+  const historyWrites = []
+  const petRepository = {
+    ...localPetRepository,
+    recordReply: async (replyId) => {
+      historyWrites.push(replyId)
+      return localPetRepository.recordReply(replyId)
+    }
+  }
+  const replyContexts = []
+  const selectedReply = {
+    replyId: 'awareness-safe-1',
+    fragmentIds: ['generic-safe'],
+    text: '小舟，我在这里陪你。'
+  }
+  const treatmentCall = async () => { throw new Error(marker) }
+  const result = await createPetHomeController({
+    journeyRepository: {
+      getProfile: async () => ({
+        ok: true,
+        data: { stageId: null, consent: { accepted: true, version: 'v1', updatedAt: 1 } }
+      }),
+      getExperienceMode: async () => ({ ok: true, data: 'awareness' })
+    },
+    healthRepository: { migrateLegacyJourneyRecords: treatmentCall, listHealthEvents: treatmentCall },
+    reminderRepository: { listReminders: treatmentCall },
+    treatmentPlanRepository: { listPlans: treatmentCall, listOccurrences: treatmentCall },
+    reconcileTreatmentCompletions: treatmentCall,
+    petRepository,
+    now: () => NOW,
+    selectAwarenessReply: (context) => {
+      replyContexts.push(context)
+      return { ok: true, data: selectedReply }
+    }
+  }).load()
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(Object.keys(replyContexts[0]).sort(), [
+    'hasPrepareConsultation', 'hasRecentSleep', 'hasRecentWeight',
+    'latestObservationDate', 'mode', 'observationCount'
+  ].sort())
+  assert.deepEqual(replyContexts[0], {
+    mode: 'awareness',
+    observationCount: 1,
+    latestObservationDate: '2026-08-02',
+    hasPrepareConsultation: true,
+    hasRecentSleep: true,
+    hasRecentWeight: true
+  })
+  assert.equal((await petRepository.recordReply(result.data.reply.replyId)).ok, true)
+  const history = await petRepository.getDialogueHistory()
+  const progress = await petRepository.getProgress()
+  const exposed = JSON.stringify({
+    context: replyContexts,
+    controller: result.data,
+    selectedReply,
+    historyWrites,
+    history: history.data,
+    progress: progress.data,
+    progressWrites
+  })
+  assert.equal(exposed.includes(marker), false)
+  assert.deepEqual(historyWrites, ['awareness-safe-1'])
+  assert.equal(progressWrites.length, 1)
+  assert.deepEqual(progressWrites[0].processedEventIds, [
+    'evt_wellness_sleep_20260803',
+    'evt_wellness_weight_20260803'
+  ])
+  assert.equal(JSON.stringify(progressWrites).includes(marker), false)
 })
 
 test('wellness-backed pet reconciliation keeps values, times, and notes out of controller, reply, and history', async () => {
@@ -489,6 +715,19 @@ test('pet home exposes four guided intents, task actions and a dedicated pet pro
   assert.equal(PET_PROFILE_ROUTE, '/pages/pet-profile/pet-profile')
 })
 
+test('companion view replaces treatment growth and tasks with safe awareness entrances in awareness mode', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/companion/companion.wxml'), 'utf8')
+
+  assert.match(source, /wx:if="\{\{experienceMode === 'awareness'\}\}" class="companion__awareness"/)
+  for (const copy of ['日常关注', '去记录', '看看资料']) assert.match(source, new RegExp(copy))
+  assert.match(source, /class="companion__growth"[^>]*wx:if="\{\{experienceMode === 'care-journey'\}\}"/)
+  assert.match(source, /class="companion__tasks"[^>]*wx:if="\{\{experienceMode === 'care-journey'\}\}"/)
+  assert.match(source, /最近安排/)
+  assert.match(source, /一起收好了 \{\{recordCount\}\} 条记录/)
+  assert.equal((source.match(/<pet-avatar\b/g) || []).length, 1)
+  assert.equal((source.match(/<pet-room-scene\b/g) || []).length, 1)
+})
+
 test('snoozing a task hides it until the next natural day', async () => {
   const snoozes = []
   const definition = createCompanionPageDefinition({
@@ -534,6 +773,103 @@ test('companion identity uses the saved nickname instead of hard-coding the defa
   const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/companion/companion.wxml'), 'utf8')
   assert.match(source, /\{\{nickname\}\}是平台虚拟陪伴员/)
   assert.doesNotMatch(source, /小舟是平台虚拟陪伴员/)
+})
+
+test('all awareness replies keep using only mode plus five aggregate fields', async () => {
+  const contexts = []
+  const writes = []
+  const { page } = interactionPage({
+    now: () => NOW,
+    selectAwarenessReply: (context) => {
+      contexts.push(context)
+      return {
+        ok: true,
+        data: {
+          replyId: `awareness-page-${contexts.length}`,
+          fragmentIds: ['generic-safe'],
+          text: '小舟，我在这里陪你。'
+        }
+      }
+    },
+    getRepository: () => ({
+      saveCompanionFeeling: async () => ({ ok: true, data: {} })
+    }),
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async (replyId) => { writes.push(replyId); return { ok: true, data: {} } }
+    })
+  })
+  Object.assign(page.data, {
+    experienceMode: 'awareness',
+    stageId: null,
+    tasks: [],
+    awarenessSummary: {
+      observationCount: 1,
+      latestObservationDate: '2026-08-02',
+      hasPrepareConsultation: true,
+      hasRecentSleep: false,
+      hasRecentWeight: true
+    }
+  })
+
+  await page.onFeelingSelect({ currentTarget: { dataset: { feelingId: 'calm' } } })
+  await page.onIntentSelect({ currentTarget: { dataset: { intent: 'quiet' } } })
+  await page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'head', itemId: null, direction: null
+  })
+
+  assert.equal(contexts.length, 3)
+  for (const context of contexts) {
+    assert.deepEqual(Object.keys(context).sort(), [
+      'hasPrepareConsultation', 'hasRecentSleep', 'hasRecentWeight',
+      'latestObservationDate', 'mode', 'observationCount'
+    ].sort())
+  }
+  assert.deepEqual(writes, ['awareness-page-1', 'awareness-page-2', 'awareness-page-3'])
+  assert.equal(page.data.reply.replyId, 'awareness-page-3')
+})
+
+test('malformed in-memory awareness summary fails closed for ordinary and direct replies', async () => {
+  let awarenessSelectorCalls = 0
+  let careInteractionCalls = 0
+  const writes = []
+  const { page } = interactionPage({
+    now: () => NOW,
+    selectAwarenessReply: () => {
+      awarenessSelectorCalls += 1
+      return { ok: true, data: { replyId: 'unexpected-awareness', fragmentIds: [], text: 'unexpected' } }
+    },
+    selectInteractionReply: () => {
+      careInteractionCalls += 1
+      return { ok: true, data: { replyId: 'unexpected-care', fragmentIds: [], text: 'unexpected' } }
+    },
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      getPetReplySequence: async () => ({ ok: true, data: {} }),
+      recordReply: async (replyId) => { writes.push(replyId); return { ok: true, data: {} } }
+    })
+  })
+  Object.assign(page.data, {
+    experienceMode: 'awareness',
+    awarenessSummary: {
+      observationCount: 1,
+      latestObservationDate: '2026-02-31',
+      hasPrepareConsultation: false,
+      hasRecentSleep: false,
+      hasRecentWeight: false
+    }
+  })
+
+  await page.onIntentSelect({ currentTarget: { dataset: { intent: 'quiet' } } })
+  await page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'head', itemId: null, direction: null
+  })
+
+  assert.equal(awarenessSelectorCalls, 0)
+  assert.equal(careInteractionCalls, 0)
+  assert.deepEqual(writes, [])
+  assert.equal(page.data.reply, null)
+  assert.equal(page.data.replyVisible, false)
 })
 
 test('rapid reply interactions serialize selection and history writes', async () => {

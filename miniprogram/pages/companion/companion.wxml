@@ -54,12 +54,26 @@
       <text wx:if="{{syncNotice}}" class="companion__sync-notice">{{syncNotice}}</text>
     </view>
 
-    <view class="companion__growth">
+    <view wx:if="{{experienceMode === 'awareness'}}" class="companion__awareness">
+      <view class="companion__section-heading">
+        <text class="companion__section-title">日常关注</text>
+        <text class="companion__section-copy">轻轻记下就好</text>
+      </view>
+      <text class="companion__awareness-copy">已收好 {{awarenessSummary.observationCount}} 张观察卡；小屋只看见日期和是否有近期记录。</text>
+      <view class="companion__awareness-actions">
+        <button class="ui-action-button" bindtap="onOpenAwarenessRecords">去记录</button>
+        <button class="ui-action-button" bindtap="onOpenAwarenessLibrary">看看资料</button>
+        <button class="ui-action-button" data-intent="share-feeling" bindtap="onIntentSelect">说说现在的感受</button>
+        <button class="ui-action-button" data-intent="quiet" bindtap="onIntentSelect">只想安静一下</button>
+      </view>
+    </view>
+
+    <view class="companion__growth" wx:if="{{experienceMode === 'care-journey'}}">
       <text class="companion__growth-title">一起收好了 {{recordCount}} 条记录</text>
       <text class="companion__growth-copy">新记录会解锁小屋动作和物件，删除单条记录不会收回。</text>
     </view>
 
-    <view class="companion__tasks">
+    <view class="companion__tasks" wx:if="{{experienceMode === 'care-journey'}}">
       <view class="companion__section-heading">
         <text class="companion__section-title">最近安排</text>
         <text class="companion__section-copy">最多显示 3 项</text>
@@ -82,7 +96,7 @@
       </view>
     </view>
 
-    <view class="companion__intent-section">
+    <view class="companion__intent-section" wx:if="{{experienceMode === 'care-journey'}}">
       <text class="companion__section-title">现在想让{{nickname}}陪你做什么？</text>
       <view class="companion__intents">
         <button class="ui-action-button" data-intent="today-plan" bindtap="onIntentSelect">看看今天安排</button>
