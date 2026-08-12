@@ -1,345 +1,64 @@
-const { getAwarenessSource, SHORT_DISCLAIMER } = require('./sources')
+const { getAwarenessSource } = require('./sources')
+const changes = require('./content/articles-changes')
+const screening = require('./content/articles-screening')
+const findings = require('./content/articles-findings')
+const decisions = require('./content/articles-decisions')
 
-const ILLUSTRATION_CAPTION = '医学科普示意图，仅帮助理解；不能替代医生诊断和检查解读。'
-
-function illustration(id, alt) {
-  return Object.freeze({
-    src: `/subpackages/breast-awareness/assets/illustrations/${id}.jpg`,
-    alt,
-    caption: ILLUSTRATION_CAPTION
-  })
-}
-
-const AWARENESS_ARTICLES = Object.freeze([
-  Object.freeze({
-    id: 'daily-changes',
-    title: '认识乳腺的日常变化',
-    summary: '先熟悉自己平时的状态，出现新变化时才更容易说明清楚。',
-    body: '乳腺会随月经周期、妊娠哺乳、体重和年龄发生变化。了解自己的平常状态，是为了更清楚地描述新变化，不是为了自己判断良恶性。不能替代医生结合你的具体情况进行判断。',
-    keyPoints: [
-      '两侧乳房原本就可能不完全对称，触感也会随周期和年龄变化。',
-      '重点不是追求“完全没有结节感”，而是留意新出现、持续或逐渐变化的情况。',
-      '疼痛、肿块或分泌物有很多可能原因，单靠手感不能判断性质。'
-    ],
-    discoverKeywords: [
-      { id: 'daily-changes', label: '我发现了乳腺变化', sectionIndex: null },
-      { id: 'skin-and-nipple-changes', label: '皮肤与乳头变化', sectionIndex: 1 }
-    ],
-    sections: [
-      {
-        title: '哪些变化可能和身体阶段有关',
-        paragraphs: ['月经前后可能出现胀痛或触感改变；妊娠、哺乳、绝经前后以及体重变化，也会影响乳房大小和质地。熟悉这种日常波动，可以帮助你发现“和平时不一样”的地方。'],
-        bullets: ['变化是否只在某个周期出现', '两侧是否同时变化', '停止哺乳、月经结束或一段时间后是否仍然存在']
-      },
-      {
-        title: '更值得记录的新变化',
-        paragraphs: ['可以留意新出现的肿块或局部增厚、皮肤凹陷或红肿、乳头新近内陷、非哺乳期自行流出的分泌物，以及乳房或腋下持续的新变化。多数乳腺变化并不是癌症，但新变化仍适合由正规医疗机构评估。'],
-        bullets: ['发现的大致日期和位置', '是否持续、扩大或反复出现', '是否伴随疼痛、皮肤或乳头变化']
-      }
-    ],
-    actions: ['用简短文字记录时间、位置和变化，不必反复按压确认。', '有旧影像或报告时保留好，咨询时方便比较。', '新变化持续存在或让你不安时，预约正规医疗机构。'],
-    doctorQuestions: ['这个变化需要做哪些检查来判断？', '我以前的报告或影像能否用于对比？'],
-    sources: ['nci-understanding-breast-changes', 'cdc-breast-symptoms'],
-    illustration: illustration('daily-changes', '将时间、位置和感受写在三张记录卡上的日常关注示意图')
-  }),
-  Object.freeze({
-    id: 'self-awareness-boundaries',
-    title: '自我观察能做什么，不能做什么',
-    summary: '看一看、轻轻摸一遍，是熟悉身体，不是给自己做诊断。',
-    body: '自我观察不是筛查，也没有证据证明单靠固定的乳房自检能够降低乳腺癌死亡风险。它的作用是帮助你熟悉平常状态、发现新变化并准确描述；自我观察不能替代筛查、医生查体或影像检查。不能替代医生结合你的具体情况进行判断。',
-    keyPoints: [
-      '看外观、摸整体、记变化，比反复寻找一个“标准手感”更有帮助。',
-      '摸不到不等于排除问题，摸到肿块也不等于恶性。',
-      '不必每天检查或用力挤压；在自己方便、身体较放松时观察即可。'
-    ],
-    discoverKeywords: [
-      { id: 'self-observation', label: '正确自我观察', sectionIndex: 1 },
-      { id: 'self-observation-boundaries', label: '自查有哪些边界', sectionIndex: 2 }
-    ],
-    sections: [
-      {
-        title: '先看：外观和皮肤',
-        paragraphs: ['在光线充足、肩膀放松时面对镜子，手臂自然下垂，再轻轻抬起手臂观察。重点是和自己的平常状态比较，而不是和别人的乳房比较。'],
-        bullets: ['大小、轮廓或对称性是否出现新的明显变化', '皮肤是否出现持续凹陷、橘皮样改变、红肿或破溃', '乳头是否新近内陷、偏向一侧，或有自行流出的分泌物']
-      },
-      {
-        title: '再摸：有顺序地覆盖整个区域',
-        paragraphs: ['可在淋浴时或平躺时，用三根手指指腹而不是指尖，轻柔地以小圈或上下条带的方式移动。保持同一种顺序，覆盖锁骨下方到乳房下缘、胸骨旁到腋下，并轻触腋窝。'],
-        bullets: ['先用轻压力感受表浅组织，再逐渐增加到舒适的中等压力', '不要掐捏组织，也不要为了确认而反复用力按同一处', '如果一侧月经前容易胀痛，可选相近身体阶段比较，但不必追求固定日期']
-      },
-      {
-        title: '最后记：让医生听得懂',
-        paragraphs: ['记下你在什么时间、哪一侧、像钟表几点方向、距离乳头大约多远发现变化，以及它是否持续。自我观察不能替代医生查体和影像检查。'],
-        bullets: ['用位置和时间描述，不给它贴“良性”或“恶性”标签', '若出现新变化，可停止反复触摸，改为记录并预约咨询']
-      }
-    ],
-    actions: ['选一个不匆忙的时刻，按“看—摸—记”完成一次温和观察。', '发现新变化后记录一次即可，不靠频繁触摸追踪性质。', '按正规筛查或医生建议完成检查，不用自我观察替代。'],
-    doctorQuestions: ['我描述的变化需要医生查体还是影像检查？', '我的自我观察和正规筛查应如何配合？'],
-    sources: ['who-breast-self-exam', 'cdc-breast-screening', 'nci-understanding-breast-changes'],
-    illustration: illustration('self-awareness-boundaries', '用观察、记录和咨询三步整理日常乳腺关注的示意图')
-  }),
-  Object.freeze({
-    id: 'screening-and-symptoms',
-    title: '筛查和因症状就医检查有什么不同',
-    summary: '没有明显症状时的筛查，与发现变化后的评估，解决的问题不同。',
-    body: '筛查面向没有明显症状的人群，希望在症状出现前发现异常；出现肿块、分泌物或其他新变化后进行的是因症状评估，检查路径和目标不同。检查异常不等于确诊，近期筛查正常也不应忽略新的持续变化。不能替代医生结合你的具体情况进行判断。',
-    keyPoints: [
-      '筛查不是“有不舒服才做”，因症状检查也不是普通筛查的重复。',
-      '检查方式需要结合症状、年龄、既往影像、家族史和本次要回答的问题。',
-      '任何单项影像都有局限，异常结果通常需要进一步确认。'
-    ],
-    discoverKeywords: [
-      { id: 'screening-or-symptoms', label: '筛查还是因症就医', sectionIndex: 0 },
-      { id: 'asian-dense-breasts', label: '亚洲致密乳腺', sectionIndex: 1 }
-    ],
-    sections: [
-      {
-        title: '无症状筛查与因症状评估',
-        paragraphs: ['无明显症状时，筛查方案通常依据当地指南和个人情况讨论。已经发现新变化时，医生可能安排诊断性乳腺 X 线、超声或其他检查，重点是解释具体部位，而不是等待下一次常规筛查。'],
-        bullets: ['筛查结果需要结合报告结论和后续建议', '新症状即使发生在近期正常筛查之后，也应单独说明', '被建议去乳腺专科并不等于已经确诊']
-      },
-      {
-        title: '中国与亚洲人群语境怎么理解',
-        paragraphs: ['亚洲人群中致密乳腺并不少见，但不能因为“亚洲人”这一身份就推断个人密度或选择统一检查。我国部分公共筛查项目会结合临床检查、超声和乳腺 X 线，这是特定项目的人群、资源和流程设计，不表示超声可以普遍替代乳腺 X 线。'],
-        bullets: ['先了解本地正规项目或医疗机构采用的路径', '把既往报告、症状和家族史带给医生', '不根据网络上的单一年龄表或族群标签自行安排全部检查']
-      }
-    ],
-    actions: ['先分清自己是无症状咨询筛查，还是已经发现了新变化。', '保存报告原文和影像资料，复诊时带上。', '有持续新变化时，不用等待下一次常规筛查。'],
-    doctorQuestions: ['我现在需要的是筛查还是针对症状的评估？', '这项检查想回答什么问题，还有哪些局限？'],
-    sources: ['cdc-breast-screening', 'nci-mammograms', 'nci-breast-diagnosis', 'nhc-breast-screening-context'],
-    illustration: illustration('screening-and-symptoms', '无明显症状时的筛查与发现变化后的咨询两条入口示意图')
-  }),
-  Object.freeze({
-    id: 'lumps-and-fibroadenoma',
-    title: '乳腺结节和纤维腺瘤是什么',
-    summary: '“结节”是描述发现的词，不等于一种固定诊断。',
-    body: '“结节”常是触诊或影像中对局部发现的描述，不是一个自动等同于癌症的诊断。纤维腺瘤常见于较年轻人群，通常属于良性病变，但具体性质需要结合影像、随访变化和必要时的病理判断。不能替代医生结合你的具体情况进行判断。',
-    keyPoints: [
-      '结节、囊肿、纤维腺瘤是不同层面的词，不能只看名称判断下一步。',
-      '疼不疼、能不能推动或摸起来是否光滑，都不足以自己判定良恶性。',
-      '报告中的大小、边界、分类和与旧片相比是否变化，通常比网上对号入座更重要。'
-    ],
-    discoverKeywords: [
-      { id: 'lumps-and-fibroadenoma', label: '结节与纤维腺瘤', sectionIndex: null }
-    ],
-    sections: [
-      {
-        title: '“结节”为什么不等于一种病',
-        paragraphs: ['触摸到的局部增厚、超声看到的实性或囊性结构，都可能被日常语言称为“结节”。医生会结合检查方式、影像特征、年龄、症状和变化趋势判断是否需要观察、补充检查或取样。'],
-        bullets: ['一次触摸不能区分囊肿、纤维腺瘤或其他改变', '影像分类是后续管理线索，不是单独的病理诊断', '新旧报告对比能帮助判断变化趋势']
-      },
-      {
-        title: '纤维腺瘤常见，但也需要把报告说清楚',
-        paragraphs: ['纤维腺瘤通常是良性乳腺病变，常见于年轻女性。是否只需观察或需要进一步处理，应依据医生对大小、增长、症状和影像特征的综合判断，而不是因为一个名称就自行放心或恐慌。'],
-        bullets: ['询问报告中的分类和建议意味着什么', '确认是否需要携带旧片复核', '如果变化增长或症状改变，及时把新情况告诉医生']
-      }
-    ],
-    actions: ['把报告原文、检查日期和影像资料放在一起。', '记录结节所在侧别和医生给出的下一步，而不是只记“有结节”。', '不自行按摩、挤压或服用声称能“消结节”的产品。'],
-    doctorQuestions: ['报告中的分类和描述分别代表什么？', '需要和旧片比较、复查还是进一步检查？'],
-    sources: ['nci-understanding-breast-changes'],
-    illustration: illustration('lumps-and-fibroadenoma', '影像报告、问题清单和医生沟通之间关系的示意图')
-  }),
-  Object.freeze({
-    id: 'dense-breasts-and-imaging',
-    title: '乳腺密度与常见影像检查',
-    summary: '乳腺密度是影像学描述，不是靠手感判断。',
-    body: '乳腺密度只能根据乳腺 X 线影像由专业人员判断，摸不出来。乳腺 X 线、超声和 MRI 观察组织的方式不同，各有适用场景和局限；是否补充检查需要围绕个人情况和本次问题讨论。不能替代医生结合你的具体情况进行判断。',
-    keyPoints: [
-      '致密乳腺不是触感“很硬”，也不是疾病诊断。',
-      '致密组织可能让乳腺 X 线上的异常更难看清，但补充检查也会增加召回或假阳性。',
-      '超声很有价值，同时对设备、完整扫查、操作者技术和解读经验有依赖。'
-    ],
-    discoverKeywords: [
-      { id: 'breast-density', label: '乳腺密度怎么看', sectionIndex: 0 },
-      { id: 'ultrasound-limitations', label: '超声检查受哪些影响', sectionIndex: 2 }
-    ],
-    sections: [
-      {
-        title: '致密乳腺意味着什么',
-        paragraphs: ['乳房由脂肪、纤维和腺体组织组成。影像报告中的密度描述的是乳腺 X 线上的组织比例，只能通过影像判断。亚洲人群中致密乳腺并不少见，但每个人仍应以自己的报告为准，不能按族群给自己贴标签。'],
-        bullets: ['密度可能随年龄、绝经状态和激素因素变化', '致密乳腺会影响乳腺 X 线的观察难度', '密度只是讨论筛查方案的一个因素，不是个人风险结论']
-      },
-      {
-        title: '乳腺 X 线、超声和 MRI 各看什么',
-        paragraphs: ['乳腺 X 线适合观察整体结构和某些钙化；超声可帮助区分囊性和实性结构、针对局部问题观察；MRI 敏感度较高，但并非所有人都需要。补充超声或 MRI 可能发现更多需要核实的影像，也可能带来额外召回和不必要活检。'],
-        bullets: ['检查不是越多越好，要先明确本次要回答的问题', '同一方式在筛查和针对症状评估时用途可能不同', '连续比较时尽量带上旧影像，而不只有报告文字']
-      },
-      {
-        title: '为什么 B 超结果会受操作者影响',
-        paragraphs: ['乳腺超声需要操作者移动探头完成全面扫查，再由专业人员结合图像解读。设备设置、是否完整覆盖、探头角度和压力、操作者经验以及报告解读都会影响信息质量。这不等于 B 超“不可靠”，而是说明标准化检查和专业经验很重要。'],
-        bullets: ['选择具备规范乳腺影像检查能力的医疗机构', '让医生知道具体症状位置，便于针对观察', '结果与症状不一致或前后差异明显时，可咨询是否需要复核或补充检查']
-      }
-    ],
-    actions: ['先在乳腺 X 线报告中确认是否写有密度描述。', '检查时带上旧片和旧报告，便于比较。', '不要仅凭一次超声中的一个词自行判断性质。'],
-    doctorQuestions: ['我的乳腺密度在报告中如何描述，会怎样影响这次检查？', '为什么建议或不建议补充超声、乳腺 X 线或 MRI？', '这份超声是否完整覆盖了我担心的位置，需要和旧片比较吗？'],
-    sources: ['nci-dense-breasts', 'nci-mammograms', 'nhc-breast-screening-context', 'nhc-breast-ultrasound-training'],
-    illustration: illustration('dense-breasts-and-imaging', '乳腺 X 线、超声和 MRI 三种影像检查用途概览示意图')
-  }),
-  Object.freeze({
-    id: 'when-to-make-an-appointment',
-    title: '什么时候适合预约咨询',
-    summary: '不需要先把自己吓坏，可以先把变化和疑问整理好。',
-    body: '新出现并持续的肿块、皮肤或乳头变化、非哺乳期自行流出的分泌物，或既往影像报告中需要进一步处理的建议，都适合预约正规医疗机构。多数变化不是癌症，但不必先在家把性质判断清楚再就医。不能替代医生结合你的具体情况进行判断。',
-    keyPoints: [
-      '“值得咨询”不等于“很可能是癌症”，只是让专业评估接手。',
-      '新变化持续、逐渐明显或与既往不同，是比自己猜性质更有用的信息。',
-      '近期检查正常也不能替代对新症状的单独评估。'
-    ],
-    discoverKeywords: [
-      { id: 'when-to-appointment', label: '什么时候适合预约', sectionIndex: null }
-    ],
-    sections: [
-      {
-        title: '适合预约的变化',
-        paragraphs: ['新肿块或局部增厚、乳房或腋下持续变化、皮肤凹陷或红肿、乳头新近内陷、非哺乳期分泌物，以及报告建议进一步检查但你还没有弄清楚的情况，都可以预约咨询。'],
-        bullets: ['变化持续存在或逐渐明显', '分泌物自行流出、带血或只来自一侧', '皮肤、乳头外观出现新的明显改变']
-      },
-      {
-        title: '什么时候不要只在网上等答案',
-        paragraphs: ['出现快速加重的红肿热痛、伴随发热或明显全身不适，或你感到情况紧急时，应及时联系医疗机构。网络图片和经验分享不能替代当面检查。'],
-        bullets: ['记录症状开始时间和发展速度', '说明是否处于哺乳期、近期有无外伤或手术', '把正在使用的药物和补充剂一并告诉医生']
-      }
-    ],
-    actions: ['把变化位置、出现时间和是否加重写成三句话。', '预约乳腺外科、普外科或正规医疗机构提供的乳腺相关门诊。', '若快速加重或伴发热、明显不适，及时寻求医疗帮助。'],
-    doctorQuestions: ['这个变化最需要排除或确认什么？', '检查后出现哪些变化需要提前复诊？'],
-    sources: ['nci-understanding-breast-changes', 'nci-breast-diagnosis', 'cdc-breast-symptoms'],
-    illustration: illustration('when-to-make-an-appointment', '把持续变化和报告疑问整理为预约咨询提示的示意图')
-  }),
-  Object.freeze({
-    id: 'prepare-for-consultation',
-    title: '就诊前可以准备什么',
-    summary: '把时间、变化、既往资料和问题带上，沟通会更从容。',
-    body: '就诊前可以整理旧检查报告和影像、变化时间线、正在使用的药物和补充剂，以及家族中乳腺癌、卵巢癌等相关情况。年龄和家族史用于帮助医生理解背景，不用于在页面里给自己下结论。不能替代医生结合你的具体情况进行判断。',
-    keyPoints: [
-      '带“影像原片或电子影像”通常比只带报告文字更便于对比。',
-      '家族史要尽量说明亲属关系、患病类型和大致发病年龄。',
-      '把最想问的三件事写在前面，可以减少紧张时遗漏。'
-    ],
-    discoverKeywords: [
-      { id: 'prepare-for-consultation', label: '我准备去医院咨询', sectionIndex: 0 },
-      { id: 'ask-about-report', label: '报告该怎么问', sectionIndex: 1 }
-    ],
-    sections: [
-      {
-        title: '资料清单',
-        paragraphs: ['不需要把所有健康资料都带上，优先准备与本次问题相关的内容。若资料不全，也不必因此延迟就医。'],
-        bullets: ['本次变化的时间、位置和发展过程', '旧影像、报告、病理或手术资料', '正在使用的处方药、避孕药、激素药物和补充剂', '家族中乳腺癌、卵巢癌、胰腺癌或前列腺癌等情况']
-      },
-      {
-        title: '把报告翻译成问题',
-        paragraphs: ['报告里的分类、密度、边界或“建议结合临床”等用语，需要放在完整背景里解释。不要只截取一个词在网上对照。'],
-        bullets: ['这个结论和上一次相比有没有变化', '推荐下一步是为了确认什么', '如果暂时观察，哪些变化需要提前回来']
-      }
-    ],
-    actions: ['把资料按日期从旧到新排列，影像和对应报告放在一起。', '写下最重要的三项问题和希望医生解释的报告用语。', '不清楚的家族史可以标记“待确认”，不必猜测。'],
-    doctorQuestions: ['我还缺哪些对判断有帮助的资料？', '家族史是否提示需要遗传咨询，而不是直接做基因检测？'],
-    sources: ['nci-understanding-breast-changes', 'nci-brca'],
-    illustration: illustration('prepare-for-consultation', '旧报告、影像资料、时间线和问题清单的就诊准备示意图')
-  }),
-  Object.freeze({
-    id: 'modifiable-risk',
-    title: '日常如何降低可改变的风险',
-    summary: '把注意力放在有证据、能长期做到的小事上，不用被食物清单吓住。',
-    body: '乳腺癌没有一种靠日常生活就能完全避免的方法。少饮酒或不饮酒、保持适合自己的健康体重、规律活动和均衡饮食，有助于降低部分可改变风险并改善整体健康；这些习惯不是治疗，也不能保证不会患病。不能替代医生结合你的具体情况进行判断。',
-    keyPoints: [
-      '饮酒与乳腺癌风险相关；如果饮酒，减少饮酒量是更有证据的方向。',
-      '规律活动和避免长期体重过高，特别是绝经后，是可讨论的风险降低方向。',
-      '普通豆浆、豆腐等豆制品不需要因为植物雌激素而常规避开；没有食物能被当作“抑制雌激素”的药。'
-    ],
-    discoverKeywords: [
-      { id: 'alcohol-and-risk', label: '饮酒与乳腺癌风险', sectionIndex: 0 },
-      { id: 'exercise-and-weight', label: '运动与体重', sectionIndex: 0 },
-      { id: 'soy-milk', label: '豆浆能不能喝', sectionIndex: 1 },
-      { id: 'supplements-and-estrogen', label: '补品与雌激素', sectionIndex: 2 },
-      { id: 'late-nights-and-shift-work', label: '熬夜与夜班', sectionIndex: 3 }
-    ],
-    sections: [
-      {
-        title: '饮酒、体重与运动',
-        paragraphs: ['酒精与乳腺癌风险存在剂量相关联系，越少越好；不饮酒的人不需要为了任何“保健作用”开始饮酒。保持健康体重和规律身体活动与更低的乳腺癌风险相关，但体重不是道德评价，也不能解释某一个人为什么患病。'],
-        bullets: ['把快走、骑车、游泳或力量训练安排进可以长期坚持的节奏', '久坐工作时增加短暂起身和日常步行', '体重管理以安全、稳定和整体健康为目标，不采用极端节食']
-      },
-      {
-        title: '蔬菜水果、豆浆与所谓“雌激素食物”',
-        paragraphs: ['蔬菜、水果、全谷物、豆类和适量优质蛋白可组成均衡饮食，但不能把某一种食物写成防癌药或“清除雌激素”。豆类中的大豆异黄酮属于植物成分，不等同于人体雌激素；现有证据不支持一般人为了乳腺癌风险而回避普通食物形态的豆浆、豆腐或豆类。'],
-        bullets: ['普通食物与高剂量提取物、浓缩胶囊不是一回事', '没有可靠的“含雌激素食物黑名单”或“抑制体内雌激素食物清单”', '饮食重点放在多样、适量、少酒和少高度加工，而不是恐惧单一食物']
-      },
-      {
-        title: '蜂王浆、高丽参、鹿茸等补品',
-        paragraphs: ['这些补品的成分和剂量可能差异很大，现有证据不足以把它们说成会导致或能够预防乳腺癌。部分产品可能含复杂活性成分，或与药物、手术和既往健康情况相互影响。正在治疗、准备手术、有激素敏感疾病史或长期用药时，先把具体产品和配料表带给医生或药师。'],
-        bullets: ['不要用“天然”推导“绝对安全”', '不要用补品替代均衡饮食、正规筛查或医生建议', '如决定使用，记录产品名称、剂量和开始时间']
-      },
-      {
-        title: '熬夜和上班压力怎么理解',
-        paragraphs: ['现有证据不能把偶尔熬夜直接写成乳腺癌的单一原因。规律睡眠、减少长期睡眠不足和管理工作压力更适合作为整体健康目标；长期夜班和昼夜节律相关研究仍需结合职业与个人情况解读，不能据此责怪自己。'],
-        bullets: ['尽量建立稳定睡眠时间和下班后的放松步骤', '长期失眠、明显疲劳或情绪困扰时寻求专业帮助', '不要把一次晚睡理解为“增加了确定的患癌结果”']
-      }
-    ],
-    actions: ['从少饮一次酒、增加一次步行或多准备一份蔬菜中任选一件开始。', '把普通豆制品当作食物看待，不因网络传言盲目忌口。', '使用浓缩补品前记录品牌、配料和剂量，必要时咨询医生或药师。'],
-    doctorQuestions: ['我的用药或健康情况与正在吃的补品有没有相互影响？', '我适合怎样安全增加活动或管理体重？'],
-    sources: ['nci-breast-prevention', 'nci-physical-activity', 'wcrf-soy-breast-cancer', 'nci-dietary-interactions'],
-    illustration: illustration('modifiable-risk', '用步行、均衡餐盘、少酒和规律休息表达可改变生活方式的示意图')
-  }),
-  Object.freeze({
-    id: 'risk-and-genetics',
-    title: '乳腺癌风险因素与遗传',
-    summary: '风险因素帮助医生决定讨论什么，不是给个人命运下结论。',
-    body: '乳腺癌风险由年龄、激素暴露、乳腺密度、生活方式、家族史和部分遗传变异等多种因素共同影响。拥有某个因素不等于一定患病，没有明显因素也不等于完全不会患病。不能替代医生结合你的具体情况进行判断。',
-    keyPoints: [
-      '一级亲属家族史和较年轻发病等线索值得认真告诉医生，但多数乳腺癌并非由已知遗传变异直接造成。',
-      'BRCA1、BRCA2 等致病变异可明显增加部分癌症风险，检测前后都适合进行遗传咨询。',
-      '风险降低手术和口服避孕药都涉及收益、风险和个人目标，不能只凭一句“增加风险”或“降低风险”决定。'
-    ],
-    discoverKeywords: [
-      { id: 'family-history-and-risk', label: '家族史与风险', sectionIndex: 1 },
-      { id: 'brca-and-genetic-testing', label: 'BRCA 与遗传检测', sectionIndex: 2 },
-      { id: 'preventive-surgery', label: '预防性手术的利弊', sectionIndex: 3 },
-      { id: 'oral-contraceptives', label: '避孕药如何权衡', sectionIndex: 4 }
-    ],
-    sections: [
-      {
-        title: '激素、年龄、密度和生活方式',
-        paragraphs: ['风险研究观察的是人群差异，不能用单个因素解释个人结果。年龄增长、较长的内源性激素暴露、致密乳腺、饮酒、绝经后体重过高和活动不足等，可能与风险相关；其中有些不能改变，有些可以作为健康行动方向。'],
-        bullets: ['不能改变的因素不应转化为内疚', '乳腺密度以影像报告为准，不靠触摸或族群判断', '改善可改变因素只能降低部分风险，不能把风险归零']
-      },
-      {
-        title: '家族史什么时候值得强化沟通',
-        paragraphs: ['母亲、姐妹或女儿等一级亲属有乳腺癌，会影响医生对家族史的判断；亲属发病年龄较轻、多人患病、双侧乳腺癌，或家族中有卵巢癌、男性乳腺癌、胰腺癌和部分前列腺癌，也值得完整说明。家族中有人患病不等于一定存在遗传性变异，更不等于你一定会患病。'],
-        bullets: ['尽量记录亲属关系、癌症类型和大致发病年龄', '父系和母系家族史都要考虑', '信息不完整时如实写“不清楚”，不要自行推断']
-      },
-      {
-        title: 'BRCA 与遗传检测',
-        paragraphs: ['BRCA1、BRCA2 等基因的致病变异会显著增加乳腺癌及部分其他癌症风险，但检测并不是普通体检项目。遗传咨询可帮助判断是否适合检测、选什么检测、结果可能怎样影响本人和家人，以及“不确定意义变异”不能被当作阳性结论。'],
-        bullets: ['尽量在检测前了解可能结果和隐私影响', '阳性、阴性和不确定结果都需要结合家族史解释', '不根据消费级基因报告独自决定筛查或手术']
-      },
-      {
-        title: '风险降低手术的收益与代价',
-        paragraphs: ['对少数经专业评估的高风险人群，风险降低性乳房切除术可显著降低乳腺癌风险，但不能把风险降为零。手术不可逆，可能涉及麻醉和伤口并发症、感觉改变、重建选择、身体形象和心理影响；是否考虑需要乳腺专科、遗传咨询和整形重建等多学科讨论。'],
-        bullets: ['优点是可大幅降低相应组织发生癌症的机会', '局限是仍有残余风险，且手术本身有短期和长期影响', '强化筛查、药物风险降低和手术等选项需要结合具体风险与个人价值选择']
-      },
-      {
-        title: '口服避孕药怎样权衡',
-        paragraphs: ['人群研究显示，当前或近期使用口服避孕药与乳腺癌风险的小幅增加相关，停用后这种关联会随时间减弱；同时，口服避孕药能有效避孕，也可改善部分月经相关问题，并与卵巢癌和子宫内膜癌风险降低相关。研究多为观察性，具体选择还要结合年龄、吸烟、血栓风险、偏头痛、家族史和用药目标。'],
-        bullets: ['不要因为看到“增加风险”就自行突然停药', '把避孕需求、非避孕获益和个人禁忌一起讨论', '如果家族史或遗传检测结果让你担心，可带着药名向医生咨询替代方案']
-      }
-    ],
-    actions: ['整理父系和母系三代内相关癌症的类型与大致发病年龄。', '有明显家族聚集或已知致病变异时，先预约遗传咨询或相关专科。', '把正在使用的避孕药、激素药物和补充剂写入就诊清单，不自行停药。'],
-    doctorQuestions: ['我的家族史是否达到建议遗传咨询的条件？', '如果考虑基因检测，结果会怎样改变筛查或风险管理？', '我的避孕需求和个人健康因素应怎样一起权衡？', '如果属于明确高风险人群，强化筛查、药物和风险降低手术各有哪些利弊？'],
-    sources: ['nci-breast-prevention', 'nci-brca', 'nci-dense-breasts', 'nci-oral-contraceptives'],
-    illustration: illustration('risk-and-genetics', '用家族树、基因咨询、筛查和共同决策表达风险因素与遗传的示意图')
-  })
+const ARTICLE_IDS = Object.freeze([
+  'daily-changes',
+  'self-awareness-boundaries',
+  'screening-and-symptoms',
+  'lumps-and-fibroadenoma',
+  'dense-breasts-and-imaging',
+  'when-to-make-an-appointment',
+  'prepare-for-consultation',
+  'modifiable-risk',
+  'risk-and-genetics',
+  'breast-pain-cycles',
+  'nipple-changes',
+  'skin-appearance-changes',
+  'cysts-and-common-wording',
+  'birads-boundaries',
+  'life-stage-changes',
+  'follow-up-wording'
 ])
+
+const articlesById = new Map(
+  [...changes, ...screening, ...findings, ...decisions].map((article) => [article.id, article])
+)
+
+const AWARENESS_ARTICLES = Object.freeze(ARTICLE_IDS.map((id) => {
+  const article = articlesById.get(id)
+  if (!article) throw new Error(`Missing awareness article: ${id}`)
+  return article
+}))
 
 function clone(value) {
   return JSON.parse(JSON.stringify(value))
 }
 
-function getAwarenessArticles() {
-  return AWARENESS_ARTICLES.map((article) => ({
-    ...clone(article),
-    sources: article.sources.map((sourceId) => getAwarenessSource(sourceId)).filter(Boolean),
-    disclaimer: SHORT_DISCLAIMER
-  }))
+function hydrateArticle(article) {
+  const copy = clone(article)
+  copy.sources = article.sources.map((sourceId) => {
+    const source = getAwarenessSource(sourceId)
+    if (!source) throw new Error(`Missing awareness source: ${sourceId}`)
+    return source
+  })
+  return copy
 }
 
-module.exports = { AWARENESS_ARTICLES, getAwarenessArticles }
+function getAwarenessArticles() {
+  return AWARENESS_ARTICLES.map(hydrateArticle)
+}
+
+function getAwarenessArticleById(id) {
+  if (typeof id !== 'string') return null
+  const article = articlesById.get(id)
+  return article ? hydrateArticle(article) : null
+}
+
+module.exports = {
+  AWARENESS_ARTICLES,
+  getAwarenessArticles,
+  getAwarenessArticleById
+}

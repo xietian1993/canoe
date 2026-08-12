@@ -34,7 +34,7 @@ test('awareness home loads local-only content and never needs a treatment stage'
 
   assert.equal(result.ok, true)
   assert.equal(result.data.isReadOnly, false)
-  assert.equal(result.data.articles.length, 9)
+  assert.equal(result.data.articles.length, 16)
   assert.equal(result.data.observationCount, 0)
   assert.equal(result.data.discussionChecklist.some((item) => /风险等级|低风险|高风险/.test(item)), false)
 })
@@ -96,6 +96,8 @@ test('successful awareness loading initializes the first discovery keyword batch
   await definition.loadAwareness.call(context, {})
 
   assert.equal(context.data.keywordBatchIndex, 0)
+  const keywordCount = context.data.articles.reduce((count, article) => count + article.discoverKeywords.length, 0)
+  assert.equal(context.data.keywordBatches.length, Math.ceil(keywordCount / 7))
   assert.equal(context.data.keywordBatches.length, 3)
   assert.equal(context.data.visibleKeywords.length, 7)
   assert.deepEqual(context.data.visibleKeywords, context.data.keywordBatches[0])

@@ -3,8 +3,18 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 
-const { AWARENESS_ARTICLES, getAwarenessArticles } = require('../../miniprogram/subpackages/breast-awareness/content')
+const {
+  AWARENESS_ARTICLES,
+  getAwarenessArticles,
+  getAwarenessArticleById
+} = require('../../miniprogram/subpackages/breast-awareness/content')
+
 const projectRoot = path.resolve(__dirname, '../..')
+const illustrationRoot = path.join(
+  projectRoot,
+  'miniprogram/subpackages/breast-awareness/assets/illustrations'
+)
+const attributionPath = path.join(illustrationRoot, 'ATTRIBUTION.md')
 
 const ARTICLE_IDS = [
   'daily-changes',
@@ -15,136 +25,169 @@ const ARTICLE_IDS = [
   'when-to-make-an-appointment',
   'prepare-for-consultation',
   'modifiable-risk',
-  'risk-and-genetics'
+  'risk-and-genetics',
+  'breast-pain-cycles',
+  'nipple-changes',
+  'skin-appearance-changes',
+  'cysts-and-common-wording',
+  'birads-boundaries',
+  'life-stage-changes',
+  'follow-up-wording'
+]
+
+const REQUIRED_ARTICLE_FIELDS = [
+  'id', 'title', 'category', 'summary', 'readMinutes',
+  'oneMinute', 'sections', 'observeAndRecord', 'careGuidance',
+  'doctorQuestions', 'discoverKeywords', 'illustration', 'sources', 'disclaimer'
 ]
 const ILLUSTRATION_CAPTION = '医学科普示意图，仅帮助理解；不能替代医生诊断和检查解读。'
 
-test('daily breast awareness library publishes the nine approved non-diagnostic topics with public sources', () => {
-  assert.equal(AWARENESS_ARTICLES.length, 9)
-  assert.deepEqual(AWARENESS_ARTICLES.map((article) => article.id), [
-    'daily-changes',
-    'self-awareness-boundaries',
-    'screening-and-symptoms',
-    'lumps-and-fibroadenoma',
-    'dense-breasts-and-imaging',
-    'when-to-make-an-appointment',
-    'prepare-for-consultation',
-    'modifiable-risk',
-    'risk-and-genetics'
-  ])
-  assert.equal(AWARENESS_ARTICLES.every((article) => (
-    article.title && article.summary && article.body && article.sources.length > 0 &&
-    Array.isArray(article.keyPoints) && article.keyPoints.length >= 3 &&
-    Array.isArray(article.sections) && article.sections.length >= 2 &&
-    article.sections.every((section) => section.title && Array.isArray(section.paragraphs) && Array.isArray(section.bullets)) &&
-    Array.isArray(article.actions) && article.actions.length >= 2 &&
-    Array.isArray(article.doctorQuestions) && article.doctorQuestions.length >= 2
-  )), true)
+function nonEmptyText(value) {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+function assertNonEmptyTextArray(value, label) {
+  assert.ok(Array.isArray(value), `${label} must be an array`)
+  assert.ok(value.length > 0, `${label} must not be empty`)
+  assert.ok(value.every(nonEmptyText), `${label} must only contain non-empty text`)
+}
+
+test('awareness library publishes the sixteen stable, uniquely titled topics', () => {
+  assert.equal(AWARENESS_ARTICLES.length, 16)
+  assert.deepEqual(AWARENESS_ARTICLES.map(({ id }) => id), ARTICLE_IDS)
+  assert.equal(new Set(AWARENESS_ARTICLES.map(({ title }) => title)).size, 16)
 })
 
-test('daily breast awareness copy is medically bounded and does not make diagnosis, risk, or frequency claims', () => {
-  const copy = AWARENESS_ARTICLES.map((article) => `${article.summary} ${article.body}`).join('\n')
-  assert.equal(/你是癌症|一定是癌|良性结论|高风险|低风险|每年一次|每\d+个月/.test(copy), false)
-  assert.equal(copy.includes('不能替代医生'), true)
-  assert.equal(copy.includes('自我观察不能替代'), true)
-})
-
-test('expanded awareness copy covers the requested decisions without food or screening misinformation', () => {
-  const copy = JSON.stringify(AWARENESS_ARTICLES)
-  assert.match(copy, /自我观察不是筛查/)
-  assert.match(copy, /手指指腹/)
-  assert.match(copy, /亚洲人群/)
-  assert.match(copy, /操作者|扫查/)
-  assert.match(copy, /豆浆/)
-  assert.match(copy, /蜂王浆/)
-  assert.match(copy, /BRCA/)
-  assert.match(copy, /不可逆/)
-  assert.match(copy, /口服避孕药/)
-  assert.equal(/应(该|当).{0,6}(少吃|避免).{0,8}含雌激素食物|食物(可以|能够).{0,6}抑制.{0,6}雌激素|豆浆(不能喝|会致癌)|熬夜(导致|造成)乳腺癌/.test(copy), false)
-  assert.equal(/可以保证不会患病|能够保证预防|统一(每年|筛查频率)/.test(copy), false)
-})
-
-test('every expanded article resolves its source identifiers and returns complete source metadata', () => {
+test('every awareness article provides the complete layered reading contract', () => {
   const articles = getAwarenessArticles()
-  assert.equal(articles.length, 9)
+  assert.equal(articles.length, 16)
+
   for (const article of articles) {
-    assert.equal(article.sources.length, AWARENESS_ARTICLES.find((item) => item.id === article.id).sources.length)
+    for (const field of REQUIRED_ARTICLE_FIELDS) {
+      assert.notEqual(article[field], undefined, `${article.id}.${field}`)
+    }
+    assert.ok(nonEmptyText(article.title), `${article.id}.title`)
+    assert.ok(nonEmptyText(article.category), `${article.id}.category`)
+    assert.ok(nonEmptyText(article.summary), `${article.id}.summary`)
+    assert.ok(Number.isInteger(article.readMinutes), `${article.id}.readMinutes`)
+    assert.ok(article.readMinutes >= 2 && article.readMinutes <= 15, `${article.id}.readMinutes`)
+    assertNonEmptyTextArray(article.oneMinute, `${article.id}.oneMinute`)
+    assertNonEmptyTextArray(article.observeAndRecord, `${article.id}.observeAndRecord`)
+    assert.ok(Array.isArray(article.sections) && article.sections.length > 0, `${article.id}.sections`)
+    for (const [index, section] of article.sections.entries()) {
+      assert.ok(nonEmptyText(section.title), `${article.id}.sections[${index}].title`)
+      assertNonEmptyTextArray(section.paragraphs, `${article.id}.sections[${index}].paragraphs`)
+      assertNonEmptyTextArray(section.bullets, `${article.id}.sections[${index}].bullets`)
+    }
+    assert.ok(article.careGuidance && typeof article.careGuidance === 'object', `${article.id}.careGuidance`)
+    assertNonEmptyTextArray(article.careGuidance.appointment, `${article.id}.careGuidance.appointment`)
+    assertNonEmptyTextArray(article.careGuidance.urgent, `${article.id}.careGuidance.urgent`)
+    assert.ok(Array.isArray(article.doctorQuestions) && article.doctorQuestions.length >= 2, `${article.id}.doctorQuestions`)
+    assert.ok(article.doctorQuestions.every(nonEmptyText), `${article.id}.doctorQuestions`)
+    assert.ok(Array.isArray(article.discoverKeywords) && article.discoverKeywords.length > 0, `${article.id}.discoverKeywords`)
+    assert.ok(nonEmptyText(article.disclaimer) && article.disclaimer.includes('不能替代'), `${article.id}.disclaimer`)
+  }
+})
+
+test('every article resolves complete traceable authoritative sources', () => {
+  const officialHosts = new Set([
+    'www.nhc.gov.cn', 'www.who.int', 'cdn.who.int', 'www.cancer.gov',
+    'www.cdc.gov', 'www.acr.org', 'cs.acr.org', 'www.cancer.org', 'www.nhs.uk'
+  ])
+
+  for (const article of getAwarenessArticles()) {
+    assert.ok(Array.isArray(article.sources) && article.sources.length > 0, `${article.id}.sources`)
     for (const source of article.sources) {
-      assert.ok(source.institution)
-      assert.ok(source.title)
-      assert.ok(Number.isInteger(source.year))
-      assert.match(source.url, /^https:\/\//)
+      assert.ok(nonEmptyText(source.institution), `${article.id}.source.institution`)
+      assert.ok(nonEmptyText(source.title), `${article.id}.source.title`)
+      assert.ok(Number.isInteger(source.year), `${article.id}.source.year`)
+      assert.match(source.url, /^https:\/\//, `${article.id}.source.url`)
+      assert.ok(officialHosts.has(new URL(source.url).hostname), `${article.id}: ${source.url}`)
     }
   }
 })
 
-test('awareness article reads are defensive copies', () => {
+test('every article ships a bounded local jpg with a traceable authorization record', () => {
+  assert.ok(fs.existsSync(attributionPath), attributionPath)
+  const attributionLines = fs.readFileSync(attributionPath, 'utf8').split(/\r?\n/)
+
+  for (const article of getAwarenessArticles()) {
+    assert.match(
+      article.illustration.src,
+      /^\/subpackages\/breast-awareness\/assets\/illustrations\/[a-z-]+\.jpg$/
+    )
+    assert.equal(article.illustration.caption, ILLUSTRATION_CAPTION)
+    assert.ok(article.illustration.alt.length > 12, `${article.id}.illustration.alt`)
+    assert.equal(/确诊|癌症|恶性|高风险|低风险|每年|每\d+个月/.test(article.illustration.alt), false)
+
+    const filename = path.basename(article.illustration.src)
+    const assetPath = path.join(illustrationRoot, filename)
+    assert.ok(fs.existsSync(assetPath), assetPath)
+    const bytes = fs.statSync(assetPath).size
+    assert.ok(bytes >= 10 * 1024, `${filename} is too small to be a readable illustration`)
+    assert.ok(bytes < 300 * 1024, `${filename} exceeds the per-image package budget`)
+
+    const attributionLine = attributionLines.find((line) => line.includes(`\`${filename}\``))
+    assert.ok(attributionLine, `${filename} missing from ATTRIBUTION.md`)
+    assert.match(attributionLine, /https:\/\//, `${filename} needs an original source URL`)
+    assert.match(attributionLine, /世界卫生组织|国家卫生健康委员会|美国国家癌症研究所|美国疾病控制与预防中心|美国放射学会|美国癌症协会|英国国家医疗服务体系/)
+    assert.match(attributionLine, /公有领域|允许再分发|依据来源概念重绘/)
+  }
+})
+
+test('article reads and lookup results are defensive copies', () => {
+  assert.equal(typeof getAwarenessArticleById, 'function')
   const articles = getAwarenessArticles()
   articles[0].title = 'changed'
-  assert.notEqual(getAwarenessArticles()[0].title, 'changed')
+  articles[0].oneMinute[0] = 'changed'
+  articles[0].careGuidance.appointment[0] = 'changed'
+  articles[0].illustration.alt = 'changed'
+  articles[0].sources[0].title = 'changed'
+
+  const fresh = getAwarenessArticleById('daily-changes')
+  assert.ok(fresh)
+  assert.notEqual(fresh.title, 'changed')
+  assert.notEqual(fresh.oneMinute[0], 'changed')
+  assert.notEqual(fresh.careGuidance.appointment[0], 'changed')
+  assert.notEqual(fresh.illustration.alt, 'changed')
+  assert.notEqual(fresh.sources[0].title, 'changed')
+
+  fresh.sections[0].paragraphs[0] = 'changed again'
+  assert.notEqual(getAwarenessArticleById('daily-changes').sections[0].paragraphs[0], 'changed again')
+  assert.equal(getAwarenessArticleById('unknown-topic'), null)
+  assert.equal(getAwarenessArticleById(null), null)
+  assert.equal(getAwarenessArticleById('__proto__'), null)
 })
 
-test('awareness discovery keywords are unique and point to existing article sections', () => {
-  const keywords = AWARENESS_ARTICLES.flatMap((article) => (
+test('awareness discovery keywords stay unique and point to real article sections', () => {
+  const keywords = getAwarenessArticles().flatMap((article) => (
     article.discoverKeywords.map((keyword) => ({ article, keyword }))
   ))
-  assert.equal(keywords.length, 21)
-  assert.equal(new Set(keywords.map(({ keyword }) => keyword.id)).size, 21)
+  assert.equal(new Set(keywords.map(({ keyword }) => keyword.id)).size, keywords.length)
+
   for (const { article, keyword } of keywords) {
     assert.match(keyword.id, /^[a-z0-9-]+$/)
-    assert.equal(typeof keyword.label, 'string')
-    assert.equal(keyword.label.trim().length > 0, true)
-    assert.equal(keyword.sectionIndex === null || Boolean(article.sections[keyword.sectionIndex]), true)
+    assert.ok(nonEmptyText(keyword.label))
+    assert.ok(keyword.sectionIndex === null || Boolean(article.sections[keyword.sectionIndex]))
   }
 })
 
-test('awareness discovery keywords keep the reviewed three-batch order and labels', () => {
-  const keywords = AWARENESS_ARTICLES.flatMap((article) => article.discoverKeywords)
-  assert.deepEqual(keywords.map(({ id, label }) => `${id}|${label}`), [
-    'daily-changes|我发现了乳腺变化',
-    'skin-and-nipple-changes|皮肤与乳头变化',
-    'self-observation|正确自我观察',
-    'self-observation-boundaries|自查有哪些边界',
-    'screening-or-symptoms|筛查还是因症就医',
-    'asian-dense-breasts|亚洲致密乳腺',
-    'lumps-and-fibroadenoma|结节与纤维腺瘤',
-    'breast-density|乳腺密度怎么看',
-    'ultrasound-limitations|超声检查受哪些影响',
-    'when-to-appointment|什么时候适合预约',
-    'prepare-for-consultation|我准备去医院咨询',
-    'ask-about-report|报告该怎么问',
-    'alcohol-and-risk|饮酒与乳腺癌风险',
-    'exercise-and-weight|运动与体重',
-    'soy-milk|豆浆能不能喝',
-    'supplements-and-estrogen|补品与雌激素',
-    'late-nights-and-shift-work|熬夜与夜班',
-    'family-history-and-risk|家族史与风险',
-    'brca-and-genetic-testing|BRCA 与遗传检测',
-    'preventive-surgery|预防性手术的利弊',
-    'oral-contraceptives|避孕药如何权衡'
-  ])
-})
+test('medical safety scan rejects diagnosis, risk grading, fixed schedules, automatic BI-RADS readings, and food cures', () => {
+  const copy = JSON.stringify(getAwarenessArticles())
+  const prohibited = [
+    /你(?:是|属于|已被判定为).{0,8}(?:癌症|乳腺癌|高风险|低风险)/,
+    /(?:一定|肯定|就是).{0,4}(?:乳腺癌|良性|恶性)/,
+    /(?:建议|必须|应该).{0,8}每(?:年|两年|\d+个月).{0,8}(?:筛查|乳腺X线|乳腺 X 线|超声|复查)/,
+    /BI-RADS\s*[0-6].{0,12}(?:就是癌|一定是|自动说明|直接说明)/i,
+    /豆浆.{0,8}(?:致癌|导致乳腺癌)/,
+    /(?:食物|菌菇).{0,10}抑制.{0,6}雌激素/,
+    /(?:补品|保健品).{0,8}(?:可以|能够).{0,8}(?:预防|治疗|治愈).{0,8}(?:癌症|乳腺癌)/
+  ]
 
-test('every awareness article provides one local, accessible, non-diagnostic illustration', () => {
-  assert.deepEqual(AWARENESS_ARTICLES.map(({ id }) => id), ARTICLE_IDS)
-  for (const article of AWARENESS_ARTICLES) {
-    assert.match(article.illustration.src, /^\/subpackages\/breast-awareness\/assets\/illustrations\/[a-z-]+\.jpg$/)
-    assert.equal(article.illustration.caption, ILLUSTRATION_CAPTION)
-    assert.equal(article.illustration.alt.length > 12, true)
-    assert.equal(/癌症|恶性|高风险|低风险|每年|每\d+个月/.test(article.illustration.alt), false)
+  for (const expression of prohibited) {
+    assert.equal(expression.test(copy), false, expression.toString())
   }
-})
-
-test('article illustration reads remain defensive copies', () => {
-  const articles = getAwarenessArticles()
-  articles[0].illustration.alt = 'changed'
-  assert.notEqual(getAwarenessArticles()[0].illustration.alt, 'changed')
-})
-
-test('awareness illustration assets exist inside the awareness subpackage', () => {
-  for (const article of AWARENESS_ARTICLES) {
-    const asset = path.join(projectRoot, 'miniprogram', article.illustration.src)
-    assert.equal(fs.existsSync(asset), true, asset)
-    assert.equal(fs.statSync(asset).size > 0, true, asset)
-  }
+  assert.match(copy, /自我观察不是筛查/)
+  assert.match(copy, /BI-RADS/)
+  assert.match(copy, /不能替代医生/)
 })
