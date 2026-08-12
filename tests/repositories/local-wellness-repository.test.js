@@ -167,6 +167,25 @@ test('preferences have strict defaults and verified versioned persistence', asyn
   assert.deepEqual(await repo.getPreferences(), saved)
 })
 
+test('preferred weight unit updates through a fresh merge without replacing reminder metadata', async () => {
+  const storage = createMemoryStorage()
+  const repo = createRepository(storage)
+  const initial = validPreferences({ preferredWeightUnit: 'kg' })
+  await repo.savePreferences(initial)
+
+  assert.equal(typeof repo.updatePreferredWeightUnit, 'function')
+  const updated = await repo.updatePreferredWeightUnit('jin')
+  assert.equal(updated.ok, true)
+  assert.equal(updated.data.preferredWeightUnit, 'jin')
+  assert.deepEqual(updated.data.sleepReminder, initial.sleepReminder)
+  assert.deepEqual(updated.data.weightReminder, initial.weightReminder)
+  assert.deepEqual(storage.peek(WELLNESS_STORAGE_KEYS.preferences), updated.data)
+
+  const invalid = await repo.updatePreferredWeightUnit('lb')
+  assert.equal(invalid.error.code, 'INVALID_PREFERENCES')
+  assert.deepEqual(storage.peek(WELLNESS_STORAGE_KEYS.preferences), updated.data)
+})
+
 test('preferences reject invalid reminder state relationships without writing', async () => {
   const storage = createMemoryStorage()
   const repo = createRepository(storage)

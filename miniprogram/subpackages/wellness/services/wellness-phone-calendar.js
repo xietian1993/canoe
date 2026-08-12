@@ -20,7 +20,7 @@ function normalizeNow(value) {
   return Number.isSafeInteger(timestamp) && timestamp >= 0 ? timestamp : null
 }
 
-function reminderFingerprint(kind, time) {
+function fingerprintHash(kind, time) {
   if (!Object.hasOwn(REMINDER_COPY, kind) || !TIME_PATTERN.test(time)) return ''
   const visibleIdentity = `${kind}|${time}`
   let hash = 2166136261
@@ -28,7 +28,19 @@ function reminderFingerprint(kind, time) {
     hash ^= visibleIdentity.charCodeAt(index)
     hash = Math.imul(hash, 16777619)
   }
-  return `fp_${(hash >>> 0).toString(36)}`
+  return hash >>> 0
+}
+
+function reminderFingerprint(kind, time) {
+  const hash = fingerprintHash(kind, time)
+  return hash === '' ? '' : `fp_${hash.toString(16).padStart(8, '0')}`
+}
+
+function reminderFingerprintMatches(kind, time, storedFingerprint) {
+  const hash = fingerprintHash(kind, time)
+  if (hash === '' || typeof storedFingerprint !== 'string') return false
+  return storedFingerprint === `fp_${hash.toString(16).padStart(8, '0')}`
+    || storedFingerprint === `fp_${hash.toString(36)}`
 }
 
 function matchesLocalWallTime(date, year, monthIndex, day, hour, minute) {
@@ -154,5 +166,6 @@ module.exports = {
   REMINDER_COPY,
   addDailyWellnessReminder,
   buildRepeatCalendarPayload,
-  reminderFingerprint
+  reminderFingerprint,
+  reminderFingerprintMatches
 }

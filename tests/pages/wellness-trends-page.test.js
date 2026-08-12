@@ -3,9 +3,21 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 
-const { createWellnessTrendsController, createWellnessTrendsPageDefinition } = require('../../miniprogram/subpackages/wellness/pages/trends/trends')
+const {
+  createWellnessTrendsController,
+  createWellnessTrendsPageDefinition: createTrendsPageDefinition
+} = require('../../miniprogram/subpackages/wellness/pages/trends/trends')
 
 const NOW = new Date(2026, 7, 12, 9, 0).getTime()
+
+function createWellnessTrendsPageDefinition(options = {}) {
+  return createTrendsPageDefinition({
+    getJourneyRepository: () => ({
+      getProfile: async () => successful({ consent: { accepted: true, version: 'v1', updatedAt: NOW } })
+    }),
+    ...options
+  })
+}
 
 function successful(data) { return { ok: true, data } }
 

@@ -1,9 +1,11 @@
 const { withFontSizePreference } = require('../../../../services/with-font-size-preference')
 const { getWellnessRepository } = require('../../repositories/wellness-repository')
+const { createWellnessConsentGuard } = require('../../services/wellness-consent-guard')
 const {
   REMINDER_COPY,
   addDailyWellnessReminder,
-  reminderFingerprint
+  reminderFingerprint,
+  reminderFingerprintMatches
 } = require('../../services/wellness-phone-calendar')
 
 const REMINDER_KINDS = new Set(['sleep', 'weight'])
@@ -46,7 +48,7 @@ function savedReminderDraft(kind, draft, stored) {
   const existingFingerprint = stored.phoneCalendarFingerprint
   const existingState = stored.phoneCalendarState
   const calendarBecameUncertain = existingState === 'unknown'
-    || (existingState === 'added' && (!enabled || existingFingerprint !== fingerprint))
+    || (existingState === 'added' && (!enabled || !reminderFingerprintMatches(kind, time, existingFingerprint)))
   if (calendarBecameUncertain) {
     return {
       enabled,
@@ -132,6 +134,7 @@ function createWellnessRemindersPageDefinition(options = {}) {
   const confirm = typeof options.confirmPhoneCalendar === 'function'
     ? options.confirmPhoneCalendar
     : (details) => requestPhoneCalendarConfirmation(details, getWxApi())
+  const requireConsent = createWellnessConsentGuard(options)
 
   function queuePreferenceMutation(page, mutate, fallback) {
     const previous = page._preferenceWriteQueue || Promise.resolve()
@@ -170,6 +173,11 @@ function createWellnessRemindersPageDefinition(options = {}) {
 
     async loadPreferences() {
       this.setData({ viewState: 'loading', inlineError: '', saveMessage: '' })
+      const consent = await requireConsent()
+      if (!consent.ok) {
+        this.setData({ viewState: 'redirecting', inlineError: '' })
+        return consent
+      }
       const result = await invoke(getWellness(), 'getPreferences', [], '暂时没能读取提醒设置，请重新加载。')
       if (!result.ok) {
         this.setData({ viewState: 'error', inlineError: result.error.message })
@@ -235,6 +243,8 @@ function createWellnessRemindersPageDefinition(options = {}) {
     async onSavePreferences() {
       if (this.data.isSaving) return failure('SAVE_IN_PROGRESS', '正在保存提醒设置。')
       if (!this._savedPreferences) return failure('PREFERENCES_UNAVAILABLE', '请先重新加载提醒设置。')
+      const consent = await requireConsent()
+      if (!consent.ok) return consent
       const drafts = { sleep: clone(this.data.sleepReminder), weight: clone(this.data.weightReminder) }
       const dirtyKinds = new Set(this._dirtyReminderKinds || [])
       this.setData({ isSaving: true, inlineError: '', saveMessage: '' })
@@ -281,6 +291,8 @@ function createWellnessRemindersPageDefinition(options = {}) {
     async onAddPhoneCalendar(event) {
       const kind = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.kind
       if (!REMINDER_KINDS.has(kind)) return failure('INVALID_REMINDER', '这项提醒无效。')
+      const consent = await requireConsent()
+      if (!consent.ok) return consent
       if (this.data.hasUnsavedChanges) {
         const message = '请先保存本机提醒设置，再单独添加到手机日历。'
         this.setData({ calendarMessages: { ...this.data.calendarMessages, [kind]: message } })
@@ -300,7 +312,8 @@ function createWellnessRemindersPageDefinition(options = {}) {
         this.setData({ calendarMessages: { ...this.data.calendarMessages, [kind]: METADATA_UNCERTAIN_GUIDANCE } })
         return failure('CALENDAR_METADATA_PENDING', METADATA_UNCERTAIN_GUIDANCE)
       }
-      if (reminder.phoneCalendarState === 'added' && reminder.phoneCalendarFingerprint === fingerprint) {
+      if (reminder.phoneCalendarState === 'added'
+        && reminderFingerprintMatches(kind, reminder.time, reminder.phoneCalendarFingerprint)) {
         const message = '这项提醒已标记为添加到手机日历，本次不会重复添加。'
         this.setData({ calendarMessages: { ...this.data.calendarMessages, [kind]: message } })
         return success({ kind, calendarState: 'already-added' })
@@ -435,6 +448,8 @@ function createWellnessRemindersPageDefinition(options = {}) {
       const kind = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.kind
       const pending = REMINDER_KINDS.has(kind) && this._pendingCalendarMetadata && this._pendingCalendarMetadata[kind]
       if (!pending) return failure('NO_PENDING_METADATA', '没有待重试的手机日历状态。')
+      const consent = await requireConsent()
+      if (!consent.ok) return consent
       const key = reminderKey(kind)
       const result = await queuePreferenceMutation(this, (latest) => {
         if (!calendarOperationMatches(kind, latest[key], pending)) {

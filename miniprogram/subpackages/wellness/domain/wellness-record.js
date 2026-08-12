@@ -151,7 +151,6 @@ function isStoredSleepSession(value) {
     && value.wakeAt - value.sleepAt <= MAX_SLEEP_DURATION_MS
     && value.wakeAt <= value.updatedAt
     && validateLocalDate(value.wakeDate)
-    && value.wakeDate === localDateFor(value.wakeAt)
     && isSafeTimestamp(value.createdAt)
     && isSafeTimestamp(value.updatedAt)
     && value.updatedAt >= value.createdAt
@@ -173,7 +172,6 @@ function isStoredWeightRecord(value) {
     && isSafeTimestamp(value.createdAt)
     && isSafeTimestamp(value.updatedAt)
     && value.updatedAt >= value.createdAt
-    && value.localDate <= localDateFor(value.updatedAt)
 }
 
 function summarizeSleepByWakeDate(sessions) {

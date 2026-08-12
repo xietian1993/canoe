@@ -46,7 +46,15 @@ The system MUST NOT place weight values, sleep duration, bedtime, wake time, or 
 - **THEN** the companion context receives only the category/date completion event and cannot read the record value or time fields
 
 ### Requirement: Phone-calendar changes acknowledge the update limitation
-The system SHALL persist a privacy-safe fingerprint and one of `not-added`, `added`, or `unknown` for each reminder. Because the device API cannot reliably update or delete an existing repeated event, a time change after an `added` fingerprint MUST enter `unknown`, MUST NOT silently add another event, and MUST instruct the user to remove the old system-calendar event before explicitly confirming a new sync. Disabling a local reminder MUST NOT claim that the system event was deleted.
+The system SHALL persist a privacy-safe fingerprint and one of `not-added`, `added`, or `unknown` for each reminder. Newly generated fingerprints MUST be `fp_` followed by exactly eight lowercase hexadecimal characters, MUST be stable for the same kind and `HH:mm`, and MUST distinguish every sleep and weight minute-of-day identity. Valid legacy version-1 base-36 fingerprints for the same identity SHALL continue to match during migration. Because the device API cannot reliably update or delete an existing repeated event, a time change after an `added` fingerprint MUST enter `unknown`, MUST NOT silently add another event, and MUST instruct the user to remove the old system-calendar event before explicitly confirming a new sync. Disabling a local reminder MUST NOT claim that the system event was deleted.
+
+#### Scenario: Fingerprint contract covers all reminder identities
+- **WHEN** fingerprints are generated for both reminder kinds at every valid `HH:mm`
+- **THEN** all 2880 results match `fp_[0-9a-f]{8}`, are stable, and do not collide across kind and time
+
+#### Scenario: Legacy added fingerprint still matches
+- **WHEN** an existing valid version-1 base-36 fingerprint represents the same reminder kind and time
+- **THEN** the system recognizes the existing added item and does not create a duplicate
 
 #### Scenario: Added reminder time changes
 - **WHEN** a reminder marked `added` is changed to a time with a different fingerprint

@@ -6,7 +6,7 @@ let singleton
 const PUBLIC_METHODS = Object.freeze([
   'listSleepSessions', 'getSleepSession', 'createSleepSession', 'updateSleepSession', 'deleteSleepSession',
   'listWeightRecords', 'getWeightRecord', 'upsertWeightRecord',
-  'getPreferences', 'savePreferences', 'clearLocalWellnessData'
+  'getPreferences', 'savePreferences', 'updatePreferredWeightUnit', 'clearLocalWellnessData'
 ])
 
 function unavailableRepository() {

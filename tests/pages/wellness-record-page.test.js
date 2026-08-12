@@ -3,10 +3,24 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 
-const { createWellnessRecordController, createWellnessRecordPageDefinition } = require('../../miniprogram/subpackages/wellness/pages/record/record')
+const {
+  createWellnessRecordController,
+  createWellnessRecordPageDefinition: createRecordPageDefinition
+} = require('../../miniprogram/subpackages/wellness/pages/record/record')
 const { withFontSizePreference } = require('../../miniprogram/services/with-font-size-preference')
+const { createLocalWellnessRepository } = require('../../miniprogram/subpackages/wellness/repositories/local-wellness-repository')
+const { createWellnessTrendsController } = require('../../miniprogram/subpackages/wellness/pages/trends/trends')
 
 const NOW = new Date(2026, 7, 12, 9, 0).getTime()
+
+function createWellnessRecordPageDefinition(options = {}) {
+  return createRecordPageDefinition({
+    getJourneyRepository: () => ({
+      getProfile: async () => successful({ consent: { accepted: true, version: 'v1', updatedAt: NOW } })
+    }),
+    ...options
+  })
+}
 
 function successful(data) {
   return { ok: true, data }
@@ -19,6 +33,8 @@ function fakeRepository(overrides = {}) {
     deleteSleepSession: async () => successful(null),
     getWeightRecord: async () => ({ ok: false, error: { code: 'NOT_FOUND', message: '没有找到这天的体重记录。' } }),
     upsertWeightRecord: async (input) => successful({ ...input, recordId: 'wgt_20260812', valueKg: 60 }),
+    getPreferences: async () => successful({ preferredWeightUnit: 'kg' }),
+    updatePreferredWeightUnit: async (unit) => successful({ preferredWeightUnit: unit }),
     ...overrides
   }
 }
@@ -83,7 +99,8 @@ test('record page uses native pickers, supports a second segment, locks duplicat
   const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/record/record.wxml'), 'utf8')
   assert.match(source, /<picker mode="date"/)
   assert.match(source, /<picker mode="time"/)
-  assert.match(source, /wx:for="\{\{sleepSegments\}\}" wx:key="sessionId"/)
+  assert.match(source, /wx:for="\{\{persistedSleepSegments\}\}" wx:key="sessionId"/)
+  assert.match(source, /wx:for="\{\{pendingSleepSegments\}\}" wx:key="sessionId"/)
   assert.match(source, /data-session-id="\{\{item\.sessionId\}\}" bindtap="onDeleteSleepSegment"/)
 
   let resolveSave
@@ -100,16 +117,21 @@ test('record page uses native pickers, supports a second segment, locks duplicat
   const page = pageFor(definition)
   definition.onLoad.call(page, { type: 'sleep' })
   await definition.loadRecord.call(page)
+  page.data.sleepDate = '2026-08-11'
+  page.data.sleepTime = '23:30'
+  page.data.wakeDate = '2026-08-12'
+  page.data.wakeTime = '06:30'
   definition.onAddSleepSegment.call(page)
   assert.equal(page.data.sleepSegments.length, 1)
   const first = definition.onSaveSleep.call(page)
   const second = definition.onSaveSleep.call(page)
+  await new Promise((resolve) => setImmediate(resolve))
   assert.equal(saveCalls, 1)
   resolveSave(successful({ sessionId: page.data.pendingSessionId }))
   await first
 
   const weight = pageFor(createWellnessRecordPageDefinition({ now: () => NOW }))
-  definition.onUnitChange.call(weight, { currentTarget: { dataset: { unit: 'jin' } } })
+  await definition.onUnitChange.call(weight, { currentTarget: { dataset: { unit: 'jin' } } })
   definition.onWeightInput.call(weight, { detail: { value: '120' } })
   assert.equal(weight.data.weightConvertedCopy, '约 60.0 kg')
 })
@@ -238,4 +260,241 @@ test('sleep overlap failure without a repository message leaves the editable dra
   assert.equal(result.error.code, 'SLEEP_OVERLAPS')
   assert.match(page.data.inlineError, /与已有记录重叠/)
   assert.deepEqual([page.data.sleepDate, page.data.sleepTime, page.data.wakeDate, page.data.wakeTime], before)
+})
+
+function storedSleep(sessionId, sleepAt, wakeAt, wakeDate = '2026-08-12') {
+  return {
+    schemaVersion: 1,
+    sessionId,
+    sleepAt,
+    wakeAt,
+    wakeDate,
+    createdAt: NOW,
+    updatedAt: NOW
+  }
+}
+
+test('sleep drafts stay separate and invalid or overlapping additions never look saved', async () => {
+  const overnight = storedSleep(
+    'slp_existing01',
+    new Date(2026, 7, 11, 23, 30).getTime(),
+    new Date(2026, 7, 12, 6, 30).getTime()
+  )
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => fakeRepository({ listSleepSessions: async () => successful([overnight]) }),
+    now: () => NOW
+  })
+  const page = pageFor(definition)
+  page._type = 'sleep'
+  await definition.loadRecord.call(page)
+
+  page.data.sleepDate = '2026-08-12'
+  page.data.sleepTime = '08:00'
+  page.data.wakeDate = '2026-08-12'
+  page.data.wakeTime = '08:00'
+  const zero = definition.onAddSleepSegment.call(page)
+  assert.equal(zero.error.code, 'INVALID_SLEEP_INTERVAL')
+  assert.equal(page.data.persistedSleepSegments.length, 1)
+  assert.equal(page.data.pendingSleepSegments.length, 0)
+
+  page.data.sleepDate = '2026-08-12'
+  page.data.sleepTime = '06:00'
+  page.data.wakeTime = '07:00'
+  const overlap = definition.onAddSleepSegment.call(page)
+  assert.equal(overlap.error.code, 'SLEEP_OVERLAPS')
+  assert.equal(page.data.pendingSleepSegments.length, 0)
+})
+
+test('deleting a pending sleep draft is local-only', async () => {
+  let deletes = 0
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => fakeRepository({
+      deleteSleepSession: async () => { deletes += 1; return successful(null) }
+    }),
+    now: () => NOW
+  })
+  const page = pageFor(definition)
+  page._type = 'sleep'
+  await definition.loadRecord.call(page)
+  page.data.sleepDate = '2026-08-11'
+  page.data.sleepTime = '23:30'
+  page.data.wakeDate = '2026-08-12'
+  page.data.wakeTime = '06:30'
+  const added = definition.onAddSleepSegment.call(page)
+
+  assert.equal(added.ok, true)
+  assert.equal(page.data.pendingSleepSegments.length, 1)
+  const pendingId = page.data.pendingSleepSegments[0].sessionId
+  const removed = await definition.onDeleteSleepSegment.call(page, { currentTarget: { dataset: { sessionId: pendingId } } })
+  assert.equal(removed.ok, true)
+  assert.equal(page.data.pendingSleepSegments.length, 0)
+  assert.equal(deletes, 0)
+})
+
+test('editing a persisted sleep segment updates its stable id and recomputes the wake-date total', async () => {
+  const overnight = storedSleep(
+    'slp_existing01',
+    new Date(2026, 7, 11, 23, 30).getTime(),
+    new Date(2026, 7, 12, 6, 30).getTime()
+  )
+  const nap = storedSleep(
+    'slp_existing02',
+    new Date(2026, 7, 12, 13, 0).getTime(),
+    new Date(2026, 7, 12, 13, 30).getTime()
+  )
+  let createCalls = 0
+  const updates = []
+  const repository = fakeRepository({
+    listSleepSessions: async () => successful([overnight, nap]),
+    createSleepSession: async () => { createCalls += 1; return successful(null) },
+    updateSleepSession: async (sessionId, input) => {
+      updates.push([sessionId, input])
+      return successful({ ...overnight, ...input, sessionId, updatedAt: NOW + 1 })
+    }
+  })
+  const definition = createWellnessRecordPageDefinition({ getWellnessRepository: () => repository, now: () => NOW })
+  const page = pageFor(definition)
+  page._type = 'sleep'
+  await definition.loadRecord.call(page)
+  assert.equal(page.data.savedSleepTotalLabel, '7小时30分钟')
+
+  definition.onEditSleepSegment.call(page, { currentTarget: { dataset: { sessionId: 'slp_existing01' } } })
+  page.data.sleepTime = '23:00'
+  const result = await definition.onSaveSleep.call(page)
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(updates.map(([sessionId]) => sessionId), ['slp_existing01'])
+  assert.equal(createCalls, 0)
+  assert.equal(page.data.persistedSleepSegments.length, 2)
+  assert.equal(page.data.savedSleepTotalLabel, '8小时0分钟')
+  assert.equal(page.data.editingSessionId, '')
+})
+
+test('changing wake date refreshes only that date and summarizes all of its persisted segments', async () => {
+  const records = [
+    storedSleep('slp_current01', new Date(2026, 7, 11, 23, 30).getTime(), new Date(2026, 7, 12, 6, 30).getTime()),
+    storedSleep('slp_current02', new Date(2026, 7, 12, 13, 0).getTime(), new Date(2026, 7, 12, 13, 30).getTime()),
+    storedSleep('slp_previous1', new Date(2026, 7, 10, 22, 0).getTime(), new Date(2026, 7, 11, 0, 0).getTime(), '2026-08-11')
+  ]
+  let reads = 0
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => fakeRepository({ listSleepSessions: async () => { reads += 1; return successful(records) } }),
+    now: () => NOW
+  })
+  const page = pageFor(definition)
+  page._type = 'sleep'
+  await definition.loadRecord.call(page)
+  assert.equal(page.data.persistedSleepSegments.length, 2)
+  assert.equal(page.data.savedSleepTotalLabel, '7小时30分钟')
+
+  const switched = await definition.onWakeDateChange.call(page, { detail: { value: '2026-08-11' } })
+  assert.equal(switched.ok, true)
+  assert.equal(reads, 2)
+  assert.deepEqual(page.data.persistedSleepSegments.map((item) => item.sessionId), ['slp_previous1'])
+  assert.equal(page.data.savedSleepTotalLabel, '2小时0分钟')
+})
+
+test('failed sleep save retains one stable pending id and retry promotes it to persisted', async () => {
+  const ids = []
+  let attempts = 0
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => fakeRepository({
+      createSleepSession: async (input, options) => {
+        attempts += 1
+        ids.push(options.sessionId)
+        if (attempts === 1) return { ok: false, error: { code: 'STORAGE_WRITE_FAILED' } }
+        return successful(storedSleep(options.sessionId, input.sleepAt, input.wakeAt))
+      }
+    }),
+    now: () => NOW
+  })
+  const page = pageFor(definition)
+  page._type = 'sleep'
+  await definition.loadRecord.call(page)
+  page.data.sleepDate = '2026-08-11'
+  page.data.sleepTime = '23:30'
+  page.data.wakeDate = '2026-08-12'
+  page.data.wakeTime = '06:30'
+  definition.onAddSleepSegment.call(page)
+  const pendingId = page.data.pendingSleepSegments[0].sessionId
+
+  const failed = await definition.onSaveSleep.call(page)
+  assert.equal(failed.ok, false)
+  assert.equal(page.data.pendingSleepSegments[0].sessionId, pendingId)
+  const saved = await definition.onSaveSleep.call(page)
+  assert.equal(saved.ok, true)
+  assert.deepEqual(ids, [pendingId, pendingId])
+  assert.equal(page.data.pendingSleepSegments.length, 0)
+  assert.deepEqual(page.data.persistedSleepSegments.map((item) => item.sessionId), [pendingId])
+})
+
+test('sleep page labels pending and persisted state and exposes stable-id editing', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/record/record.wxml'), 'utf8')
+  assert.match(source, /已保存累计/)
+  assert.match(source, /wx:for="\{\{persistedSleepSegments\}\}"/)
+  assert.match(source, /待保存片段/)
+  assert.match(source, /wx:for="\{\{pendingSleepSegments\}\}"/)
+  assert.match(source, /bindtap="onEditSleepSegment"/)
+})
+
+test('weight unit fresh-merges reminder changes and persists across dates into trend labels', async () => {
+  let currentNow = new Date(2026, 7, 12, 9, 0).getTime()
+  const values = new Map()
+  const storage = {
+    get: (key) => values.has(key) ? JSON.parse(JSON.stringify(values.get(key))) : undefined,
+    set: (key, value) => values.set(key, JSON.parse(JSON.stringify(value))),
+    remove: (key) => values.delete(key)
+  }
+  const repository = createLocalWellnessRepository({ storage, now: () => currentNow })
+  const acceptedOptions = {
+    getWellnessRepository: () => repository,
+    getPetRepository: () => ({
+      syncPetProgress: async () => successful({}),
+      registerPetRecord: async () => successful({ added: true })
+    }),
+    now: () => currentNow
+  }
+  const dayOneDefinition = createWellnessRecordPageDefinition(acceptedOptions)
+  const dayOne = pageFor(dayOneDefinition)
+  dayOne._type = 'weight'
+  await dayOneDefinition.loadRecord.call(dayOne)
+
+  const externalReminderUpdate = {
+    preferredWeightUnit: 'kg',
+    sleepReminder: {
+      enabled: true, time: '22:30', phoneCalendarFingerprint: 'fp_1234abcd', phoneCalendarState: 'added'
+    },
+    weightReminder: {
+      enabled: true, time: '09:15', phoneCalendarFingerprint: 'fp_abcd1234', phoneCalendarState: 'unknown'
+    }
+  }
+  assert.equal((await repository.savePreferences(externalReminderUpdate)).ok, true)
+
+  const selected = await dayOneDefinition.onUnitChange.call(dayOne, { currentTarget: { dataset: { unit: 'jin' } } })
+  assert.equal(selected.ok, true)
+  let preferences = (await repository.getPreferences()).data
+  assert.equal(preferences.preferredWeightUnit, 'jin')
+  assert.deepEqual(preferences.sleepReminder, externalReminderUpdate.sleepReminder)
+  assert.deepEqual(preferences.weightReminder, externalReminderUpdate.weightReminder)
+
+  dayOneDefinition.onWeightInput.call(dayOne, { detail: { value: '120' } })
+  const saved = await dayOneDefinition.onSaveWeight.call(dayOne)
+  assert.equal(saved.ok, true)
+
+  currentNow = new Date(2026, 7, 13, 9, 0).getTime()
+  const dayTwoDefinition = createWellnessRecordPageDefinition(acceptedOptions)
+  const dayTwo = pageFor(dayTwoDefinition)
+  dayTwo._type = 'weight'
+  await dayTwoDefinition.loadRecord.call(dayTwo)
+  assert.equal(dayTwo.data.weightValue, '')
+  assert.equal(dayTwo.data.weightUnit, 'jin')
+
+  const trend = await createWellnessTrendsController({ wellnessRepository: repository, now: () => currentNow }).load(7)
+  assert.equal(trend.ok, true)
+  assert.equal(trend.data.unit, 'jin')
+  assert.equal(trend.data.weightDetails.find((entry) => entry.localDate === '2026-08-12').label, '120.0 斤')
+
+  preferences = (await repository.getPreferences()).data
+  assert.deepEqual(preferences.sleepReminder, externalReminderUpdate.sleepReminder)
+  assert.deepEqual(preferences.weightReminder, externalReminderUpdate.weightReminder)
 })

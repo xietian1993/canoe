@@ -101,7 +101,7 @@ test('weight uses decimal parsing and rejects invalid dates, unsafe timestamps, 
 })
 
 test('stored validators reject malformed wellness records and invalid date growth IDs', () => {
-  assert.equal(isStoredSleepSession({ schemaVersion: 1, sessionId: 'slp_20260812_night0001', sleepAt: NIGHT_SLEEP_AT, wakeAt: NIGHT_WAKE_AT, wakeDate: '2026-08-11', createdAt: NOON, updatedAt: NOON }), false)
+  assert.equal(isStoredSleepSession({ schemaVersion: 1, sessionId: 'slp_20260812_night0001', sleepAt: NIGHT_SLEEP_AT, wakeAt: NIGHT_WAKE_AT, wakeDate: '2026-02-30', createdAt: NOON, updatedAt: NOON }), false)
   assert.equal(isStoredSleepSession({ schemaVersion: 1, sessionId: 'slp_20260812_night0001', sleepAt: NIGHT_SLEEP_AT, wakeAt: NIGHT_WAKE_AT, wakeDate: '2026-08-12', createdAt: NOON, updatedAt: NOON, extra: true }), false)
   assert.equal(isStoredWeightRecord({ schemaVersion: 1, recordId: 'wgt_20260812', localDate: '2026-08-12', measuredAt: 1786492800000, valueKg: 60, inputUnit: 'jin', createdAt: 1786492801000, updatedAt: 1786492801000, extra: true }), false)
   assert.equal(isStoredWeightRecord({ schemaVersion: 1, recordId: 'wgt_20260812', localDate: '2026-08-12', measuredAt: 1786492800000, valueKg: 0.9, inputUnit: 'kg', createdAt: 1786492801000, updatedAt: 1786492801000 }), false)
@@ -109,7 +109,7 @@ test('stored validators reject malformed wellness records and invalid date growt
   assert.equal(weightGrowthEventId('12-08-2026'), '')
 })
 
-test('stored validators reject future wellness records and unrepresentable timestamps', () => {
+test('stored validators reject impossible timestamp relationships and unrepresentable timestamps', () => {
   assert.equal(isStoredSleepSession({
     schemaVersion: 1, sessionId: 'slp_20260812_night0001', sleepAt: NIGHT_SLEEP_AT, wakeAt: NOON + 1,
     wakeDate: '2026-08-12', createdAt: NOON, updatedAt: NOON
@@ -117,10 +117,6 @@ test('stored validators reject future wellness records and unrepresentable times
   assert.equal(isStoredSleepSession({
     schemaVersion: 1, sessionId: 'slp_invalidcalendar01', sleepAt: 8640000000000000, wakeAt: 8640000000000001,
     wakeDate: '2026-08-12', createdAt: NOON, updatedAt: 8640000000000001
-  }), false)
-  assert.equal(isStoredWeightRecord({
-    schemaVersion: 1, recordId: 'wgt_20260812', localDate: '2026-08-13', measuredAt: 1786492800000,
-    valueKg: 60, inputUnit: 'kg', createdAt: NOON, updatedAt: NOON
   }), false)
   assert.equal(isStoredWeightRecord({
     schemaVersion: 1, recordId: 'wgt_20260812', localDate: '2026-08-12', measuredAt: 8640000000000001,

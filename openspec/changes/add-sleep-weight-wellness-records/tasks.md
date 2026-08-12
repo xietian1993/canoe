@@ -55,3 +55,12 @@
 - [ ] 7.6 Compile with the WeChat Developer Tools and verify routes, default dates, 7/30 tabs, missing values, kg/斤 conversion, Canvas behavior, denied-calendar handling, neutral share payloads, and every record/trends/reminders combination in the `standard`/`large`/`extra-large` × regular/narrow layout matrix for wrapping, no clipping/overlap/horizontal overflow, and reachable actions.
 - [ ] 7.7 Complete iOS device verification for native pickers, wake-date grouping, multi-segment aggregation, same-day weight update, chart/text agreement at all font sizes, privacy-safe repeated calendar results, and once-per-category/date pet growth.
 - [x] 7.8 Update the release checklist and OpenSpec checkboxes, commit the Task 8 files, obtain independent review, resolve every critical or important finding through a failing regression test, re-run delivery verification, and use the finishing workflow without merging or uploading automatically.
+
+## 8. Final Review Fix Wave
+
+- [x] 8.1 Add failing cross-timezone subprocess tests, then make V1 stored dates authoritative while keeping strict real-date, timestamp, interval, range, identity, and envelope validation in both wellness and private pet readers.
+- [x] 8.2 Add failing direct-route tests, then enforce the existing consent contract before all page wellness reads/writes and pet syncs, with zero repository access and explicit onboarding relaunch when consent is missing, withdrawn, or unreadable.
+- [x] 8.3 Add an exhaustive failing 2-kind × 1440-minute fingerprint contract, then emit fixed eight-hex fingerprints while matching same-identity legacy base-36 values and conservatively preserving changed-time `unknown` guidance.
+- [x] 8.4 Add failing sleep state-machine tests, then separate stored and pending sessions, pre-validate drafts, delete pending locally, edit stored sessions by stable ID, reload by selected wake date, aggregate multiple segments, and retain failed drafts for idempotent retry.
+- [x] 8.5 Add failing preference integration and merge tests, then persist preferred kg/斤 through a fresh narrow merge, restore it on record dates without data, use it in trends, and preserve latest reminder objects.
+- [x] 8.6 Re-run all focused and full automated verification, deterministic builds, package-budget checks, strict OpenSpec validation, diff checks, and WeChat Developer Tools compile; record final evidence without claiming the outstanding iOS manual matrix.

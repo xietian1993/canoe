@@ -10,7 +10,7 @@ const {
 const EXPECTED_METHODS = [
   'listSleepSessions', 'getSleepSession', 'createSleepSession', 'updateSleepSession', 'deleteSleepSession',
   'listWeightRecords', 'getWeightRecord', 'upsertWeightRecord',
-  'getPreferences', 'savePreferences', 'clearLocalWellnessData'
+  'getPreferences', 'savePreferences', 'updatePreferredWeightUnit', 'clearLocalWellnessData'
 ]
 
 test('public wellness facade exposes the complete stable method inventory', () => {

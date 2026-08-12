@@ -1,7 +1,12 @@
 const { withFontSizePreference } = require('../../../../services/with-font-size-preference')
 const { getWellnessRepository } = require('../../repositories/wellness-repository')
 const { getPetRepository } = require('../../../../repositories/pet-repository')
-const { sleepGrowthEventId, weightGrowthEventId } = require('../../domain/wellness-record')
+const {
+  createSleepSession,
+  sleepGrowthEventId,
+  weightGrowthEventId
+} = require('../../domain/wellness-record')
+const { createWellnessConsentGuard } = require('../../services/wellness-consent-guard')
 
 const RECORD_TYPES = new Set(['sleep', 'weight'])
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -96,6 +101,20 @@ function sessionPresentation(session) {
   }
 }
 
+function sleepTotalLabel(sessions) {
+  const totalMinutes = sessions.reduce((total, session) => (
+    total + Math.round((session.wakeAt - session.sleepAt) / 60000)
+  ), 0)
+  return `${Math.floor(totalMinutes / 60)}小时${totalMinutes % 60}分钟`
+}
+
+function sleepInputFromPage(page) {
+  return {
+    sleepAt: localTimestamp(page.data.sleepDate, page.data.sleepTime),
+    wakeAt: localTimestamp(page.data.wakeDate, page.data.wakeTime)
+  }
+}
+
 function convertedWeightCopy(value, unit) {
   if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(String(value || ''))) return ''
   const numeric = Number(value)
@@ -131,12 +150,18 @@ function createWellnessRecordController(options = {}) {
         ? { ok: false, error: { code: 'NOT_FOUND' } }
         : await invoke(wellnessRepository, 'getWeightRecord', [current.localDate], '暂时没能读取今天的体重，请重新加载。')
       if (!weightResult.ok && weightResult.error?.code !== 'NOT_FOUND') return weightResult
+      const preferencesResult = type === 'sleep'
+        ? success({ preferredWeightUnit: 'kg' })
+        : await invoke(wellnessRepository, 'getPreferences', [], '暂时没能读取体重单位偏好，请重新加载。')
+      if (!preferencesResult.ok) return preferencesResult
       return success({
         type: normalizeType(type),
         selectedDate: current.localDate,
         selectedTime: current.localTime,
-        sleepSegments: sleepResult.data.map(sessionPresentation),
+        sleepSessions: sleepResult.data,
+        sleepSegments: sleepResult.data.filter((session) => session.wakeDate === current.localDate).map(sessionPresentation),
         weightRecord: weightResult.ok ? weightResult.data : null,
+        preferredWeightUnit: preferencesResult.data?.preferredWeightUnit === 'jin' ? 'jin' : 'kg',
         growthPending: !repair.ok
       })
     },
@@ -149,6 +174,20 @@ function createWellnessRecordController(options = {}) {
       if (!result.ok) return result
       const growthPending = await registerGrowth(sleepGrowthEventId(result.data.wakeDate))
       return { ...result, growthPending }
+    },
+
+    async updateSleep({ sleepDate, sleepTime, wakeDate, wakeTime }, sessionId) {
+      const sleepAt = localTimestamp(sleepDate, sleepTime)
+      const wakeAt = localTimestamp(wakeDate, wakeTime)
+      if (sleepAt === null || wakeAt === null) return failure('请通过日期和时间选择器补全这段睡眠。')
+      const result = await invoke(wellnessRepository, 'updateSleepSession', [sessionId, { sleepAt, wakeAt }], '这段睡眠暂时没有更新，请再试一次。')
+      if (!result.ok) return result
+      const growthPending = await registerGrowth(sleepGrowthEventId(result.data.wakeDate))
+      return { ...result, growthPending }
+    },
+
+    async listSleepSessions() {
+      return invoke(wellnessRepository, 'listSleepSessions', [], '暂时没能读取睡眠记录，请重新加载。')
     },
 
     async saveWeight({ localDate, value, unit }) {
@@ -182,9 +221,42 @@ function createWellnessRecordPageDefinition(options = {}) {
   const now = typeof options.now === 'function' ? options.now : Date.now
   const navigateTo = typeof options.navigateTo === 'function' ? options.navigateTo : (navigation) => callWx('navigateTo', navigation)
   const initial = localDateTime(now())
+  const requireConsent = createWellnessConsentGuard(options)
 
   function controller() {
     return createWellnessRecordController({ wellnessRepository: getWellness(), petRepository: getPet(), now })
+  }
+
+  function refreshSleepView(page, wakeDate = page.data.wakeDate) {
+    const persisted = (page._allSleepSessions || [])
+      .filter((session) => session.wakeDate === wakeDate)
+      .sort((left, right) => left.sleepAt - right.sleepAt)
+    const pending = (page._pendingSleepSessions || [])
+      .filter((session) => session.wakeDate === wakeDate)
+      .sort((left, right) => left.sleepAt - right.sleepAt)
+    const persistedPresentation = persisted.map(sessionPresentation)
+    const pendingPresentation = pending.map(sessionPresentation)
+    page.setData({
+      persistedSleepSegments: persistedPresentation,
+      pendingSleepSegments: pendingPresentation,
+      sleepSegments: persistedPresentation.concat(pendingPresentation),
+      pendingSessionId: pendingPresentation[0]?.sessionId || '',
+      savedSleepTotalLabel: sleepTotalLabel(persisted)
+    })
+  }
+
+  function validateSleepDraft(page, sessionId) {
+    const input = sleepInputFromPage(page)
+    if (input.sleepAt === null || input.wakeAt === null) {
+      return failure('请通过日期和时间选择器补全这段睡眠。')
+    }
+    return normalizeResult(createSleepSession(input, {
+      sessionId,
+      now,
+      existingSessions: (page._allSleepSessions || [])
+        .concat(page._pendingSleepSessions || [])
+        .filter((session) => session.sessionId !== page.data.editingSessionId)
+    }), '这段睡眠的时间无效，请重新选择。')
   }
 
   return {
@@ -199,7 +271,11 @@ function createWellnessRecordPageDefinition(options = {}) {
       wakeDate: initial.localDate,
       wakeTime: initial.localTime,
       sleepSegments: [],
+      persistedSleepSegments: [],
+      pendingSleepSegments: [],
       pendingSessionId: '',
+      editingSessionId: '',
+      savedSleepTotalLabel: '0小时0分钟',
       weightValue: '',
       weightUnit: 'kg',
       weightConvertedCopy: '',
@@ -218,12 +294,19 @@ function createWellnessRecordPageDefinition(options = {}) {
 
     async loadRecord() {
       this.setData({ viewState: 'loading', inlineError: '' })
+      const consent = await requireConsent()
+      if (!consent.ok) {
+        this.setData({ viewState: 'redirecting', inlineError: '' })
+        return consent
+      }
       const result = await controller().load({ type: this._type || this.data.type })
       if (!result.ok) {
         this.setData({ viewState: 'error', inlineError: result.error.message })
         return result
       }
       const weight = result.data.weightRecord
+      this._allSleepSessions = Array.isArray(result.data.sleepSessions) ? result.data.sleepSessions.slice() : []
+      this._pendingSleepSessions = Array.isArray(this._pendingSleepSessions) ? this._pendingSleepSessions : []
       this.setData({
         viewState: 'ready',
         today: result.data.selectedDate,
@@ -233,24 +316,41 @@ function createWellnessRecordPageDefinition(options = {}) {
         sleepTime: result.data.selectedTime,
         wakeDate: result.data.selectedDate,
         wakeTime: result.data.selectedTime,
-        sleepSegments: result.data.sleepSegments,
+        editingSessionId: '',
         weightValue: weight ? String(weight.inputUnit === 'jin' ? weight.valueKg * 2 : weight.valueKg) : '',
-        weightUnit: weight?.inputUnit || 'kg',
+        weightUnit: weight?.inputUnit || result.data.preferredWeightUnit,
         weightConvertedCopy: weight ? convertedWeightCopy(weight.inputUnit === 'jin' ? weight.valueKg * 2 : weight.valueKg, weight.inputUnit) : '',
         weightSaveLabel: weight ? '更新今天的体重' : '保存今天的体重',
         growthPending: result.data.growthPending
       })
+      refreshSleepView(this, result.data.selectedDate)
       return result
     },
 
     onRetry() { return this.loadRecord() },
     onSleepDateChange(event) { const value = event?.detail?.value; if (DATE_PATTERN.test(value)) this.setData({ sleepDate: value, inlineError: '' }) },
     onSleepTimeChange(event) { const value = event?.detail?.value; if (TIME_PATTERN.test(value)) this.setData({ sleepTime: value, inlineError: '' }) },
-    onWakeDateChange(event) { const value = event?.detail?.value; if (DATE_PATTERN.test(value)) this.setData({ wakeDate: value, inlineError: '' }) },
+    async onWakeDateChange(event) {
+      const value = event?.detail?.value
+      if (!DATE_PATTERN.test(value) || value > this.data.today) return
+      this.setData({ wakeDate: value, editingSessionId: '', inlineError: '' })
+      const consent = await requireConsent()
+      if (!consent.ok) return consent
+      const result = await controller().listSleepSessions()
+      if (!result.ok) {
+        this.setData({ inlineError: result.error.message })
+        return result
+      }
+      this._allSleepSessions = result.data.slice()
+      refreshSleepView(this, value)
+      return result
+    },
     onWakeTimeChange(event) { const value = event?.detail?.value; if (TIME_PATTERN.test(value)) this.setData({ wakeTime: value, inlineError: '' }) },
     async onWeightDateChange(event) {
       const value = event?.detail?.value
       if (!DATE_PATTERN.test(value) || value > this.data.today) return
+      const consent = await requireConsent()
+      if (!consent.ok) return consent
       const result = await invoke(getWellness(), 'getWeightRecord', [value], '暂时没能读取这天的体重，请重新加载。')
       if (!result.ok && result.error?.code !== 'NOT_FOUND') {
         this.setData({ inlineError: result.error.message })
@@ -272,70 +372,175 @@ function createWellnessRecordPageDefinition(options = {}) {
       const weightValue = event?.detail?.value || ''
       this.setData({ weightValue, weightConvertedCopy: convertedWeightCopy(weightValue, this.data.weightUnit), inlineError: '' })
     },
-    onUnitChange(event) {
+    async onUnitChange(event) {
       const weightUnit = event?.currentTarget?.dataset?.unit
       if (weightUnit !== 'kg' && weightUnit !== 'jin') return
-      this.setData({ weightUnit, weightConvertedCopy: convertedWeightCopy(this.data.weightValue, weightUnit), inlineError: '' })
+      const consent = await requireConsent()
+      if (!consent.ok) return consent
+      const result = await invoke(getWellness(), 'updatePreferredWeightUnit', [weightUnit], '体重单位偏好没有保存成功，请再试一次。')
+      this.setData({
+        weightUnit,
+        weightConvertedCopy: convertedWeightCopy(this.data.weightValue, weightUnit),
+        inlineError: result.ok ? '' : result.error.message
+      })
+      return result
     },
     onAddSleepSegment() {
-      if (this.data.pendingSessionId) return
       const sessionId = generatedSessionId(now)
-      const sleepAt = localTimestamp(this.data.sleepDate, this.data.sleepTime)
-      const wakeAt = localTimestamp(this.data.wakeDate, this.data.wakeTime)
+      const result = validateSleepDraft(this, sessionId)
+      if (!result.ok) {
+        this.setData({ inlineError: result.error.message })
+        return result
+      }
+      this._pendingSleepSessions = (this._pendingSleepSessions || []).concat(result.data)
+      this.setData({ editingSessionId: '', inlineError: '' })
+      refreshSleepView(this, this.data.wakeDate)
+      return result
+    },
+    onEditSleepSegment(event) {
+      const sessionId = event?.currentTarget?.dataset?.sessionId
+      const session = (this._allSleepSessions || []).find((entry) => entry.sessionId === sessionId)
+      if (!session) return failure('没有找到这段睡眠记录。')
+      const sleep = localDateTime(session.sleepAt)
+      const wake = localDateTime(session.wakeAt)
       this.setData({
-        pendingSessionId: sessionId,
-        sleepSegments: sleepAt !== null && wakeAt !== null
-          ? this.data.sleepSegments.concat(sessionPresentation({ sessionId, sleepAt, wakeAt }))
-          : this.data.sleepSegments,
+        editingSessionId: sessionId,
+        sleepDate: sleep.localDate,
+        sleepTime: sleep.localTime,
+        wakeDate: wake.localDate,
+        wakeTime: wake.localTime,
         inlineError: ''
       })
+      refreshSleepView(this, session.wakeDate)
+      return success(sessionPresentation(session))
     },
-    async onSaveSleep() {
+    onSaveSleep() {
       if (this._savePromise) return this._savePromise
-      const pendingSessionId = this.data.pendingSessionId || generatedSessionId(now)
-      if (!this.data.pendingSessionId) this.setData({ pendingSessionId })
-      this.setData({ isSaving: true, inlineError: '' })
-      const pending = controller().saveSleep({
-        sleepDate: this.data.sleepDate, sleepTime: this.data.sleepTime, wakeDate: this.data.wakeDate, wakeTime: this.data.wakeTime
-      }, pendingSessionId)
-      this._savePromise = pending
-      try {
-        const result = await pending
-        if (!result.ok) {
-          this.setData({ isSaving: false, inlineError: result.error.message })
+      const operation = (async () => {
+        const consent = await requireConsent()
+        if (!consent.ok) return consent
+        this.setData({ isSaving: true, inlineError: '' })
+        const input = {
+          sleepDate: this.data.sleepDate,
+          sleepTime: this.data.sleepTime,
+          wakeDate: this.data.wakeDate,
+          wakeTime: this.data.wakeTime
+        }
+
+        if (this.data.editingSessionId) {
+          const sessionId = this.data.editingSessionId
+          const validated = validateSleepDraft(this, sessionId)
+          if (!validated.ok) {
+            this.setData({ isSaving: false, inlineError: validated.error.message })
+            return validated
+          }
+          const result = await controller().updateSleep(input, sessionId)
+          if (!result.ok) {
+            this.setData({ isSaving: false, inlineError: result.error.message })
+            return result
+          }
+          this._allSleepSessions = (this._allSleepSessions || []).map((session) => (
+            session.sessionId === sessionId ? result.data : session
+          ))
+          this.setData({
+            isSaving: false,
+            editingSessionId: '',
+            growthPending: result.growthPending,
+            inlineError: result.growthPending ? '睡眠已保存，宠物成长稍后会自动补齐。' : ''
+          })
+          refreshSleepView(this, result.data.wakeDate)
           return result
+        }
+
+        let drafts = (this._pendingSleepSessions || []).filter((session) => session.wakeDate === this.data.wakeDate)
+        if (drafts.length === 0) {
+          const sessionId = generatedSessionId(now)
+          const added = validateSleepDraft(this, sessionId)
+          if (!added?.ok) {
+            this.setData({ isSaving: false, inlineError: added.error.message })
+            return added
+          }
+          this._pendingSleepSessions = (this._pendingSleepSessions || []).concat(added.data)
+          refreshSleepView(this, this.data.wakeDate)
+          drafts = [added.data]
+        }
+
+        let lastResult = success(null)
+        let growthPending = false
+        for (const draft of drafts) {
+          const result = await controller().saveSleep({
+            sleepDate: localDateTime(draft.sleepAt).localDate,
+            sleepTime: localDateTime(draft.sleepAt).localTime,
+            wakeDate: localDateTime(draft.wakeAt).localDate,
+            wakeTime: localDateTime(draft.wakeAt).localTime
+          }, draft.sessionId)
+          if (!result.ok) {
+            this.setData({ isSaving: false, inlineError: result.error.message })
+            refreshSleepView(this, this.data.wakeDate)
+            return result
+          }
+          const persisted = { ...draft, ...result.data, sessionId: draft.sessionId }
+          this._pendingSleepSessions = this._pendingSleepSessions.filter((session) => session.sessionId !== draft.sessionId)
+          this._allSleepSessions = this._allSleepSessions
+            .filter((session) => session.sessionId !== draft.sessionId)
+            .concat(persisted)
+          growthPending = growthPending || Boolean(result.growthPending)
+          lastResult = { ...result, data: persisted }
         }
         this.setData({
           isSaving: false,
-          pendingSessionId: '',
-          sleepSegments: this.data.sleepSegments.some((item) => item.sessionId === pendingSessionId)
-            ? this.data.sleepSegments.map((item) => item.sessionId === pendingSessionId ? sessionPresentation(result.data) : item)
-            : this.data.sleepSegments.concat(sessionPresentation(result.data)),
-          growthPending: result.growthPending,
-          inlineError: result.growthPending ? '睡眠已保存，宠物成长稍后会自动补齐。' : ''
+          growthPending,
+          inlineError: growthPending ? '睡眠已保存，宠物成长稍后会自动补齐。' : ''
         })
-        return result
-      } finally { this._savePromise = null }
+        refreshSleepView(this, this.data.wakeDate)
+        return lastResult
+      })()
+      this._savePromise = operation
+      return operation.finally(() => { this._savePromise = null })
     },
-    async onSaveWeight() {
+    onSaveWeight() {
       if (this._savePromise) return this._savePromise
-      this.setData({ isSaving: true, inlineError: '' })
-      const pending = controller().saveWeight({ localDate: this.data.selectedDate, value: this.data.weightValue, unit: this.data.weightUnit })
-      this._savePromise = pending
-      try {
-        const result = await pending
+      const operation = (async () => {
+        const consent = await requireConsent()
+        if (!consent.ok) return consent
+        this.setData({ isSaving: true, inlineError: '' })
+        const result = await controller().saveWeight({ localDate: this.data.selectedDate, value: this.data.weightValue, unit: this.data.weightUnit })
         if (!result.ok) {
           this.setData({ isSaving: false, inlineError: result.error.message })
           return result
         }
-        this.setData({ isSaving: false, weightSaveLabel: '更新今天的体重', growthPending: result.growthPending, inlineError: result.growthPending ? '体重已保存，宠物成长稍后会自动补齐。' : '' })
-        return result
-      } finally { this._savePromise = null }
+        const preference = await invoke(getWellness(), 'updatePreferredWeightUnit', [this.data.weightUnit], '体重已保存，但单位偏好没有保存成功。')
+        const notices = [
+          result.growthPending ? '体重已保存，宠物成长稍后会自动补齐。' : '',
+          preference.ok ? '' : preference.error.message
+        ].filter(Boolean)
+        this.setData({
+          isSaving: false,
+          weightSaveLabel: '更新今天的体重',
+          growthPending: result.growthPending,
+          inlineError: notices.join(' ')
+        })
+        return { ...result, preferencePending: !preference.ok }
+      })()
+      this._savePromise = operation
+      return operation.finally(() => { this._savePromise = null })
     },
     async onDeleteSleepSegment(event) {
       const sessionId = event?.currentTarget?.dataset?.sessionId
+      if ((this._pendingSleepSessions || []).some((session) => session.sessionId === sessionId)) {
+        this._pendingSleepSessions = this._pendingSleepSessions.filter((session) => session.sessionId !== sessionId)
+        refreshSleepView(this, this.data.wakeDate)
+        this.setData({ inlineError: '' })
+        return success(null)
+      }
+      const consent = await requireConsent()
+      if (!consent.ok) return consent
       const result = await controller().deleteSleepSegment(sessionId)
-      if (result.ok) this.setData({ sleepSegments: this.data.sleepSegments.filter((item) => item.sessionId !== sessionId), inlineError: '' })
+      if (result.ok) {
+        this._allSleepSessions = (this._allSleepSessions || []).filter((item) => item.sessionId !== sessionId)
+        refreshSleepView(this, this.data.wakeDate)
+        this.setData({ inlineError: '' })
+      }
       else this.setData({ inlineError: result.error.message })
       return result
     },

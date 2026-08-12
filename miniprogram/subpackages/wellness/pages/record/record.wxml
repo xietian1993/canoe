@@ -19,12 +19,21 @@
           <picker mode="date" value="{{wakeDate}}" end="{{today}}" bindchange="onWakeDateChange"><view class="wellness-record__picker">起床日期：{{wakeDate}}</view></picker>
           <picker mode="time" value="{{wakeTime}}" bindchange="onWakeTimeChange"><view class="wellness-record__picker">起床时间：{{wakeTime}}</view></picker>
         </view>
-        <button class="ui-action-button wellness-record__secondary" bindtap="onAddSleepSegment">添加这段睡眠</button>
-        <button class="ui-action-button wellness-record__save" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSaveSleep">保存睡眠</button>
+        <button class="ui-action-button wellness-record__secondary" bindtap="onAddSleepSegment">添加到待保存片段</button>
+        <button class="ui-action-button wellness-record__save" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSaveSleep">{{editingSessionId ? '更新这段睡眠' : '保存待保存片段'}}</button>
       </view>
-      <view wx:for="{{sleepSegments}}" wx:key="sessionId" class="wellness-record__segment">
+      <text class="wellness-record__section-title wellness-record__summary">已保存累计：{{savedSleepTotalLabel}}</text>
+      <view wx:for="{{persistedSleepSegments}}" wx:key="sessionId" class="wellness-record__segment">
         <text>{{item.sleepLabel}}—{{item.wakeLabel}}</text>
-        <button class="ui-action-button" data-session-id="{{item.sessionId}}" bindtap="onDeleteSleepSegment">删除</button>
+        <view class="wellness-record__segment-actions">
+          <button class="ui-action-button" data-session-id="{{item.sessionId}}" bindtap="onEditSleepSegment">编辑</button>
+          <button class="ui-action-button" data-session-id="{{item.sessionId}}" bindtap="onDeleteSleepSegment">删除</button>
+        </view>
+      </view>
+      <text wx:if="{{pendingSleepSegments.length}}" class="wellness-record__section-title wellness-record__summary">待保存片段</text>
+      <view wx:for="{{pendingSleepSegments}}" wx:key="sessionId" class="wellness-record__segment wellness-record__segment--pending">
+        <text>{{item.sleepLabel}}—{{item.wakeLabel}}</text>
+        <button class="ui-action-button" data-session-id="{{item.sessionId}}" bindtap="onDeleteSleepSegment">移除草稿</button>
       </view>
     </block>
 

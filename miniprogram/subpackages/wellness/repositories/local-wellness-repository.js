@@ -328,6 +328,25 @@ function createLocalWellnessRepository(options = {}) {
       return persist(WELLNESS_STORAGE_KEYS.preferences, candidate, isPreferences)
     },
 
+    async updatePreferredWeightUnit(unit) {
+      if (unit !== 'kg' && unit !== 'jin') {
+        return failure('INVALID_PREFERENCES', '体重单位偏好无效。')
+      }
+      let timestamp
+      try {
+        timestamp = readNow()
+      } catch {
+        return failure('STORAGE_WRITE_FAILED', '本机健康偏好没有保存成功，请再试一次。')
+      }
+      const current = read(WELLNESS_STORAGE_KEYS.preferences, DEFAULT_PREFERENCES, isPreferences)
+      if (!current.ok) return current
+      return persist(WELLNESS_STORAGE_KEYS.preferences, {
+        ...current.data,
+        preferredWeightUnit: unit,
+        updatedAt: timestamp
+      }, isPreferences)
+    },
+
     async clearLocalWellnessData() {
       let failed = false
       if (!storage || typeof storage.remove !== 'function' || typeof storage.get !== 'function') {

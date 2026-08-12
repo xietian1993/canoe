@@ -143,7 +143,7 @@ test('adds one repeated calendar entry and returns the stable fingerprint', asyn
     kind: 'weight',
     calendarState: 'added',
     addedAt: now,
-    addedFingerprint: 'fp_1oyxzle',
+    addedFingerprint: 'fp_dbbe0472',
     lastErrorCode: null
   })
   assert.equal(calls.length, 1)
@@ -151,8 +151,25 @@ test('adds one repeated calendar entry and returns the stable fingerprint', asyn
   assert.equal(typeof success, 'function')
   assert.equal(typeof fail, 'function')
   assert.deepEqual(payload, buildRepeatCalendarPayload('weight', '09:00', now))
-  assert.equal(reminderFingerprint('sleep', '22:00'), 'fp_ro53za')
-  assert.equal(reminderFingerprint('sleep', '23:00'), 'fp_1ow3iej')
+  assert.equal(reminderFingerprint('sleep', '22:00'), 'fp_63ba0766')
+  assert.equal(reminderFingerprint('sleep', '23:00'), 'fp_db750feb')
+})
+
+test('all daily reminder fingerprints use one stable fixed-width repository-safe namespace', () => {
+  const fingerprints = new Set()
+  for (const kind of ['sleep', 'weight']) {
+    for (let minuteOfDay = 0; minuteOfDay < 24 * 60; minuteOfDay += 1) {
+      const hour = String(Math.floor(minuteOfDay / 60)).padStart(2, '0')
+      const minute = String(minuteOfDay % 60).padStart(2, '0')
+      const time = `${hour}:${minute}`
+      const fingerprint = reminderFingerprint(kind, time)
+      assert.match(fingerprint, /^fp_[0-9a-f]{8}$/, `${kind} ${time}`)
+      assert.equal(reminderFingerprint(kind, time), fingerprint, `${kind} ${time}`)
+      assert.equal(fingerprints.has(fingerprint), false, `${kind} ${time}`)
+      fingerprints.add(fingerprint)
+    }
+  }
+  assert.equal(fingerprints.size, 2 * 24 * 60)
 })
 
 test('normalizes unsupported, denied, failed, and synchronously thrown native results truthfully', async () => {

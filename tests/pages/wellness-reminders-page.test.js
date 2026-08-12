@@ -5,10 +5,19 @@ const path = require('node:path')
 
 const {
   OLD_REMINDER_GUIDANCE,
-  createWellnessRemindersPageDefinition
+  createWellnessRemindersPageDefinition: createRemindersPageDefinition
 } = require('../../miniprogram/subpackages/wellness/pages/reminders/reminders')
 
 const NOW = new Date(2026, 7, 12, 8, 0).getTime()
+
+function createWellnessRemindersPageDefinition(options = {}) {
+  return createRemindersPageDefinition({
+    getJourneyRepository: () => ({
+      getProfile: async () => successful({ consent: { accepted: true, version: 'v1', updatedAt: NOW } })
+    }),
+    ...options
+  })
+}
 
 function successful(data) { return { ok: true, data } }
 
@@ -119,7 +128,7 @@ test('requires local save and explicit modal confirmation before phone-calendar 
         kind,
         calendarState: 'added',
         addedAt: NOW,
-        addedFingerprint: 'fp_1oyxzle',
+        addedFingerprint: 'fp_dbbe0472',
         lastErrorCode: null
       })
     },
@@ -146,7 +155,7 @@ test('requires local save and explicit modal confirmation before phone-calendar 
   assert.match(confirmations.at(-1).content, /09:00/)
   assert.match(confirmations.at(-1).content, /每天/)
   assert.equal(repository.current.weightReminder.phoneCalendarState, 'added')
-  assert.equal(repository.current.weightReminder.phoneCalendarFingerprint, 'fp_1oyxzle')
+  assert.equal(repository.current.weightReminder.phoneCalendarFingerprint, 'fp_dbbe0472')
 })
 
 test('shows denied, unsupported, and failed device states as retryable without claiming success', async () => {
@@ -214,7 +223,7 @@ test('changed added time becomes unknown and requires old-entry confirmation bef
     confirmPhoneCalendar: async (details) => { confirmations.push(details); return confirmed },
     addDailyWellnessReminder: async () => {
       nativeCalls += 1
-      return successful({ kind: 'sleep', calendarState: 'added', addedAt: NOW, addedFingerprint: 'fp_1ow3iej', lastErrorCode: null })
+      return successful({ kind: 'sleep', calendarState: 'added', addedAt: NOW, addedFingerprint: 'fp_db750feb', lastErrorCode: null })
     },
     now: () => NOW
   })
@@ -237,7 +246,7 @@ test('changed added time becomes unknown and requires old-entry confirmation bef
   await definition.onAddPhoneCalendar.call(page, { currentTarget: { dataset: { kind: 'sleep' } } })
   assert.equal(nativeCalls, 1)
   assert.equal(repository.current.sleepReminder.phoneCalendarState, 'added')
-  assert.equal(repository.current.sleepReminder.phoneCalendarFingerprint, 'fp_1ow3iej')
+  assert.equal(repository.current.sleepReminder.phoneCalendarFingerprint, 'fp_db750feb')
 })
 
 test('native success with failed metadata persistence stays unknown and retries metadata without another native add', async () => {
@@ -265,7 +274,7 @@ test('native success with failed metadata persistence stays unknown and retries 
     confirmPhoneCalendar: async () => true,
     addDailyWellnessReminder: async () => {
       nativeCalls += 1
-      return successful({ kind: 'weight', calendarState: 'added', addedAt: NOW, addedFingerprint: 'fp_1oyxzle', lastErrorCode: null })
+      return successful({ kind: 'weight', calendarState: 'added', addedAt: NOW, addedFingerprint: 'fp_dbbe0472', lastErrorCode: null })
     },
     now: () => NOW
   })
@@ -289,7 +298,7 @@ test('native success with failed metadata persistence stays unknown and retries 
   assert.equal(nativeCalls, 1)
   assert.equal(page.data.calendarStates.weight, 'added')
   assert.equal(page.data.calendarMetadataPending.weight, false)
-  assert.equal(current.weightReminder.phoneCalendarFingerprint, 'fp_1oyxzle')
+  assert.equal(current.weightReminder.phoneCalendarFingerprint, 'fp_dbbe0472')
 })
 
 test('persists unknown before native add so reload cannot blindly repeat after added metadata fails', async () => {
@@ -316,7 +325,7 @@ test('persists unknown before native add so reload cannot blindly repeat after a
     addDailyWellnessReminder: async () => {
       events.push('native')
       nativeCalls += 1
-      return successful({ kind: 'weight', calendarState: 'added', addedAt: NOW, addedFingerprint: 'fp_1oyxzle', lastErrorCode: null })
+      return successful({ kind: 'weight', calendarState: 'added', addedAt: NOW, addedFingerprint: 'fp_dbbe0472', lastErrorCode: null })
     },
     now: () => NOW
   })
@@ -325,7 +334,7 @@ test('persists unknown before native add so reload cannot blindly repeat after a
 
   assert.deepEqual(events, ['save:unknown', 'native', 'save:added'])
   assert.equal(current.weightReminder.phoneCalendarState, 'unknown')
-  assert.equal(current.weightReminder.phoneCalendarFingerprint, 'fp_1oyxzle')
+  assert.equal(current.weightReminder.phoneCalendarFingerprint, 'fp_dbbe0472')
 
   const reloadConfirmations = []
   const secondDefinition = createWellnessRemindersPageDefinition({
@@ -370,7 +379,7 @@ test('coalesces repeated calendar taps while confirmation and the native add are
   await nativeStarted
   assert.equal(nativeCalls, 1)
 
-  finishNative(successful({ kind: 'sleep', calendarState: 'added', addedAt: NOW, addedFingerprint: 'fp_ro53za', lastErrorCode: null }))
+  finishNative(successful({ kind: 'sleep', calendarState: 'added', addedAt: NOW, addedFingerprint: 'fp_63ba0766', lastErrorCode: null }))
   const [firstResult, secondResult] = await Promise.all([first, second])
   assert.equal(firstResult.ok, true)
   assert.equal(secondResult.ok, true)
@@ -400,7 +409,7 @@ test('serializes concurrent sleep and weight metadata merges so both fingerprint
         kind,
         calendarState: 'added',
         addedAt: NOW,
-        addedFingerprint: kind === 'sleep' ? 'fp_ro53za' : 'fp_1oyxzle',
+        addedFingerprint: kind === 'sleep' ? 'fp_63ba0766' : 'fp_dbbe0472',
         lastErrorCode: null
       })
     },
@@ -416,11 +425,11 @@ test('serializes concurrent sleep and weight metadata merges so both fingerprint
   assert.deepEqual(nativeCalls, { sleep: 1, weight: 1 })
   assert.deepEqual(
     [current.sleepReminder.phoneCalendarState, current.sleepReminder.phoneCalendarFingerprint],
-    ['added', 'fp_ro53za']
+    ['added', 'fp_63ba0766']
   )
   assert.deepEqual(
     [current.weightReminder.phoneCalendarState, current.weightReminder.phoneCalendarFingerprint],
-    ['added', 'fp_1oyxzle']
+    ['added', 'fp_dbbe0472']
   )
 })
 
@@ -436,7 +445,7 @@ test('local preference save re-reads and preserves a newer other-kind calendar f
   const definition = createWellnessRemindersPageDefinition({ getWellnessRepository: () => repository, now: () => NOW })
   const page = await loadPage(definition)
   current = preferences({
-    weightReminder: { enabled: true, time: '09:00', phoneCalendarFingerprint: 'fp_1oyxzle', phoneCalendarState: 'added' }
+    weightReminder: { enabled: true, time: '09:00', phoneCalendarFingerprint: 'fp_dbbe0472', phoneCalendarState: 'added' }
   })
 
   definition.onToggleChange.call(page, { currentTarget: { dataset: { kind: 'sleep' } }, detail: { value: true } })
@@ -445,7 +454,7 @@ test('local preference save re-reads and preserves a newer other-kind calendar f
   assert.equal(current.sleepReminder.enabled, true)
   assert.deepEqual(
     [current.weightReminder.phoneCalendarState, current.weightReminder.phoneCalendarFingerprint],
-    ['added', 'fp_1oyxzle']
+    ['added', 'fp_dbbe0472']
   )
 })
 
@@ -469,14 +478,14 @@ test('metadata retry re-reads and preserves a newer other-kind calendar fingerpr
     getWellnessRepository: () => repository,
     confirmPhoneCalendar: async () => true,
     addDailyWellnessReminder: async () => successful({
-      kind: 'weight', calendarState: 'added', addedAt: NOW, addedFingerprint: 'fp_1oyxzle', lastErrorCode: null
+      kind: 'weight', calendarState: 'added', addedAt: NOW, addedFingerprint: 'fp_dbbe0472', lastErrorCode: null
     }),
     now: () => NOW
   })
   const page = await loadPage(definition)
   await definition.onAddPhoneCalendar.call(page, { currentTarget: { dataset: { kind: 'weight' } } })
   current = preferences({
-    sleepReminder: { enabled: true, time: '22:00', phoneCalendarFingerprint: 'fp_ro53za', phoneCalendarState: 'added' },
+    sleepReminder: { enabled: true, time: '22:00', phoneCalendarFingerprint: 'fp_63ba0766', phoneCalendarState: 'added' },
     weightReminder: current.weightReminder
   })
 
@@ -484,11 +493,11 @@ test('metadata retry re-reads and preserves a newer other-kind calendar fingerpr
 
   assert.deepEqual(
     [current.sleepReminder.phoneCalendarState, current.sleepReminder.phoneCalendarFingerprint],
-    ['added', 'fp_ro53za']
+    ['added', 'fp_63ba0766']
   )
   assert.deepEqual(
     [current.weightReminder.phoneCalendarState, current.weightReminder.phoneCalendarFingerprint],
-    ['added', 'fp_1oyxzle']
+    ['added', 'fp_dbbe0472']
   )
 })
 
@@ -516,7 +525,7 @@ test('metadata retry refuses to mark an old fingerprint added after the same rem
     confirmPhoneCalendar: async (details) => { confirmations.push(details); return allowConfirmation },
     addDailyWellnessReminder: async () => {
       nativeCalls += 1
-      return successful({ kind: 'weight', calendarState: 'added', addedAt: NOW, addedFingerprint: 'fp_1oyxzle', lastErrorCode: null })
+      return successful({ kind: 'weight', calendarState: 'added', addedAt: NOW, addedFingerprint: 'fp_dbbe0472', lastErrorCode: null })
     },
     now: () => NOW
   })
@@ -532,7 +541,7 @@ test('metadata retry refuses to mark an old fingerprint added after the same rem
   assert.equal(retried.error.code, 'CALENDAR_OPERATION_STALE')
   assert.deepEqual(
     [current.weightReminder.time, current.weightReminder.phoneCalendarState, current.weightReminder.phoneCalendarFingerprint],
-    ['10:00', 'unknown', 'fp_1oyxzle']
+    ['10:00', 'unknown', 'fp_dbbe0472']
   )
   assert.equal(page.data.calendarMessages.weight, OLD_REMINDER_GUIDANCE)
   assert.equal(page.data.calendarMetadataPending.weight, false)
@@ -576,14 +585,14 @@ test('native completion stays unknown when the same reminder time changes while 
 
   definition.onTimeChange.call(page, { currentTarget: { dataset: { kind: 'weight' } }, detail: { value: '10:00' } })
   await definition.onSavePreferences.call(page)
-  finishNative(successful({ kind: 'weight', calendarState: 'added', addedAt: NOW, addedFingerprint: 'fp_1oyxzle', lastErrorCode: null }))
+  finishNative(successful({ kind: 'weight', calendarState: 'added', addedAt: NOW, addedFingerprint: 'fp_dbbe0472', lastErrorCode: null }))
   const added = await addPromise
 
   assert.equal(added.metadataSaved, false)
   assert.equal(added.staleOperation, true)
   assert.deepEqual(
     [current.weightReminder.time, current.weightReminder.phoneCalendarState, current.weightReminder.phoneCalendarFingerprint],
-    ['10:00', 'unknown', 'fp_1oyxzle']
+    ['10:00', 'unknown', 'fp_dbbe0472']
   )
   assert.equal(page.data.calendarStates.weight, 'unknown')
   assert.equal(page.data.calendarMessages.weight, OLD_REMINDER_GUIDANCE)
@@ -594,7 +603,7 @@ test('native completion stays unknown when the same reminder time changes while 
 test('disabling a possibly added reminder only asks the user to check the phone calendar', async () => {
   const repository = fakeRepository(preferences({
     weightReminder: {
-      enabled: true, time: '09:00', phoneCalendarFingerprint: 'fp_1oyxzle', phoneCalendarState: 'added'
+      enabled: true, time: '09:00', phoneCalendarFingerprint: 'fp_dbbe0472', phoneCalendarState: 'added'
     }
   }))
   const definition = createWellnessRemindersPageDefinition({ getWellnessRepository: () => repository, now: () => NOW })

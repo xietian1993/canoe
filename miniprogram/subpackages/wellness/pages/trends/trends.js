@@ -1,5 +1,6 @@
 const { withFontSizePreference } = require('../../../../services/with-font-size-preference')
 const { getWellnessRepository } = require('../../repositories/wellness-repository')
+const { createWellnessConsentGuard } = require('../../services/wellness-consent-guard')
 const {
   buildLocalDateWindow,
   buildSleepTrend,
@@ -136,6 +137,7 @@ function createWellnessTrendsPageDefinition(options = {}) {
   const getWellness = typeof options.getWellnessRepository === 'function' ? options.getWellnessRepository : getWellnessRepository
   const now = typeof options.now === 'function' ? options.now : Date.now
   const selectCanvas = typeof options.selectCanvas === 'function' ? options.selectCanvas : defaultSelectCanvas
+  const requireConsent = createWellnessConsentGuard(options)
 
   function controller() { return createWellnessTrendsController({ wellnessRepository: getWellness(), now }) }
 
@@ -154,6 +156,11 @@ function createWellnessTrendsPageDefinition(options = {}) {
     async loadTrends(dayCount = this.data.windowDays) {
       const days = WINDOW_DAYS.has(dayCount) ? dayCount : 7
       this.setData({ viewState: 'loading', inlineError: '', chartNotice: '', canRetryCharts: false })
+      const consent = await requireConsent()
+      if (!consent.ok) {
+        this.setData({ viewState: 'redirecting', inlineError: '' })
+        return consent
+      }
       const result = await controller().load(days)
       if (!result.ok) {
         this.setData({ viewState: 'error', inlineError: result.error.message })
