@@ -112,6 +112,18 @@ function createWellnessRemindersPageDefinition(options = {}) {
     ? options.confirmPhoneCalendar
     : (details) => requestPhoneCalendarConfirmation(details, getWxApi())
 
+  function queuePreferenceMutation(page, mutate, fallback) {
+    const previous = page._preferenceWriteQueue || Promise.resolve()
+    const operation = previous.then(async () => {
+      const latest = await invoke(getWellness(), 'getPreferences', [], '暂时没能读取最新提醒设置。')
+      if (!latest.ok) return latest
+      const input = mutate(clone(latest.data))
+      return invoke(getWellness(), 'savePreferences', [input], fallback)
+    })
+    page._preferenceWriteQueue = operation.then(() => undefined, () => undefined)
+    return operation
+  }
+
   const definition = {
     data: {
       viewState: 'loading',
@@ -144,6 +156,8 @@ function createWellnessRemindersPageDefinition(options = {}) {
       this._savedPreferences = clone(result.data)
       this._pendingCalendarMetadata = {}
       this._calendarPromises = {}
+      this._preferenceWriteQueue = this._preferenceWriteQueue || Promise.resolve()
+      this._dirtyReminderKinds = new Set()
       const sleep = clone(result.data.sleepReminder)
       const weight = clone(result.data.weightReminder)
       this.setData({
@@ -171,6 +185,8 @@ function createWellnessRemindersPageDefinition(options = {}) {
       const kind = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.kind
       if (!REMINDER_KINDS.has(kind)) return
       const key = reminderKey(kind)
+      if (!this._dirtyReminderKinds) this._dirtyReminderKinds = new Set()
+      this._dirtyReminderKinds.add(kind)
       this.setData({
         [key]: { ...this.data[key], enabled: Boolean(event.detail && event.detail.value) },
         hasUnsavedChanges: true,
@@ -184,6 +200,8 @@ function createWellnessRemindersPageDefinition(options = {}) {
       const time = event && event.detail && event.detail.value
       if (!REMINDER_KINDS.has(kind) || !TIME_PATTERN.test(time)) return
       const key = reminderKey(kind)
+      if (!this._dirtyReminderKinds) this._dirtyReminderKinds = new Set()
+      this._dirtyReminderKinds.add(kind)
       this.setData({
         [key]: { ...this.data[key], time },
         hasUnsavedChanges: true,
@@ -194,20 +212,25 @@ function createWellnessRemindersPageDefinition(options = {}) {
 
     async onSavePreferences() {
       if (this.data.isSaving) return failure('SAVE_IN_PROGRESS', '正在保存提醒设置。')
-      const stored = this._savedPreferences
-      if (!stored) return failure('PREFERENCES_UNAVAILABLE', '请先重新加载提醒设置。')
-      const input = {
-        preferredWeightUnit: stored.preferredWeightUnit === 'jin' ? 'jin' : 'kg',
-        sleepReminder: savedReminderDraft('sleep', this.data.sleepReminder, stored.sleepReminder),
-        weightReminder: savedReminderDraft('weight', this.data.weightReminder, stored.weightReminder)
-      }
+      if (!this._savedPreferences) return failure('PREFERENCES_UNAVAILABLE', '请先重新加载提醒设置。')
+      const drafts = { sleep: clone(this.data.sleepReminder), weight: clone(this.data.weightReminder) }
+      const dirtyKinds = new Set(this._dirtyReminderKinds || [])
       this.setData({ isSaving: true, inlineError: '', saveMessage: '' })
-      const result = await invoke(getWellness(), 'savePreferences', [input], '本机提醒设置没有保存成功，请再试一次。')
+      const result = await queuePreferenceMutation(this, (latest) => ({
+        preferredWeightUnit: latest.preferredWeightUnit === 'jin' ? 'jin' : 'kg',
+        sleepReminder: dirtyKinds.has('sleep')
+          ? savedReminderDraft('sleep', drafts.sleep, latest.sleepReminder)
+          : clone(latest.sleepReminder),
+        weightReminder: dirtyKinds.has('weight')
+          ? savedReminderDraft('weight', drafts.weight, latest.weightReminder)
+          : clone(latest.weightReminder)
+      }), '本机提醒设置没有保存成功，请再试一次。')
       if (!result.ok) {
         this.setData({ isSaving: false, inlineError: result.error.message })
         return result
       }
       this._savedPreferences = clone(result.data)
+      this._dirtyReminderKinds = new Set()
       const sleep = clone(result.data.sleepReminder)
       const weight = clone(result.data.weightReminder)
       const messages = { ...this.data.calendarMessages }
@@ -266,6 +289,42 @@ function createWellnessRemindersPageDefinition(options = {}) {
         try { accepted = await confirm(details) } catch {}
         if (!accepted) return failure('CANCELLED', '已取消添加到手机日历。')
         this.setData({ calendarSyncing: { ...this.data.calendarSyncing, [kind]: true } })
+        const prepared = await queuePreferenceMutation(this, (latest) => {
+          const input = preferencesInput(latest)
+          input[key] = {
+            ...input[key],
+            phoneCalendarFingerprint: fingerprint,
+            phoneCalendarState: 'unknown'
+          }
+          return input
+        }, '未能保存手机日历待同步状态。')
+        if (!prepared.ok) {
+          const message = '未能保存安全的待同步状态，尚未请求手机日历，请重试。'
+          this.setData({
+            calendarSyncing: { ...this.data.calendarSyncing, [kind]: false },
+            calendarStates: { ...this.data.calendarStates, [kind]: 'failed' },
+            calendarMessages: { ...this.data.calendarMessages, [kind]: message },
+            calendarRetryable: { ...this.data.calendarRetryable, [kind]: true }
+          })
+          return failure('CALENDAR_PENDING_SAVE_FAILED', message)
+        }
+        this._savedPreferences = clone(prepared.data)
+        const clearPreparedState = async () => {
+          const cleared = await queuePreferenceMutation(this, (latest) => {
+            const input = preferencesInput(latest)
+            const target = input[key]
+            if (target.phoneCalendarState === 'unknown' && target.phoneCalendarFingerprint === fingerprint) {
+              input[key] = {
+                ...target,
+                phoneCalendarFingerprint: null,
+                phoneCalendarState: 'not-added'
+              }
+            }
+            return input
+          }, '手机日历待同步状态没有清理成功。')
+          if (cleared.ok) this._savedPreferences = clone(cleared.data)
+          return cleared
+        }
         let result
         try {
           result = await addReminder(kind, reminder.time, { wxApi: getWxApi(), now })
@@ -273,6 +332,7 @@ function createWellnessRemindersPageDefinition(options = {}) {
           result = success({ kind, calendarState: 'failed', addedAt: null, addedFingerprint: null, lastErrorCode: 'native-rejected' })
         }
         if (!result || result.ok !== true || !result.data) {
+          await clearPreparedState()
           const message = '这次没有添加成功，本机设置已保留，可以重试。'
           this.setData({
             calendarSyncing: { ...this.data.calendarSyncing, [kind]: false },
@@ -284,6 +344,7 @@ function createWellnessRemindersPageDefinition(options = {}) {
         }
         const state = result.data.calendarState
         if (state !== 'added') {
+          await clearPreparedState()
           this.setData({
             calendarSyncing: { ...this.data.calendarSyncing, [kind]: false },
             calendarStates: { ...this.data.calendarStates, [kind]: state },
@@ -293,15 +354,18 @@ function createWellnessRemindersPageDefinition(options = {}) {
           return result
         }
 
-        const desired = preferencesInput(stored)
-        desired[key] = {
-          ...desired[key],
-          phoneCalendarFingerprint: result.data.addedFingerprint || fingerprint,
-          phoneCalendarState: 'added'
-        }
-        const saved = await invoke(getWellness(), 'savePreferences', [desired], '手机日历状态没有保存成功。')
+        const addedFingerprint = result.data.addedFingerprint || fingerprint
+        const saved = await queuePreferenceMutation(this, (latest) => {
+          const input = preferencesInput(latest)
+          input[key] = {
+            ...input[key],
+            phoneCalendarFingerprint: addedFingerprint,
+            phoneCalendarState: 'added'
+          }
+          return input
+        }, '手机日历状态没有保存成功。')
         if (!saved.ok) {
-          this._pendingCalendarMetadata[kind] = desired
+          this._pendingCalendarMetadata[kind] = { fingerprint: addedFingerprint }
           this.setData({
             calendarSyncing: { ...this.data.calendarSyncing, [kind]: false },
             calendarStates: { ...this.data.calendarStates, [kind]: 'unknown' },
@@ -329,14 +393,22 @@ function createWellnessRemindersPageDefinition(options = {}) {
 
     async onRetryCalendarMetadata(event) {
       const kind = event && event.currentTarget && event.currentTarget.dataset && event.currentTarget.dataset.kind
-      const desired = REMINDER_KINDS.has(kind) && this._pendingCalendarMetadata && this._pendingCalendarMetadata[kind]
-      if (!desired) return failure('NO_PENDING_METADATA', '没有待重试的手机日历状态。')
-      const result = await invoke(getWellness(), 'savePreferences', [desired], '手机日历状态仍未保存成功，请先检查系统日历。')
+      const pending = REMINDER_KINDS.has(kind) && this._pendingCalendarMetadata && this._pendingCalendarMetadata[kind]
+      if (!pending) return failure('NO_PENDING_METADATA', '没有待重试的手机日历状态。')
+      const key = reminderKey(kind)
+      const result = await queuePreferenceMutation(this, (latest) => {
+        const input = preferencesInput(latest)
+        input[key] = {
+          ...input[key],
+          phoneCalendarFingerprint: pending.fingerprint,
+          phoneCalendarState: 'added'
+        }
+        return input
+      }, '手机日历状态仍未保存成功，请先检查系统日历。')
       if (!result.ok) {
         this.setData({ calendarMessages: { ...this.data.calendarMessages, [kind]: METADATA_UNCERTAIN_GUIDANCE } })
         return result
       }
-      const key = reminderKey(kind)
       this._savedPreferences = clone(result.data)
       this._pendingCalendarMetadata[kind] = null
       this.setData({

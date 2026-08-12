@@ -65,6 +65,47 @@ test('advances local calendar dates across month and year boundaries without fix
   )
 })
 
+test('skips a DST gap whose selected wall time does not exist and keeps searching local calendar dates', { concurrency: false }, () => {
+  const originalTimezone = process.env.TZ
+  process.env.TZ = 'America/New_York'
+  try {
+    const now = new Date(2026, 2, 7, 12, 0, 0, 0).getTime()
+    const expected = new Date(2026, 2, 9, 2, 30, 0, 0).getTime()
+    const payload = buildRepeatCalendarPayload('sleep', '02:30', now)
+    const occurrence = new Date(payload.startTime * 1000)
+
+    assert.equal(payload.startTime, Math.floor(expected / 1000))
+    assert.deepEqual(
+      [occurrence.getFullYear(), occurrence.getMonth(), occurrence.getDate(), occurrence.getHours(), occurrence.getMinutes()],
+      [2026, 2, 9, 2, 30]
+    )
+  } finally {
+    if (originalTimezone === undefined) delete process.env.TZ
+    else process.env.TZ = originalTimezone
+  }
+})
+
+test('chooses the second matching wall time during a DST fallback when the first has passed', { concurrency: false }, () => {
+  const originalTimezone = process.env.TZ
+  process.env.TZ = 'America/New_York'
+  try {
+    const firstOccurrence = new Date(2026, 10, 1, 1, 30, 0, 0).getTime()
+    const now = firstOccurrence + 15 * 60 * 1000
+    const secondOccurrence = firstOccurrence + 60 * 60 * 1000
+    const payload = buildRepeatCalendarPayload('sleep', '01:30', now)
+    const occurrence = new Date(payload.startTime * 1000)
+
+    assert.equal(payload.startTime, Math.floor(secondOccurrence / 1000))
+    assert.deepEqual(
+      [occurrence.getFullYear(), occurrence.getMonth(), occurrence.getDate(), occurrence.getHours(), occurrence.getMinutes()],
+      [2026, 10, 1, 1, 30]
+    )
+  } finally {
+    if (originalTimezone === undefined) delete process.env.TZ
+    else process.env.TZ = originalTimezone
+  }
+})
+
 test('rejects invalid kinds, times, and current instants before a native call', async () => {
   for (const [kind, time, now] of [
     ['steps', '09:00', localTimestamp(2026, 7, 12, 8, 0)],

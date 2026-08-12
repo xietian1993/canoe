@@ -31,24 +31,62 @@ function reminderFingerprint(kind, time) {
   return `fp_${(hash >>> 0).toString(36)}`
 }
 
+function matchesLocalWallTime(date, year, monthIndex, day, hour, minute) {
+  return date.getFullYear() === year
+    && date.getMonth() === monthIndex
+    && date.getDate() === day
+    && date.getHours() === hour
+    && date.getMinutes() === minute
+    && date.getSeconds() === 0
+}
+
+function matchingLocalInstants(year, monthIndex, day, hour, minute) {
+  const primary = new Date(year, monthIndex, day, hour, minute, 0, 0)
+  const center = primary.getTime()
+  if (!Number.isSafeInteger(center)) return []
+  const matches = []
+  for (let offsetMinutes = -180; offsetMinutes <= 180; offsetMinutes += 1) {
+    const timestamp = center + offsetMinutes * 60 * 1000
+    const candidate = new Date(timestamp)
+    if (matchesLocalWallTime(candidate, year, monthIndex, day, hour, minute)) matches.push(timestamp)
+  }
+  return [...new Set(matches)].sort((left, right) => left - right)
+}
+
+function nextLocalOccurrence(time, timestamp) {
+  const current = new Date(timestamp)
+  const [hour, minute] = time.split(':').map(Number)
+  const dateCursor = new Date(
+    current.getFullYear(),
+    current.getMonth(),
+    current.getDate(),
+    12,
+    0,
+    0,
+    0
+  )
+  for (let attempts = 0; attempts < 370; attempts += 1) {
+    const candidates = matchingLocalInstants(
+      dateCursor.getFullYear(),
+      dateCursor.getMonth(),
+      dateCursor.getDate(),
+      hour,
+      minute
+    )
+    const future = candidates.find((candidate) => candidate > timestamp)
+    if (future !== undefined) return future
+    dateCursor.setDate(dateCursor.getDate() + 1)
+    dateCursor.setHours(12, 0, 0, 0)
+  }
+  return null
+}
+
 function buildRepeatCalendarPayload(kind, time, now) {
   const copy = REMINDER_COPY[kind]
   const timestamp = normalizeNow(now)
   if (!copy || !TIME_PATTERN.test(time) || timestamp === null) return null
-  const current = new Date(timestamp)
-  const [hour, minute] = time.split(':').map(Number)
-  const next = new Date(
-    current.getFullYear(),
-    current.getMonth(),
-    current.getDate(),
-    hour,
-    minute,
-    0,
-    0
-  )
-  if (next.getTime() <= timestamp) next.setDate(next.getDate() + 1)
-  const startTime = next.getTime()
-  if (!Number.isSafeInteger(startTime) || startTime <= timestamp) return null
+  const startTime = nextLocalOccurrence(time, timestamp)
+  if (startTime === null) return null
   return {
     title: copy.title,
     startTime: Math.floor(startTime / 1000),
