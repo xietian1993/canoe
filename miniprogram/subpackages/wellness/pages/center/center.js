@@ -2,8 +2,7 @@ const { withFontSizePreference } = require('../../../../services/with-font-size-
 const { getJourneyRepository } = require('../../../../repositories/journey-repository')
 const { getWellnessRepository } = require('../../repositories/wellness-repository')
 const { buildAwarenessRecordProjection } = require('../../../../domain/awareness-experience-summary')
-const { resolvePrimaryDestination } = require('../../../../domain/primary-navigation')
-const { normalizeExperienceMode } = require('../../../../domain/breast-awareness')
+const { resolvePrimaryNavigation, resolvePrimaryDestination } = require('../../../../domain/primary-navigation')
 const { createWellnessConsentGuard } = require('../../services/wellness-consent-guard')
 
 const TREATMENT_CALENDAR_ROUTE = '/pages/treatment-calendar/treatment-calendar'
@@ -112,7 +111,8 @@ function createAwarenessRecordCenterDefinition(options = {}) {
       sources: { observation: { ok: true }, sleep: { ok: true }, weight: { ok: true } },
       today, observationDraft: emptyDraft(today), draftLabels: draftLabels(emptyDraft(today)),
       concernOptions: CONCERN_OPTIONS, nextStepOptions: NEXT_STEP_OPTIONS,
-      editingObservationId: '', isSavingObservation: false, actionNotice: '', inlineError: ''
+      editingObservationId: '', isSavingObservation: false, actionNotice: '', inlineError: '',
+      experienceMode: null
     },
     onLoad() { return definition.loadRecords.call(this) },
     async loadRecords() {
@@ -127,19 +127,19 @@ function createAwarenessRecordCenterDefinition(options = {}) {
         this.setData({ viewState: 'error', inlineError: mode.error.message })
         return mode
       }
-      const normalizedMode = normalizeExperienceMode(mode.data)
-      if (!normalizedMode.ok) {
-        this.setData({ viewState: 'error', inlineError: normalizedMode.error.message })
-        return normalizedMode
+      const navigation = resolvePrimaryNavigation(mode.data)
+      if (!navigation.ok) {
+        this.setData({ viewState: 'error', inlineError: navigation.error.message })
+        return navigation
       }
-      if (normalizedMode.data === 'care-journey') {
+      if (navigation.data.mode === 'care-journey') {
         const mismatch = failure('MODE_MISMATCH', '乳腺健康记录请使用治疗日历。')
         this.setData({ viewState: 'redirecting' })
         callWx(wxApi, 'reLaunch', { url: TREATMENT_CALENDAR_ROUTE })
         return mismatch
       }
       const projection = await readProjection(this)
-      this.setData({ viewState: 'ready' })
+      this.setData({ viewState: 'ready', experienceMode: navigation.data.mode })
       return success(projection)
     },
     onRetry() { return definition.loadRecords.call(this) },
@@ -237,8 +237,10 @@ function createAwarenessRecordCenterDefinition(options = {}) {
     onOpenTrends() { callWx(wxApi, 'navigateTo', { url: '/subpackages/wellness/pages/trends/trends' }) },
     onOpenReminders() { callWx(wxApi, 'navigateTo', { url: '/subpackages/wellness/pages/reminders/reminders' }) },
     onNavSelect(event) {
-      const destination = resolvePrimaryDestination('awareness', event?.detail?.id)
-      if (destination.ok) callWx(wxApi, destination.data.method, { url: destination.data.route })
+      const destination = resolvePrimaryDestination(this.data.experienceMode, event?.detail?.id)
+      if (destination.ok && destination.data.id !== 'record') {
+        callWx(wxApi, destination.data.method, { url: destination.data.route })
+      }
     }
   }
   return definition

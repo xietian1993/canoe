@@ -158,5 +158,5 @@
     </view>
   </view>
 
-  <view class="calendar-page__nav"><bottom-nav active="record" bind:select="onNavSelect" /></view>
+  <view class="calendar-page__nav"><bottom-nav active="record" mode="{{experienceMode}}" wx:if="{{experienceMode && viewState === 'ready'}}" bind:select="onNavSelect" /></view>
 </view>

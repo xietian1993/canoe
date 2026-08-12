@@ -1,11 +1,11 @@
 .bottom-nav { display: flex; padding: 14rpx 16rpx; padding-bottom: calc(14rpx + constant(safe-area-inset-bottom)); padding-bottom: calc(14rpx + env(safe-area-inset-bottom)); border-radius: 36rpx 36rpx 0 0; background: rgba(255, 253, 248, 0.97); box-shadow: 0 -6rpx 24rpx rgba(91, 75, 59, 0.08); }
-.bottom-nav__item { flex: 1; min-height: 88rpx; padding: 8rpx 0; border: 0; border-radius: 24rpx; background: transparent; color: #706860; line-height: 1; }
-.bottom-nav__label { display: block; }
+.bottom-nav__item { flex: 1; min-width: 0; min-height: 88rpx; padding: 8rpx 4rpx; border: 0; border-radius: 24rpx; background: transparent; color: #706860; line-height: 1; }
+.bottom-nav__label { display: block; white-space: normal; overflow-wrap: anywhere; }
 .bottom-nav__icon { position: relative; display: block; width: 44rpx; height: 40rpx; margin: 0 auto; color: #899d85; }
 .bottom-nav__label { margin-top: 6rpx; font-size: var(--font-23); }
 .bottom-nav__item--active { background: #f2f0e6; color: #54735c; }
 .bottom-nav__item--active .bottom-nav__icon { color: #54735c; }
-.bottom-nav__journey, .bottom-nav__calendar, .bottom-nav__profile { position: relative; width: 100%; height: 100%; }
+.bottom-nav__journey, .bottom-nav__calendar, .bottom-nav__companion, .bottom-nav__profile { position: relative; width: 100%; height: 100%; }
 .bottom-nav__journey-line { position: absolute; left: 7rpx; top: 19rpx; width: 30rpx; height: 13rpx; border-top: 3rpx solid currentColor; border-radius: 50%; transform: rotate(-9deg); }
 .bottom-nav__journey-stop { position: absolute; box-sizing: border-box; width: 12rpx; height: 12rpx; border: 3rpx solid currentColor; border-radius: 50%; background: #fffdf8; }
 .bottom-nav__journey-stop--start { left: 2rpx; top: 21rpx; }
@@ -16,6 +16,11 @@
 .bottom-nav__calendar-ring--right { right: 14rpx; }
 .bottom-nav__calendar-grid { position: absolute; left: 14rpx; top: 19rpx; display: grid; grid-template-columns: repeat(2, 5rpx); gap: 4rpx; }
 .bottom-nav__calendar-cell { width: 5rpx; height: 5rpx; border-radius: 1rpx; background: currentColor; }
+.bottom-nav__companion-ear { position: absolute; top: 5rpx; box-sizing: border-box; width: 13rpx; height: 14rpx; border: 3rpx solid currentColor; border-radius: 9rpx 9rpx 4rpx 4rpx; background: #fffdf8; transform: rotate(25deg); }
+.bottom-nav__companion-ear--left { left: 7rpx; }
+.bottom-nav__companion-ear--right { right: 7rpx; transform: rotate(-25deg); }
+.bottom-nav__companion-head { position: absolute; left: 10rpx; top: 7rpx; box-sizing: border-box; width: 25rpx; height: 23rpx; border: 3rpx solid currentColor; border-radius: 48% 48% 44% 44%; background: #fffdf8; }
+.bottom-nav__companion-body { position: absolute; left: 13rpx; bottom: 0; box-sizing: border-box; width: 19rpx; height: 15rpx; border: 3rpx solid currentColor; border-bottom: 0; border-radius: 13rpx 13rpx 0 0; }
 .bottom-nav__profile-head { position: absolute; box-sizing: border-box; border: 3rpx solid currentColor; border-radius: 50%; }
 .bottom-nav__profile-head { left: 16rpx; top: 3rpx; width: 13rpx; height: 13rpx; }
 .bottom-nav__profile-body { position: absolute; left: 8rpx; bottom: 1rpx; box-sizing: border-box; width: 29rpx; height: 17rpx; border: 3rpx solid currentColor; border-bottom: 0; border-radius: 18rpx 18rpx 0 0; }

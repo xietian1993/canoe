@@ -345,6 +345,27 @@ test('mode read failure is retryable and never defaults the visible profile to c
   assert.equal(modeReads, 2)
 })
 
+test('profile accepts a missing legacy mode but rejects a malformed successful mode payload', async () => {
+  const repository = {
+    getProfile: async () => ({
+      ok: true,
+      data: { stageId: 'surgery-recovery', consent: { accepted: true, version: 'v1', updatedAt: 1 } }
+    }),
+    getSupportGroupMembership: async () => ({ ok: true, data: null })
+  }
+  const legacy = await createProfileController({
+    repository: { ...repository, getExperienceMode: async () => ({ ok: true, data: undefined }) }
+  }).load()
+  assert.equal(legacy.ok, true)
+  assert.equal(legacy.data.experienceMode, 'care-journey')
+
+  const malformed = await createProfileController({
+    repository: { ...repository, getExperienceMode: async () => ({ ok: true, data: 'unexpected-mode' }) }
+  }).load()
+  assert.equal(malformed.ok, false)
+  assert.equal(malformed.error.code, 'INVALID_EXPERIENCE_MODE')
+})
+
 test('profile page exposes the complete minimum account and data-rights surface', () => {
   const source = fs.readFileSync(
     path.resolve(__dirname, '../../miniprogram/pages/profile/profile.wxml'),
@@ -376,9 +397,12 @@ test('profile version uses release metadata and primary navigation stays in scop
     reLaunch: ({ url }) => calls.push(url)
   }
   const definition = createProfilePageDefinition({ getWxApi: () => wxApi })
-  definition.onNavSelect({ detail: { id: 'journey' } })
-  definition.onNavSelect({ detail: { id: 'record' } })
-  definition.onNavSelect({ detail: { id: 'square' } })
+  const carePage = { data: { experienceMode: 'care-journey' } }
+  const awarenessPage = { data: { experienceMode: 'awareness' } }
+  for (const id of ['journey', 'record', 'companion', 'profile', 'square']) {
+    definition.onNavSelect.call(carePage, { detail: { id } })
+    definition.onNavSelect.call(awarenessPage, { detail: { id } })
+  }
 
   assert.equal(resolveVersion(wxApi), '1.0.0')
   assert.equal(resolveVersion(), '1.4.0 开发体验版')
@@ -386,5 +410,11 @@ test('profile version uses release metadata and primary navigation stays in scop
   assert.equal(resolveVersion({ getAccountInfoSync: () => ({ miniProgram: { version: '', envVersion: 'release' } }) }), '1.4.0 正式版')
   assert.equal(resolveVersion({ getAccountInfoSync: () => ({ miniProgram: { version: '', envVersion: 'develop' } }) }), '1.4.0 开发版')
   assert.equal(resolveVersion({ getAccountInfoSync: () => { throw new Error('unavailable') } }), '1.4.0 开发体验版')
-  assert.deepEqual(calls, ['/pages/journey/journey', '/pages/treatment-calendar/treatment-calendar'])
+  assert.deepEqual(calls, [
+    '/pages/journey/journey', '/pages/breast-awareness/breast-awareness',
+    '/pages/treatment-calendar/treatment-calendar', '/subpackages/wellness/pages/center/center',
+    '/pages/companion/companion', '/pages/companion/companion'
+  ])
+  const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/profile/profile.wxml'), 'utf8')
+  assert.match(source, /<bottom-nav[^>]*active="profile"[^>]*mode="\{\{experienceMode\}\}"/)
 })

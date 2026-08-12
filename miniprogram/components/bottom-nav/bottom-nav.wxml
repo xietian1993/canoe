@@ -17,6 +17,12 @@
           <view class="bottom-nav__calendar-cell"></view>
         </view>
       </view>
+      <view wx:elif="{{item.iconType === 'companion'}}" class="bottom-nav__companion">
+        <view class="bottom-nav__companion-ear bottom-nav__companion-ear--left"></view>
+        <view class="bottom-nav__companion-ear bottom-nav__companion-ear--right"></view>
+        <view class="bottom-nav__companion-head"></view>
+        <view class="bottom-nav__companion-body"></view>
+      </view>
       <view wx:elif="{{item.iconType === 'profile'}}" class="bottom-nav__profile">
         <view class="bottom-nav__profile-head"></view>
         <view class="bottom-nav__profile-body"></view>

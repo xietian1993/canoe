@@ -3,6 +3,7 @@ const { getJourneyRepository } = require('../../../../repositories/journey-repos
 const { getPetRepository } = require('../../../../repositories/pet-repository')
 const { getAwarenessArticles } = require('../../content')
 const { isAcceptedConsent } = require('../../../../domain/consent')
+const { resolvePrimaryNavigation, resolvePrimaryDestination } = require('../../../../domain/primary-navigation')
 const {
   buildAwarenessKeywordBatches,
   nextAwarenessKeywordBatchIndex,
@@ -47,7 +48,10 @@ function createBreastAwarenessController(options = {}) {
       if (!isAcceptedConsent(profileResult.data && profileResult.data.consent)) return success({ redirectToOnboarding: true })
       const modeResult = await invoke(repository, 'getExperienceMode', [], '暂时没能读取使用方向，请重新加载。')
       if (!modeResult.ok) return modeResult
-      const isReadOnly = modeResult.data === 'care-journey' && pageOptions.preview === '1'
+      const navigation = resolvePrimaryNavigation(modeResult.data)
+      if (!navigation.ok) return navigation
+      const experienceMode = navigation.data.mode
+      const isReadOnly = experienceMode === 'care-journey'
       const [observations, pet] = await Promise.all([
         invoke(repository, 'listAwarenessObservations', [], '暂时没能读取观察卡，请重新加载。'),
         petSettings(petRepository)
@@ -56,7 +60,7 @@ function createBreastAwarenessController(options = {}) {
       return success({
         redirectToOnboarding: false,
         isReadOnly,
-        mode: modeResult.data,
+        experienceMode,
         observationCount: Array.isArray(observations.data.entries) ? observations.data.entries.length : 0,
         articles: getAwarenessArticles(),
         pet
@@ -73,6 +77,7 @@ function createBreastAwarenessPageDefinition(options = {}) {
   return {
     data: {
       viewState: 'loading', errorMessage: '', isReadOnly: false, articles: [],
+      experienceMode: null, activePrimaryId: '',
       keywordBatches: [], visibleKeywords: [], keywordBatchIndex: 0,
       observationCount: 0, pet: DEFAULT_PET,
       petMessage: '先别急着给自己下结论，我们可以把想了解的事一件件理清。'
@@ -103,7 +108,10 @@ function createBreastAwarenessPageDefinition(options = {}) {
       }
       const keywordBatches = buildAwarenessKeywordBatches(result.data.articles, 7)
       this.setData({
-        viewState: 'ready', isReadOnly: result.data.isReadOnly, articles: result.data.articles,
+        viewState: 'ready', isReadOnly: result.data.isReadOnly,
+        experienceMode: result.data.experienceMode,
+        activePrimaryId: result.data.experienceMode === 'awareness' ? 'journey' : '',
+        articles: result.data.articles,
         keywordBatches, visibleKeywords: keywordBatches[0] || [], keywordBatchIndex: 0,
         observationCount: result.data.observationCount, pet: result.data.pet
       })
@@ -129,7 +137,14 @@ function createBreastAwarenessPageDefinition(options = {}) {
       navigateTo({ url: `${PROFILE_ROUTE}${this.data && this.data.isReadOnly ? '?preview=1' : ''}` })
     },
     onOpenRecordCenter() { navigateTo({ url: RECORD_CENTER_ROUTE }) },
-    onEnterCareJourney() { navigateTo({ url: ONBOARDING_ROUTE }) }
+    onEnterCareJourney() { navigateTo({ url: ONBOARDING_ROUTE }) },
+    onNavSelect(event) {
+      const destination = resolvePrimaryDestination(this.data.experienceMode, event?.detail?.id)
+      if (!destination.ok || destination.data.route === AWARENESS_ROUTE) return
+      const methods = { navigateTo, reLaunch }
+      const navigate = methods[destination.data.method]
+      if (typeof navigate === 'function') navigate({ url: destination.data.route })
+    }
   }
 }
 

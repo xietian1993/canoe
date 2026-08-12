@@ -25,8 +25,10 @@ const { getTreatmentReminderRepository } = require('../../repositories/treatment
 const { getTreatmentPlanRepository } = require('../../repositories/treatment-plan-repository')
 const { getPetRepository } = require('../../repositories/pet-repository')
 const { resolveHeaderTopPx } = require('../../utils/safe-area')
+const { resolvePrimaryNavigation, resolvePrimaryDestination } = require('../../domain/primary-navigation')
 
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
+const AWARENESS_ROUTE = '/pages/breast-awareness/breast-awareness'
 const RECORD_ROUTE = '/pages/treatment-record/treatment-record'
 const DETAIL_ROUTE = '/pages/treatment-record-detail/treatment-record-detail'
 const REMINDER_ROUTE = '/pages/treatment-reminder/treatment-reminder'
@@ -170,8 +172,20 @@ function createTreatmentCalendarController(options = {}) {
     async load(requestedDate, petContext = {}) {
       const profileResult = await invoke(journeyRepository, 'getProfile', [], '暂时没能读取你的阶段记录，请重新加载。')
       if (!profileResult.ok) return profileResult
+      if (!isAcceptedConsent(profileResult.data?.consent)) {
+        return { ok: true, data: { redirectToOnboarding: true } }
+      }
+      const modeResult = journeyRepository && typeof journeyRepository.getExperienceMode === 'function'
+        ? await invoke(journeyRepository, 'getExperienceMode', [], '暂时没能读取使用方向，请重新加载。')
+        : { ok: true, data: 'care-journey' }
+      if (!modeResult.ok) return modeResult
+      const navigation = resolvePrimaryNavigation(modeResult.data)
+      if (!navigation.ok) return navigation
+      if (navigation.data.mode === 'awareness') {
+        return { ok: true, data: { redirectToAwareness: true } }
+      }
       const stage = STAGES.find((item) => item.id === profileResult.data?.stageId)
-      if (!stage || !isAcceptedConsent(profileResult.data?.consent)) {
+      if (!stage) {
         return { ok: true, data: { redirectToOnboarding: true } }
       }
 
@@ -304,6 +318,8 @@ function createTreatmentCalendarController(options = {}) {
         ok: true,
         data: {
           redirectToOnboarding: false,
+          redirectToAwareness: false,
+          experienceMode: navigation.data.mode,
           currentStage: stage,
           today,
           selectedDate,
@@ -503,6 +519,7 @@ function createTreatmentCalendarPageDefinition(options = {}) {
     data: {
       viewState: 'loading',
       errorMessage: '',
+      experienceMode: '',
       headerStyle: '',
       today: initialToday,
       selectedDate: initialToday,
@@ -579,6 +596,10 @@ function createTreatmentCalendarPageDefinition(options = {}) {
       if (token !== this._loadToken) return null
       if (!result.ok) {
         this.setData({ viewState: 'error', errorMessage: result.error.message })
+        return result
+      }
+      if (result.data.redirectToAwareness) {
+        reLaunch({ url: AWARENESS_ROUTE })
         return result
       }
       if (result.data.redirectToOnboarding) {
@@ -895,9 +916,11 @@ function createTreatmentCalendarPageDefinition(options = {}) {
     },
 
     onNavSelect(event) {
-      const id = event?.detail?.id
-      if (id === 'journey') reLaunch({ url: JOURNEY_ROUTE })
-      if (id === 'profile') reLaunch({ url: PROFILE_ROUTE })
+      const destination = resolvePrimaryDestination(this.data.experienceMode, event?.detail?.id)
+      if (!destination.ok || destination.data.id === 'record') return
+      const methods = { navigateTo, reLaunch }
+      const navigate = methods[destination.data.method]
+      if (typeof navigate === 'function') navigate({ url: destination.data.route })
     }
   }
 }

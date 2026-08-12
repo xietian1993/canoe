@@ -226,24 +226,44 @@ test('task home loading never overwrites a previously restored feeling expressio
   assert.equal(page.data.motion, 'look-task')
 })
 
-test('companion navigation supports journey, record and profile only', () => {
+test('companion primary navigation follows the validated mode and keeps companion selected', () => {
   const calls = []
-  const previousWx = global.wx
-  global.wx = { reLaunch: ({ url }) => calls.push(url) }
-  const definition = createCompanionPageDefinition()
-  try {
-    definition.onNavSelect({ detail: { id: 'journey' } })
-    definition.onNavSelect({ detail: { id: 'record' } })
-    definition.onNavSelect({ detail: { id: 'profile' } })
-    definition.onNavSelect({ detail: { id: 'square' } })
-  } finally {
-    global.wx = previousWx
+  const definition = createCompanionPageDefinition({
+    navigateTo: ({ url }) => calls.push(['navigateTo', url]),
+    reLaunch: ({ url }) => calls.push(['reLaunch', url])
+  })
+  for (const experienceMode of ['care-journey', 'awareness']) {
+    const page = { data: { experienceMode } }
+    for (const id of ['journey', 'record', 'companion', 'profile', 'square']) {
+      definition.onNavSelect.call(page, { detail: { id } })
+    }
   }
   assert.deepEqual(calls, [
-    '/pages/journey/journey',
-    '/pages/treatment-calendar/treatment-calendar',
-    '/pages/profile/profile'
+    ['reLaunch', '/pages/journey/journey'],
+    ['reLaunch', '/pages/treatment-calendar/treatment-calendar'],
+    ['reLaunch', '/pages/profile/profile'],
+    ['reLaunch', '/pages/breast-awareness/breast-awareness'],
+    ['reLaunch', '/subpackages/wellness/pages/center/center'],
+    ['reLaunch', '/pages/profile/profile']
   ])
+  const template = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/companion/companion.wxml'), 'utf8')
+  const styles = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/companion/companion.wxss'), 'utf8')
+  assert.match(template, /<bottom-nav[^>]*active="companion"[^>]*mode="\{\{experienceMode\}\}"/)
+  assert.match(styles, /\.companion\s*>\s*bottom-nav\s*\{[^}]*position:\s*fixed/s)
+})
+
+test('companion treats an absent stored mode as legacy care without reading awareness data', async () => {
+  let awarenessReads = 0
+  const deps = petDependencies({
+    journeyRepository: { getExperienceMode: async () => ({ ok: true, data: undefined }) },
+    petRepository: { getAwarenessSummary: async () => { awarenessReads += 1; return { ok: true, data: {} } } }
+  })
+
+  const result = await createPetHomeController(deps).load({ includeWelcome: false })
+
+  assert.equal(result.ok, true)
+  assert.equal(result.data.experienceMode, 'care-journey')
+  assert.equal(awarenessReads, 0)
 })
 
 test('pet home keeps calm care, virtual identity and support boundaries observable', () => {
@@ -472,6 +492,31 @@ test('pet home rejects a malformed authoritative mode before reading pet or trea
   }).load()
 
   assert.equal(result.ok, false)
+  assert.equal(downstreamReads, 0)
+})
+
+test('pet home keeps an authoritative mode read failure visible before downstream reads', async () => {
+  let downstreamReads = 0
+  const read = async () => { downstreamReads += 1; return { ok: true, data: {} } }
+  const result = await createPetHomeController({
+    journeyRepository: {
+      getProfile: async () => ({
+        ok: true,
+        data: { stageId: null, consent: { accepted: true, version: 'v1', updatedAt: 1 } }
+      }),
+      getExperienceMode: async () => ({
+        ok: false,
+        error: { code: 'STORAGE_READ_FAILED', message: 'mode unreadable' }
+      })
+    },
+    healthRepository: { migrateLegacyJourneyRecords: read, listHealthEvents: read },
+    reminderRepository: { listReminders: read },
+    treatmentPlanRepository: { listPlans: read, listOccurrences: read },
+    petRepository: { getProfile: read, getProgress: read, getAwarenessSummary: read }
+  }).load()
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'STORAGE_READ_FAILED')
   assert.equal(downstreamReads, 0)
 })
 

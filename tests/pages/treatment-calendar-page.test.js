@@ -187,6 +187,63 @@ test('calendar merges health events, manual reminders and plan occurrences once'
   ])
 })
 
+test('calendar validates mode before care data and legacy missing mode remains care', async () => {
+  let downstreamReads = 0
+  const healthRepository = {
+    migrateLegacyJourneyRecords: async () => { downstreamReads += 1; return { ok: true, data: { migrated: 0 } } },
+    listHealthEvents: async () => { downstreamReads += 1; return { ok: true, data: [] } }
+  }
+  for (const modeResult of [
+    { ok: false, error: { code: 'STORAGE_READ_FAILED', message: 'mode unreadable' } },
+    { ok: true, data: 'unexpected-mode' }
+  ]) {
+    const result = await createTreatmentCalendarController({
+      journeyRepository: {
+        ...completeJourneyRepository(),
+        getExperienceMode: async () => modeResult
+      },
+      healthRepository
+    }).load('2026-08-10')
+    assert.equal(result.ok, false)
+  }
+  assert.equal(downstreamReads, 0)
+
+  const legacy = await createTreatmentCalendarController({
+    journeyRepository: {
+      ...completeJourneyRepository(),
+      getExperienceMode: async () => ({ ok: true, data: undefined })
+    },
+    healthRepository,
+    now: () => new Date(2026, 7, 10, 9).getTime()
+  }).load('2026-08-10')
+  assert.equal(legacy.ok, true)
+  assert.equal(legacy.data.experienceMode, 'care-journey')
+})
+
+test('calendar primary navigation uses resolver routes and keeps record selected', () => {
+  const routes = []
+  const definition = createTreatmentCalendarPageDefinition({
+    navigateTo: ({ url }) => routes.push(['navigateTo', url]),
+    reLaunch: ({ url }) => routes.push(['reLaunch', url])
+  })
+  const page = pageFor(definition, { experienceMode: 'care-journey' })
+
+  for (const id of ['journey', 'record', 'companion', 'profile', 'unknown']) {
+    definition.onNavSelect.call(page, { detail: { id } })
+  }
+
+  assert.deepEqual(routes, [
+    ['reLaunch', '/pages/journey/journey'],
+    ['reLaunch', '/pages/companion/companion'],
+    ['reLaunch', '/pages/profile/profile']
+  ])
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const template = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/treatment-calendar/treatment-calendar.wxml'), 'utf8')
+  assert.match(template, /<bottom-nav[^>]*active="record"[^>]*mode="\{\{experienceMode\}\}"/)
+  assert.match(template, /<bottom-nav[^>]*wx:if="\{\{experienceMode && viewState === 'ready'\}\}"/)
+})
+
 test('calendar keeps existing records and reminders when treatment plans cannot load or reconcile', async () => {
   for (const failureMode of ['planFailure', 'reconcileFailure']) {
     const result = await createTreatmentCalendarController({

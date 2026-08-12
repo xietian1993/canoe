@@ -1,5 +1,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
 
 const {
   EDIT_STAGE_ROUTE,
@@ -75,6 +77,40 @@ test('journey redirects an opted-in awareness user to daily breast awareness ins
 
   assert.deepEqual(result, { ok: true, data: { redirectToAwareness: true, redirectToOnboarding: false } })
   assert.equal(AWARENESS_ROUTE, '/pages/breast-awareness/breast-awareness')
+})
+
+test('journey mode reads fail closed while a missing legacy value resolves to care', async () => {
+  const profile = {
+    stageId: 'surgery-recovery',
+    consent: { accepted: true, version: 'v1', updatedAt: 1 }
+  }
+  const healthRepository = {
+    migrateLegacyJourneyRecords: async () => ({ ok: true, data: { migrated: 0 } }),
+    listHealthEvents: async () => ({ ok: true, data: [] })
+  }
+  for (const modeResult of [
+    { ok: false, error: { code: 'STORAGE_READ_FAILED', message: 'mode unreadable' } },
+    { ok: true, data: 'unexpected-mode' }
+  ]) {
+    const result = await createJourneyController({
+      repository: {
+        getProfile: async () => ({ ok: true, data: profile }),
+        getExperienceMode: async () => modeResult
+      },
+      healthRepository
+    }).load()
+    assert.equal(result.ok, false)
+  }
+
+  const legacy = await createJourneyController({
+    repository: {
+      getProfile: async () => ({ ok: true, data: profile }),
+      getExperienceMode: async () => ({ ok: true, data: undefined })
+    },
+    healthRepository
+  }).load()
+  assert.equal(legacy.ok, true)
+  assert.equal(legacy.data.experienceMode, 'care-journey')
 })
 
 test('treatment journey has a read-only entry to daily breast awareness without changing mode', () => {
@@ -202,21 +238,28 @@ test('journey migrates then previews the latest active v2 emotion snapshot', asy
   })
 })
 
-test('journey record shortcut and bottom navigation open the new recording flow', () => {
+test('journey primary navigation uses its validated care mode and keeps the current item a no-op', () => {
   const routes = []
-  const previousWx = global.wx
-  global.wx = { reLaunch: ({ url }) => routes.push(url) }
-  const definition = createJourneyPageDefinition({ navigateTo: ({ url }) => routes.push(url) })
-  try {
-    definition.onRecordProgress.call({})
-    definition.onNavSelect.call({}, { detail: { id: 'record' } })
-  } finally {
-    global.wx = previousWx
+  const definition = createJourneyPageDefinition({
+    navigateTo: ({ url }) => routes.push(['navigateTo', url]),
+    reLaunch: ({ url }) => routes.push(['reLaunch', url])
+  })
+  const page = { data: { experienceMode: 'care-journey' } }
+
+  definition.onRecordProgress.call(page)
+  for (const id of ['journey', 'record', 'companion', 'profile', 'unknown']) {
+    definition.onNavSelect.call(page, { detail: { id } })
   }
+
   assert.deepEqual(routes, [
-    '/pages/treatment-record/treatment-record?eventType=emotion',
-    '/pages/treatment-calendar/treatment-calendar'
+    ['navigateTo', '/pages/treatment-record/treatment-record?eventType=emotion'],
+    ['reLaunch', '/pages/treatment-calendar/treatment-calendar'],
+    ['reLaunch', '/pages/companion/companion'],
+    ['reLaunch', '/pages/profile/profile']
   ])
+  const template = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/pages/journey/journey.wxml'), 'utf8')
+  assert.match(template, /<bottom-nav[^>]*active="journey"[^>]*mode="\{\{experienceMode\}\}"/)
+  assert.match(template, /<bottom-nav[^>]*wx:if="\{\{experienceMode && \(viewState === 'success' \|\| viewState === 'empty'\)\}\}"/)
 })
 
 test('journey treats v2 migration or read failure as a visible load error', async () => {

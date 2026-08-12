@@ -100,5 +100,5 @@
     </view>
     <text class="profile__version">版本信息 · Canoe {{versionLabel}}</text>
   </block>
-  <bottom-nav active="profile" bind:select="onNavSelect" />
+  <bottom-nav active="profile" mode="{{experienceMode}}" wx:if="{{viewState === 'ready'}}" bind:select="onNavSelect" />
 </view>

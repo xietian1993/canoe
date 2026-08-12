@@ -1,10 +1,20 @@
 const { resolveBottomInsetPx } = require('../../utils/safe-area')
+const { resolvePrimaryNavigation } = require('../../domain/primary-navigation')
 
-const NAV_ITEMS = Object.freeze([
-  Object.freeze({ id: 'journey', label: '阶段', iconType: 'journey' }),
-  Object.freeze({ id: 'record', label: '记录', iconType: 'calendar' }),
-  Object.freeze({ id: 'profile', label: '我的', iconType: 'profile' })
-])
+function frozenItems(mode) {
+  const result = resolvePrimaryNavigation(mode)
+  return result.ok
+    ? Object.freeze(result.data.items.map((item) => Object.freeze(item)))
+    : Object.freeze([])
+}
+
+const NAV_ITEMS = frozenItems('care-journey')
+
+function applyMode(component, mode) {
+  const result = resolvePrimaryNavigation(mode)
+  component.setData({ items: result.ok ? result.data.items : [] })
+  return result
+}
 
 function createBottomNavDefinition(options) {
   const getWxApi = options && typeof options.getWxApi === 'function'
@@ -12,7 +22,14 @@ function createBottomNavDefinition(options) {
     : () => (typeof wx !== 'undefined' ? wx : null)
 
   return {
-    properties: { active: { type: String, value: 'journey' } },
+    properties: {
+      active: { type: String, value: 'journey' },
+      mode: {
+        type: String,
+        value: 'care-journey',
+        observer(value) { applyMode(this, value) }
+      }
+    },
     data: { items: NAV_ITEMS, safeBottomStyle: '' },
     lifetimes: {
       attached() {
@@ -24,7 +41,8 @@ function createBottomNavDefinition(options) {
     methods: {
       onTap(event) {
         const item = event.currentTarget.dataset.item
-        if (item && (item.id === 'journey' || item.id === 'record' || item.id === 'profile')) {
+        const items = Array.isArray(this.data.items) ? this.data.items : []
+        if (item && typeof item.id === 'string' && items.some((candidate) => candidate.id === item.id)) {
           this.triggerEvent('select', { id: item.id })
         }
       }

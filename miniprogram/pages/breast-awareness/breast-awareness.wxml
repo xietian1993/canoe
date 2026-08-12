@@ -1,1 +1,4 @@
-<view class="awareness-route {{fontSizeClass}}">正在打开日常乳腺关注…</view>
+<view class="awareness-route {{fontSizeClass}}">
+  <text wx:if="{{viewState === 'loading'}}">正在打开日常乳腺关注…</text>
+  <state-panel wx:elif="{{viewState === 'error'}}" mode="error" title="页面暂时没有打开" description="{{errorMessage}}" bind:retry="onRetry" />
+</view>

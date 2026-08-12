@@ -15,6 +15,7 @@ const {
 const { getPetRepository } = require('../../repositories/pet-repository')
 const { getTreatmentReminderRepository } = require('../../repositories/treatment-reminder-repository')
 const { resolveHeaderTopPx } = require('../../utils/safe-area')
+const { resolvePrimaryNavigation, resolvePrimaryDestination } = require('../../domain/primary-navigation')
 
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
 const AWARENESS_ROUTE = '/pages/breast-awareness/breast-awareness'
@@ -188,7 +189,10 @@ function createJourneyController(options = {}) {
         ? await safelyCall(repository, 'getExperienceMode', '暂时没能读取使用方向，请重新加载。')
         : { ok: true, data: 'care-journey' }
       if (!modeResult.ok) return modeResult
-      if (modeResult.data === 'awareness' && isAcceptedConsent(profileResult.data && profileResult.data.consent)) {
+      const navigation = resolvePrimaryNavigation(modeResult.data)
+      if (!navigation.ok) return navigation
+      const experienceMode = navigation.data.mode
+      if (experienceMode === 'awareness' && isAcceptedConsent(profileResult.data && profileResult.data.consent)) {
         return { ok: true, data: { redirectToAwareness: true, redirectToOnboarding: false } }
       }
       if (!profileCanEnterJourney(profileResult.data)) {
@@ -216,6 +220,7 @@ function createJourneyController(options = {}) {
         data: {
           redirectToOnboarding: false,
           redirectToAwareness: false,
+          experienceMode,
           currentStage,
           stages: buildJourneyViewModel(STAGES, currentStage.id),
           latestRecord: emotionPreview(latestEmotionEvent(recordsResult.data)),
@@ -253,6 +258,9 @@ function createJourneyPageDefinition(options) {
   const navigateTo = options && typeof options.navigateTo === 'function'
     ? options.navigateTo
     : (navigationOptions) => callWx('navigateTo', navigationOptions)
+  const reLaunch = options && typeof options.reLaunch === 'function'
+    ? options.reLaunch
+    : (navigationOptions) => callWx('reLaunch', navigationOptions)
   const getWxApi = options && typeof options.getWxApi === 'function'
     ? options.getWxApi
     : () => (typeof wx !== 'undefined' ? wx : null)
@@ -264,6 +272,7 @@ function createJourneyPageDefinition(options) {
       stages: [],
       currentStage: null,
       latestRecord: null,
+      experienceMode: '',
       companion: Object.assign({}, DEFAULT_COMPANION),
       motionRun: 0,
       headerStyle: ''
@@ -310,11 +319,11 @@ function createJourneyPageDefinition(options) {
         return
       }
       if (result.data.redirectToAwareness) {
-        callWx('reLaunch', { url: AWARENESS_ROUTE })
+        reLaunch({ url: AWARENESS_ROUTE })
         return
       }
       if (result.data.redirectToOnboarding) {
-        callWx('reLaunch', { url: ONBOARDING_ROUTE })
+        reLaunch({ url: ONBOARDING_ROUTE })
         return
       }
       const displayPetPrompt = Boolean(result.data.petPrompt)
@@ -338,6 +347,7 @@ function createJourneyPageDefinition(options) {
         stages: result.data.stages,
         currentStage: result.data.currentStage,
         latestRecord: result.data.latestRecord,
+        experienceMode: result.data.experienceMode,
         companion
       })
       if (displayPetPrompt) {
@@ -447,11 +457,11 @@ function createJourneyPageDefinition(options) {
     },
 
     onNavSelect(event) {
-      if (event && event.detail && event.detail.id === 'record') {
-        callWx('reLaunch', { url: CALENDAR_ROUTE })
-      } else if (event && event.detail && event.detail.id === 'profile') {
-        callWx('reLaunch', { url: PROFILE_ROUTE })
-      }
+      const destination = resolvePrimaryDestination(this.data.experienceMode, event?.detail?.id)
+      if (!destination.ok || destination.data.id === 'journey') return
+      const methods = { navigateTo, reLaunch }
+      const navigate = methods[destination.data.method]
+      if (typeof navigate === 'function') navigate({ url: destination.data.route })
     }
   }
 }

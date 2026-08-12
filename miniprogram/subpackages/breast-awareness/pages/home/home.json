@@ -3,6 +3,7 @@
   "usingComponents": {
     "font-size-control": "/components/font-size-control/font-size-control",
     "state-panel": "/components/state-panel/state-panel",
-    "pet-avatar": "/components/pet-avatar/pet-avatar"
+    "pet-avatar": "/components/pet-avatar/pet-avatar",
+    "bottom-nav": "/components/bottom-nav/bottom-nav"
   }
 }

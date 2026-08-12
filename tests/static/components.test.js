@@ -84,23 +84,81 @@ test('shared components expose complete four-file sets', () => {
   assert.equal(result.ok, true, result.errors.join('\n'))
 })
 
-test('bottom navigation uses stable geometric icons instead of font glyphs', () => {
+test('bottom navigation resolves both four-item modes and rejects invalid mode changes', () => {
+  const definition = createBottomNavDefinition()
+  const component = {
+    data: structuredClone(definition.data),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  assert.deepEqual(NAV_ITEMS, [
+    { id: 'journey', label: '旅程', iconType: 'journey' },
+    { id: 'record', label: '记录', iconType: 'calendar' },
+    { id: 'companion', label: '小舟', iconType: 'companion' },
+    { id: 'profile', label: '我的', iconType: 'profile' }
+  ])
+
+  definition.properties.mode.observer.call(component, 'awareness')
+  assert.deepEqual(component.data.items.map(({ id, label }) => [id, label]), [
+    ['journey', '关注'], ['record', '记录'], ['companion', '小舟'], ['profile', '我的']
+  ])
+
+  definition.properties.mode.observer.call(component, 'care-journey')
+  assert.deepEqual(component.data.items.map(({ id, label }) => [id, label]), [
+    ['journey', '旅程'], ['record', '记录'], ['companion', '小舟'], ['profile', '我的']
+  ])
+
+  definition.properties.mode.observer.call(component, 'unexpected-mode')
+  assert.deepEqual(component.data.items, [])
+})
+
+test('bottom navigation emits only the four stable ids', () => {
+  const definition = createBottomNavDefinition()
+  const selected = []
+  const component = {
+    data: structuredClone(definition.data),
+    triggerEvent(name, detail) { selected.push([name, detail]) }
+  }
+
+  for (const id of ['journey', 'record', 'companion', 'profile', 'square', '', null]) {
+    definition.methods.onTap.call(component, { currentTarget: { dataset: { item: { id } } } })
+  }
+  definition.methods.onTap.call(component, { currentTarget: { dataset: {} } })
+
+  assert.deepEqual(selected, [
+    ['select', { id: 'journey' }],
+    ['select', { id: 'record' }],
+    ['select', { id: 'companion' }],
+    ['select', { id: 'profile' }]
+  ])
+})
+
+test('bottom navigation uses a pure geometric companion icon and wrapping four-column layout', () => {
   const source = fs.readFileSync(
     path.resolve(__dirname, '../../miniprogram/components/bottom-nav/bottom-nav.wxml'),
     'utf8'
   )
+  const styles = fs.readFileSync(
+    path.resolve(__dirname, '../../miniprogram/components/bottom-nav/bottom-nav.wxss'),
+    'utf8'
+  )
 
-  assert.deepEqual(NAV_ITEMS, [
-    { id: 'journey', label: '阶段', iconType: 'journey' },
-    { id: 'record', label: '记录', iconType: 'calendar' },
-    { id: 'profile', label: '我的', iconType: 'profile' }
-  ])
   assert.equal(NAV_ITEMS.some((item) => Object.hasOwn(item, 'icon')), false)
   assert.doesNotMatch(source, /item\.icon\}\}/)
-  for (const type of ['journey', 'calendar', 'profile']) {
+  for (const type of ['journey', 'calendar', 'companion', 'profile']) {
     assert.match(source, new RegExp(`item\\.iconType === '${type}'`))
   }
+  for (const shape of ['head', 'ear--left', 'ear--right', 'body']) {
+    assert.match(source, new RegExp(`bottom-nav__companion-${shape}`))
+  }
+  assert.match(styles, /\.bottom-nav__companion-head\s*\{[^}]*border:/s)
+  assert.match(styles, /\.bottom-nav__companion-ear\s*\{[^}]*border:/s)
+  assert.match(styles, /\.bottom-nav__item\s*\{[^}]*min-width:\s*0/s)
+  assert.match(styles, /\.bottom-nav__label\s*\{[^}]*white-space:\s*normal/s)
+  assert.match(styles, /\.bottom-nav__label\s*\{[^}]*overflow-wrap:\s*anywhere/s)
   assert.doesNotMatch(source, /square|groups|广场|小组/)
+  assert.doesNotMatch(source, /<text[^>]*bottom-nav__icon|[🐶🐱🐾⛵]/u)
+  assert.doesNotMatch(styles, /url\(|@font-face|iconfont/i)
   assert.match(source, /aria-hidden="true"/)
 })
 

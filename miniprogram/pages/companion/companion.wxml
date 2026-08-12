@@ -130,5 +130,5 @@
     </view>
   </block>
 
-  <bottom-nav active="journey" bind:select="onNavSelect" />
+  <bottom-nav active="companion" mode="{{experienceMode}}" wx:if="{{viewState === 'ready'}}" bind:select="onNavSelect" />
 </view>

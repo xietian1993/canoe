@@ -1,7 +1,7 @@
 const { withFontSizePreference } = require('../../services/with-font-size-preference')
 const { getCanonicalStage } = require('../../domain/journey-view-model')
 const { isAcceptedConsent } = require('../../domain/consent')
-const { EXPERIENCE_MODES } = require('../../domain/breast-awareness')
+const { resolvePrimaryNavigation, resolvePrimaryDestination } = require('../../domain/primary-navigation')
 const { getJourneyRepository } = require('../../repositories/journey-repository')
 const { getPetRepository } = require('../../repositories/pet-repository')
 const {
@@ -116,11 +116,11 @@ function createProfileController(options = {}) {
       if (!isAcceptedConsent(profile.data && profile.data.consent)) return success({ redirectToOnboarding: true })
       const mode = await safelyCall(repository, 'getExperienceMode', [], '暂时没能读取使用方向，请重新加载。')
       if (!mode.ok) return mode
-      if (!EXPERIENCE_MODES.includes(mode.data)) {
-        return failure('使用方向资料不正确，请重新加载。', 'INVALID_EXPERIENCE_MODE')
-      }
+      const navigation = resolvePrimaryNavigation(mode.data)
+      if (!navigation.ok) return navigation
+      const experienceMode = navigation.data.mode
 
-      if (mode.data === 'awareness') {
+      if (experienceMode === 'awareness') {
         const [awarenessProfile, summaryResult] = await Promise.all([
           safelyCall(repository, 'getAwarenessProfile', [], '暂时没能读取日常关注资料，请重新加载。'),
           safelyCall(petRepository, 'getAwarenessSummary', [], '暂时没能读取日常关注摘要，请重新加载。')
@@ -412,11 +412,9 @@ function createProfilePageDefinition(options = {}) {
       }
     },
     onNavSelect(event) {
-      if (event && event.detail && event.detail.id === 'journey') {
-        callWx(getWxApi(), 'reLaunch', { url: JOURNEY_ROUTE })
-      } else if (event && event.detail && event.detail.id === 'record') {
-        callWx(getWxApi(), 'reLaunch', { url: CALENDAR_ROUTE })
-      }
+      const destination = resolvePrimaryDestination(this.data.experienceMode, event?.detail?.id)
+      if (!destination.ok || destination.data.id === 'profile') return
+      callWx(getWxApi(), destination.data.method, { url: destination.data.route })
     }
   }
 }

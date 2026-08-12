@@ -86,6 +86,7 @@ test('awareness mode loads three empty sources without a treatment stage or onbo
 
   assert.equal(result.ok, true)
   assert.equal(page.data.viewState, 'ready')
+  assert.equal(page.data.experienceMode, 'awareness')
   assert.deepEqual(page.data.items, [])
   assert.deepEqual(page.data.visibleItems, [])
   assert.deepEqual(page.data.counts, { all: 0, observation: 0, sleep: 0, weight: 0 })
@@ -154,6 +155,26 @@ test('invalid successful mode payload stays retryable without navigation and a r
   assert.equal(page.data.viewState, 'ready')
   assert.deepEqual(routes, [])
   assert.equal(sourceReads, 3)
+})
+
+test('record center mode read failure remains retryable and never navigates', async () => {
+  const routes = []
+  const definition = createAwarenessRecordCenterDefinition({
+    ...repositories({
+      journeyRepository: {
+        getExperienceMode: async () => ({ ok: false, error: { code: 'STORAGE_READ_FAILED', message: 'mode unreadable' } })
+      }
+    }),
+    wxApi: { reLaunch: ({ url }) => routes.push(url) }
+  })
+  const page = pageFor(definition)
+
+  const result = await definition.loadRecords.call(page)
+
+  assert.equal(result.ok, false)
+  assert.equal(page.data.viewState, 'error')
+  assert.match(page.data.inlineError, /mode unreadable/)
+  assert.deepEqual(routes, [])
 })
 
 test('one rejected source leaves other records visible and filters never reread repositories', async () => {
@@ -320,6 +341,8 @@ test('record center static page exposes accessible controls without fixed one-li
 
   assert.equal(config.usingComponents['font-size-control'], '/components/font-size-control/font-size-control')
   assert.equal(config.usingComponents['bottom-nav'], '/components/bottom-nav/bottom-nav')
+  assert.match(template, /<bottom-nav[^>]*active="record"[^>]*mode="\{\{experienceMode\}\}"/)
+  assert.match(styles, /\.record-center\s*>\s*bottom-nav\s*\{[^}]*position:\s*fixed/s)
   assert.match(template, /<picker mode="date"/)
   for (const label of ['全部', '观察卡', '睡眠', '体重']) assert.match(template, new RegExp(`>${label}<`))
   assert.match(template, /bindtap="onRetry"/)
@@ -329,4 +352,26 @@ test('record center static page exposes accessible controls without fixed one-li
   assert.doesNotMatch(styles, /white-space:\s*nowrap/)
   assert.doesNotMatch(styles, /text-overflow:\s*ellipsis/)
   assert.doesNotMatch(styles, /(?:^|[;{])\s*height:\s*[^;}]*(?:;|})/m)
+})
+
+test('record center primary navigation uses awareness destinations and keeps record selected', () => {
+  const routes = []
+  const definition = createAwarenessRecordCenterDefinition({
+    ...repositories(),
+    wxApi: {
+      reLaunch: ({ url }) => routes.push(['reLaunch', url]),
+      navigateTo: ({ url }) => routes.push(['navigateTo', url])
+    }
+  })
+  const page = pageFor(definition)
+  page.data.experienceMode = 'awareness'
+  for (const id of ['journey', 'record', 'companion', 'profile', 'unknown']) {
+    definition.onNavSelect.call(page, { detail: { id } })
+  }
+
+  assert.deepEqual(routes, [
+    ['reLaunch', '/pages/breast-awareness/breast-awareness'],
+    ['reLaunch', '/pages/companion/companion'],
+    ['reLaunch', '/pages/profile/profile']
+  ])
 })

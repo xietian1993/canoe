@@ -58,4 +58,5 @@
       <button class="awareness__secondary ui-action-button" bindtap="onEnterCareJourney">进入乳腺健康阶段</button>
     </view>
   </block>
+  <bottom-nav active="{{activePrimaryId}}" mode="{{experienceMode}}" wx:if="{{viewState === 'ready'}}" bind:select="onNavSelect" />
 </view>

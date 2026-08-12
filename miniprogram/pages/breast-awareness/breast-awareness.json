@@ -1,3 +1,6 @@
 {
-  "navigationBarTitleText": "日常乳腺关注"
+  "navigationBarTitleText": "日常乳腺关注",
+  "usingComponents": {
+    "state-panel": "/components/state-panel/state-panel"
+  }
 }

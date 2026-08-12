@@ -54,5 +54,5 @@
     <text wx:if="{{actionNotice}}" class="record-center__notice" role="status">{{actionNotice}}</text>
     <text wx:if="{{inlineError}}" class="record-center__error" role="alert">{{inlineError}}</text>
   </block>
-  <bottom-nav active="record" bind:select="onNavSelect" />
+  <bottom-nav active="record" mode="{{experienceMode}}" wx:if="{{viewState === 'ready'}}" bind:select="onNavSelect" />
 </view>

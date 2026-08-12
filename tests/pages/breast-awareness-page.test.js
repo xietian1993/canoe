@@ -8,6 +8,9 @@ const {
   createBreastAwarenessController,
   createBreastAwarenessPageDefinition
 } = require('../../miniprogram/subpackages/breast-awareness/pages/home/home')
+const {
+  createBreastAwarenessRouteDefinition
+} = require('../../miniprogram/pages/breast-awareness/breast-awareness')
 const { getAwarenessArticleById } = require('../../miniprogram/subpackages/breast-awareness/content')
 
 function loadPageModule(relativePath) {
@@ -60,6 +63,60 @@ test('treatment users may read awareness material without changing their saved d
 
   assert.equal(result.ok, true)
   assert.equal(result.data.isReadOnly, true)
+  assert.equal(result.data.experienceMode, 'care-journey')
+})
+
+test('awareness home mode loading defaults legacy users and rejects malformed values before content reads', async () => {
+  let observationReads = 0
+  const repository = {
+    getProfile: async () => ({ ok: true, data: { stageId: 'check-waiting', consent } }),
+    listAwarenessObservations: async () => { observationReads += 1; return { ok: true, data: { entries: [] } } }
+  }
+  const legacy = await createBreastAwarenessController({
+    repository: { ...repository, getExperienceMode: async () => ({ ok: true, data: undefined }) }
+  }).load({})
+  assert.equal(legacy.ok, true)
+  assert.equal(legacy.data.experienceMode, 'care-journey')
+  assert.equal(legacy.data.isReadOnly, true)
+
+  const malformed = await createBreastAwarenessController({
+    repository: { ...repository, getExperienceMode: async () => ({ ok: true, data: 'unexpected-mode' }) }
+  }).load({})
+  assert.equal(malformed.ok, false)
+  assert.equal(malformed.error.code, 'INVALID_EXPERIENCE_MODE')
+  assert.equal(observationReads, 1)
+})
+
+test('compatibility awareness route derives preview from authoritative mode and retries failures', async () => {
+  const routes = []
+  let modeResult = { ok: false, error: { code: 'STORAGE_READ_FAILED', message: 'mode unreadable' } }
+  const definition = createBreastAwarenessRouteDefinition({
+    getRepository: () => ({ getExperienceMode: async () => modeResult }),
+    redirectTo: ({ url }) => routes.push(url)
+  })
+  const page = {
+    data: structuredClone(definition.data),
+    setData(patch) { Object.assign(this.data, patch) },
+    loadAwarenessRoute: definition.loadAwarenessRoute
+  }
+
+  await definition.onLoad.call(page, {})
+  assert.equal(page.data.viewState, 'error')
+  assert.deepEqual(routes, [])
+
+  modeResult = { ok: true, data: 'unexpected-mode' }
+  await definition.onRetry.call(page)
+  assert.equal(page.data.viewState, 'error')
+  assert.deepEqual(routes, [])
+
+  modeResult = { ok: true, data: 'care-journey' }
+  await definition.onRetry.call(page)
+  modeResult = { ok: true, data: 'awareness' }
+  await definition.loadAwarenessRoute.call(page)
+  assert.deepEqual(routes, [
+    '/subpackages/breast-awareness/pages/home/home?preview=1',
+    '/subpackages/breast-awareness/pages/home/home'
+  ])
 })
 
 test('awareness page routes a voluntary move to the existing treatment-stage selector', () => {
@@ -105,6 +162,7 @@ test('successful awareness loading initializes the first discovery keyword batch
   await definition.loadAwareness.call(context, {})
 
   assert.equal(context.data.keywordBatchIndex, 0)
+  assert.equal(context.data.activePrimaryId, 'journey')
   const keywordCount = context.data.articles.reduce((count, article) => count + article.discoverKeywords.length, 0)
   assert.equal(context.data.keywordBatches.length, Math.ceil(keywordCount / 7))
   assert.equal(context.data.keywordBatches.length, 3)
@@ -485,4 +543,31 @@ test('awareness home delegates observation CRUD to the daily record center', () 
   assert.doesNotMatch(wxml, /observationDraft|onSaveObservation|onEditObservation|onDeleteObservation/)
   assert.equal(typeof definition.onSaveObservation, 'undefined')
   assert.equal(typeof createBreastAwarenessController({}).createObservation, 'undefined')
+})
+
+test('awareness home primary navigation is resolver-driven without requiring a treatment stage', () => {
+  const routes = []
+  const definition = createBreastAwarenessPageDefinition({
+    navigateTo: ({ url }) => routes.push(['navigateTo', url]),
+    reLaunch: ({ url }) => routes.push(['reLaunch', url])
+  })
+  const page = { data: { experienceMode: 'awareness' } }
+  for (const id of ['journey', 'record', 'companion', 'profile', 'unknown']) {
+    definition.onNavSelect.call(page, { detail: { id } })
+  }
+
+  assert.deepEqual(routes, [
+    ['reLaunch', '/subpackages/wellness/pages/center/center'],
+    ['reLaunch', '/pages/companion/companion'],
+    ['reLaunch', '/pages/profile/profile']
+  ])
+
+  page.data.experienceMode = 'care-journey'
+  definition.onNavSelect.call(page, { detail: { id: 'journey' } })
+  assert.deepEqual(routes.at(-1), ['reLaunch', '/pages/journey/journey'])
+
+  const wxml = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/home/home.wxml'), 'utf8')
+  const styles = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/home/home.wxss'), 'utf8')
+  assert.match(wxml, /<bottom-nav[^>]*active="\{\{activePrimaryId\}\}"[^>]*mode="\{\{experienceMode\}\}"/)
+  assert.match(styles, /\.awareness\s*>\s*bottom-nav\s*\{[^}]*position:\s*fixed/s)
 })

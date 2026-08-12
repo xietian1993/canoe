@@ -25,6 +25,10 @@ const {
   { isAcceptedConsent: isAcceptedConsent } = require("../../domain/consent"),
   { EXPERIENCE_MODES: EXPERIENCE_MODES } = require("../../domain/breast-awareness"),
   {
+    resolvePrimaryNavigation: resolvePrimaryNavigation,
+    resolvePrimaryDestination: resolvePrimaryDestination,
+  } = require("../../domain/primary-navigation"),
+  {
     getJourneyRepository: getJourneyRepository,
   } = require("../../repositories/journey-repository"),
   {
@@ -382,15 +386,10 @@ function createPetHomeController(options = {}) {
         "暂时没能读取使用方向，请重新加载。",
       );
       if (!mode.ok) return mode;
-      if (!EXPERIENCE_MODES.includes(mode.data))
-        return {
-          ok: !1,
-          error: {
-            code: "INVALID_EXPERIENCE_MODE",
-            message: "使用方向资料不正确，请重新加载。",
-          },
-        };
-      if ("awareness" === mode.data) {
+      const navigation = resolvePrimaryNavigation(mode.data);
+      if (!navigation.ok) return navigation;
+      const experienceMode = navigation.data.mode;
+      if ("awareness" === experienceMode) {
         const [profile, summary, history] = await Promise.all([
           invoke(
             petRepository,
@@ -726,13 +725,6 @@ function createCompanionPageDefinition(options = {}) {
       "function" == typeof options.getTreatmentPlanRepository
         ? options.getTreatmentPlanRepository
         : getTreatmentPlanRepository,
-    navigateFromBottomNav =
-      "function" == typeof options.navigateFromBottomNav
-        ? options.navigateFromBottomNav
-        : () =>
-            callWx("reLaunch", {
-              url: JOURNEY_ROUTE,
-            }),
     navigateTo =
       "function" == typeof options.navigateTo
         ? options.navigateTo
@@ -1642,16 +1634,14 @@ function createCompanionPageDefinition(options = {}) {
       cancelReplySession(this);
     },
     onNavSelect(event) {
-      "journey" === event?.detail?.id
-        ? navigateFromBottomNav()
-        : "record" === event?.detail?.id
-          ? callWx("reLaunch", {
-              url: CALENDAR_ROUTE,
-            })
-          : "profile" === event?.detail?.id &&
-            callWx("reLaunch", {
-              url: PROFILE_ROUTE,
-            });
+      const destination = resolvePrimaryDestination(
+        this.data.experienceMode,
+        event?.detail?.id,
+      );
+      if (!destination.ok || "companion" === destination.data.id) return;
+      const methods = { navigateTo: navigateTo, reLaunch: reLaunch };
+      const navigate = methods[destination.data.method];
+      "function" == typeof navigate && navigate({ url: destination.data.route });
     },
   };
 }
