@@ -88,6 +88,51 @@ function interactionPage(options = {}) {
   }
 }
 
+async function loadAwarenessProgressReadFailure(getProgress) {
+  const deps = petDependencies({
+    journeyRepository: {
+      getProfile: async () => ({
+        ok: true,
+        data: { stageId: null, consent: { accepted: true, version: 'v1', updatedAt: 1 } }
+      }),
+      getExperienceMode: async () => ({ ok: true, data: 'awareness' })
+    },
+    petRepository: {
+      syncPetProgress: async () => ({
+        ok: false,
+        error: { code: 'STORAGE_WRITE_FAILED', message: '成长解锁治疗同步失败' }
+      }),
+      getProgress,
+      getAwarenessSummary: async () => ({
+        ok: true,
+        data: {
+          observationCount: 0,
+          latestObservationDate: null,
+          hasPrepareConsultation: false,
+          hasRecentSleep: false,
+          hasRecentWeight: false
+        }
+      })
+    }
+  })
+  const controller = await createPetHomeController(deps).load({ includeWelcome: false })
+  const definition = createCompanionPageDefinition({
+    getRepository: () => deps.journeyRepository,
+    getPetRepository: () => deps.petRepository,
+    getHealthEventRepository: () => deps.healthRepository,
+    getTreatmentReminderRepository: () => deps.reminderRepository,
+    getTreatmentPlanRepository: () => null,
+    now: () => NOW
+  })
+  const page = {
+    ...definition,
+    data: { ...definition.data },
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+  await page.loadPetHome()
+  return { controller, page }
+}
+
 test('companion selection updates every guidance block and saves the feeling for the journey', async () => {
   const saves = []
   const definition = createCompanionPageDefinition({
@@ -378,6 +423,35 @@ test('awareness progress fallback exposes only a neutral room sync notice', asyn
 
   assert.equal(page.data.syncNotice, '小屋资料稍后会自动补齐。')
   assert.doesNotMatch(JSON.stringify(page.data), /成长|解锁|治疗/)
+})
+
+test('awareness progress fallback neutralizes a thrown getProgress read error', async () => {
+  const result = await loadAwarenessProgressReadFailure(async () => {
+    throw new Error('成长解锁治疗读取异常')
+  })
+
+  assert.equal(result.controller.ok, false)
+  assert.equal(result.controller.error.message, '暂时没能读取小屋资料，请重新加载。')
+  assert.equal(result.page.data.viewState, 'error')
+  assert.equal(result.page.data.errorMessage, '暂时没能读取小屋资料，请重新加载。')
+  assert.doesNotMatch(JSON.stringify(result), /成长|解锁|治疗/)
+})
+
+test('awareness progress fallback neutralizes an unavailable getProgress result', async () => {
+  const result = await loadAwarenessProgressReadFailure(async () => ({
+    ok: false,
+    error: {
+      code: 'RUNTIME_UNAVAILABLE',
+      message: '宠物成长解锁治疗资料不可用。'
+    }
+  }))
+
+  assert.equal(result.controller.ok, false)
+  assert.equal(result.controller.error.code, 'RUNTIME_UNAVAILABLE')
+  assert.equal(result.controller.error.message, '暂时没能读取小屋资料，请重新加载。')
+  assert.equal(result.page.data.viewState, 'error')
+  assert.equal(result.page.data.errorMessage, '暂时没能读取小屋资料，请重新加载。')
+  assert.doesNotMatch(JSON.stringify(result), /成长|解锁|治疗/)
 })
 
 test('pet home rejects a malformed authoritative mode before reading pet or treatment data', async () => {

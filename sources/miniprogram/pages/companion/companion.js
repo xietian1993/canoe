@@ -439,9 +439,16 @@ function createPetHomeController(options = {}) {
             petRepository,
             "getProgress",
             [],
-            "暂时没能读取宠物成长。",
+            "暂时没能读取小屋资料，请重新加载。",
           );
-          if (!stored.ok) return stored;
+          if (!stored.ok)
+            return {
+              ok: !1,
+              error: {
+                code: stored.error?.code || "REQUEST_FAILED",
+                message: "暂时没能读取小屋资料，请重新加载。",
+              },
+            };
           progress = {
             ok: !0,
             data: {
