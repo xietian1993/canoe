@@ -23,11 +23,11 @@
 
 ## 4. Task 5 — Pure Trends and Accessible Charts
 
-- [ ] 4.1 Add failing domain and page tests for exact 7/30 local-date windows, date boundaries, missing states, broken weight lines, sleep aggregation, one/equal-point geometry, kg/斤 labels, Canvas dimensions, chart/text equivalence, trends-page safe-share data exclusion, and the `standard`/`large`/`extra-large` × regular/narrow matrix with complete text alternatives and reachable controls.
-- [ ] 4.2 Run the focused trend suites and confirm they fail before trend projections and the page exist.
-- [ ] 4.3 Implement pure date-window, sleep-bar, weight-line, and Canvas-geometry projections that never synthesize or carry forward missing values.
-- [ ] 4.4 Implement the safe-share trend page so complete text details render before separate Canvas drawings, all three font modes remain usable at regular and narrow widths, and drawing failure retains unobscured text with the required notice and reachable retry action.
-- [ ] 4.5 Re-run the focused trend suites and confirm they pass before committing the Task 5 files.
+- [x] 4.1 Add failing domain and page tests for exact 7/30 local-date windows, date boundaries, missing states, broken weight lines, sleep aggregation, one/equal-point geometry, kg/斤 labels, Canvas dimensions, chart/text equivalence, trends-page safe-share data exclusion, and the `standard`/`large`/`extra-large` × regular/narrow matrix with complete text alternatives and reachable controls.
+- [x] 4.2 Run the focused trend suites and confirm they fail before trend projections and the page exist.
+- [x] 4.3 Implement pure date-window, sleep-bar, weight-line, and Canvas-geometry projections that never synthesize or carry forward missing values.
+- [x] 4.4 Implement the safe-share trend page so complete text details render before separate Canvas drawings, all three font modes remain usable at regular and narrow widths, and drawing failure retains unobscured text with the required notice and reachable retry action.
+- [x] 4.5 Re-run the focused trend suites and confirm they pass before committing the Task 5 files.
 
 ## 5. Task 6 — Daily Preferences and Repeated Phone Calendar
 

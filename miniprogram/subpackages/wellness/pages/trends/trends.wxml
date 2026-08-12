@@ -1,0 +1,47 @@
+<view class="wellness-trends {{fontSizeClass}}">
+  <view wx:if="{{viewState === 'loading'}}" class="wellness-trends__loading" role="status">正在整理趋势…</view>
+  <view wx:elif="{{viewState === 'error'}}" class="wellness-trends__error" role="alert">
+    <text>{{inlineError}}</text>
+    <button class="ui-action-button wellness-trends__button" bindtap="onRetry">重新加载</button>
+  </view>
+  <view wx:else>
+    <view class="wellness-trends__header">
+      <text class="wellness-trends__eyebrow">只保存在当前设备</text>
+      <text class="wellness-trends__title">日常健康趋势</text>
+      <text class="wellness-trends__lead">趋势只展示已记录的日子；未记录的日期会保留为空白。</text>
+    </view>
+
+    <view class="wellness-trends__tabs" aria-label="选择趋势时间范围">
+      <button class="ui-action-button wellness-trends__tab {{windowDays === 7 ? 'wellness-trends__tab--active' : ''}}" data-days="7" bindtap="onWindowChange">近 7 天</button>
+      <button class="ui-action-button wellness-trends__tab {{windowDays === 30 ? 'wellness-trends__tab--active' : ''}}" data-days="30" bindtap="onWindowChange">近 30 天</button>
+    </view>
+
+    <view class="wellness-trends__card">
+      <text class="wellness-trends__section-title">睡眠</text>
+      <text class="wellness-trends__caption">按起床日期汇总；每根柱表示当天已记录的总时长。</text>
+      <canvas id="sleepTrendCanvas" type="2d" class="wellness-trends__canvas" aria-label="睡眠柱状趋势图"></canvas>
+      <view class="wellness-trends__details" aria-label="睡眠趋势文字明细">
+        <view wx:for="{{sleepDetails}}" wx:key="localDate" class="wellness-trends__detail-row">
+          <text class="wellness-trends__date">{{item.localDate}}</text>
+          <view class="wellness-trends__detail-content"><text>{{item.label}}</text><text wx:for="{{item.segmentLabels}}" wx:for-item="segment" wx:key="*this" class="wellness-trends__segment">{{segment}}</text></view>
+        </view>
+      </view>
+    </view>
+
+    <view class="wellness-trends__card">
+      <text class="wellness-trends__section-title">体重</text>
+      <text class="wellness-trends__caption">单位：{{unit === 'jin' ? '斤' : 'kg'}}。只有相邻且都记录的日期才会连接。</text>
+      <canvas id="weightTrendCanvas" type="2d" class="wellness-trends__canvas" aria-label="体重折线趋势图"></canvas>
+      <view class="wellness-trends__details" aria-label="体重趋势文字明细">
+        <view wx:for="{{weightDetails}}" wx:key="localDate" class="wellness-trends__detail-row">
+          <text class="wellness-trends__date">{{item.localDate}}</text><text class="wellness-trends__detail-content">{{item.label}}</text>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{chartNotice}}" class="wellness-trends__notice" role="alert">
+      <text>{{chartNotice}}</text>
+      <button wx:if="{{canRetryCharts}}" class="ui-action-button wellness-trends__button" bindtap="onRetryCharts">重试显示图形</button>
+    </view>
+  </view>
+</view>
