@@ -29,7 +29,7 @@ function hasExactKeys(value, fields) {
 }
 
 function isSafeTimestamp(value) {
-  return Number.isSafeInteger(value) && value >= 0
+  return Number.isSafeInteger(value) && value >= 0 && !Number.isNaN(new Date(value).getTime())
 }
 
 function pad(value) {
@@ -51,8 +51,12 @@ function localDateFor(timestamp) {
 }
 
 function readNow(options) {
-  const now = typeof options.now === 'function' ? options.now() : Date.now()
-  return isSafeTimestamp(now) ? now : null
+  try {
+    const now = typeof options.now === 'function' ? options.now() : Date.now()
+    return isSafeTimestamp(now) ? now : null
+  } catch {
+    return null
+  }
 }
 
 function intervalsOverlap(left, right) {
@@ -65,6 +69,7 @@ function existingSessionsFor(options) {
 }
 
 function createSleepSession(input, options = {}) {
+  if (!isPlainObject(options)) return failure('INVALID_OPTIONS')
   if (!isPlainObject(input) || !hasExactKeys(input, ['sleepAt', 'wakeAt'])) return failure('INVALID_SLEEP_SESSION')
   if (!isSafeTimestamp(input.sleepAt) || !isSafeTimestamp(input.wakeAt)) return failure('INVALID_TIMESTAMP')
   if (input.wakeAt <= input.sleepAt) return failure('INVALID_SLEEP_INTERVAL')
@@ -106,6 +111,7 @@ function decimalTenths(value, unit) {
 }
 
 function normalizeWeightRecord(input, options = {}) {
+  if (!isPlainObject(options)) return failure('INVALID_OPTIONS')
   if (!isPlainObject(input) || !hasExactKeys(input, ['localDate', 'measuredAt', 'value', 'unit'])) return failure('INVALID_WEIGHT_RECORD')
   if (!validateLocalDate(input.localDate)) return failure('INVALID_LOCAL_DATE')
   if (!isSafeTimestamp(input.measuredAt)) return failure('INVALID_TIMESTAMP')
@@ -143,6 +149,7 @@ function isStoredSleepSession(value) {
     && isSafeTimestamp(value.wakeAt)
     && value.wakeAt > value.sleepAt
     && value.wakeAt - value.sleepAt <= MAX_SLEEP_DURATION_MS
+    && value.wakeAt <= value.updatedAt
     && validateLocalDate(value.wakeDate)
     && value.wakeDate === localDateFor(value.wakeAt)
     && isSafeTimestamp(value.createdAt)
@@ -166,6 +173,7 @@ function isStoredWeightRecord(value) {
     && isSafeTimestamp(value.createdAt)
     && isSafeTimestamp(value.updatedAt)
     && value.updatedAt >= value.createdAt
+    && value.localDate <= localDateFor(value.updatedAt)
 }
 
 function summarizeSleepByWakeDate(sessions) {
