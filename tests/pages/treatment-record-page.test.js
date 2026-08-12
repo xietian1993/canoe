@@ -102,6 +102,22 @@ test('plain create starts on type step and emotion deep link starts on form', ()
   assert.equal(emotion.data.draft.eventType, 'emotion')
 })
 
+test('sleep and weight choices route immediately without entering the medical event flow', () => {
+  const navigated = []
+  const definition = createTreatmentRecordPageDefinition({
+    ...dependencies(),
+    navigateTo: (options) => navigated.push(options)
+  })
+  const page = pageFor(definition)
+  definition.onTypeSelect.call(page, { currentTarget: { dataset: { eventType: 'sleep' } } })
+  definition.onTypeSelect.call(page, { currentTarget: { dataset: { eventType: 'weight' } } })
+  assert.deepEqual(navigated, [
+    { url: '/subpackages/wellness/pages/record/record?type=sleep' },
+    { url: '/subpackages/wellness/pages/record/record?type=weight' }
+  ])
+  assert.equal(page.data.draft.eventType, '')
+})
+
 test('empty drafts reserve cloud and OCR-compatible fields without enabling them', () => {
   assert.deepEqual(emptyDraft('surgery', 'surgery-recovery'), {
     eventType: 'surgery',

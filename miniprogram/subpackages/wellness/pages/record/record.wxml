@@ -1,0 +1,51 @@
+<view class="wellness-record {{fontSizeClass}}">
+  <view wx:if="{{viewState === 'loading'}}" class="wellness-record__loading" role="status">正在准备记录…</view>
+  <view wx:elif="{{viewState === 'error'}}" class="wellness-record__error" role="alert">
+    <text>{{inlineError}}</text>
+    <button class="ui-action-button wellness-record__secondary" bindtap="onRetry">重新加载</button>
+  </view>
+  <view wx:else>
+    <view class="wellness-record__header">
+      <text class="wellness-record__eyebrow">只保存在当前设备</text>
+      <text class="wellness-record__title">{{type === 'sleep' ? '记下睡眠' : '记下体重'}}</text>
+    </view>
+
+    <block wx:if="{{type === 'sleep'}}">
+      <view class="wellness-record__card">
+        <text class="wellness-record__section-title">这段睡眠的时间</text>
+        <view class="wellness-record__fields">
+          <picker mode="date" value="{{sleepDate}}" end="{{today}}" bindchange="onSleepDateChange"><view class="wellness-record__picker">入睡日期：{{sleepDate}}</view></picker>
+          <picker mode="time" value="{{sleepTime}}" bindchange="onSleepTimeChange"><view class="wellness-record__picker">入睡时间：{{sleepTime}}</view></picker>
+          <picker mode="date" value="{{wakeDate}}" end="{{today}}" bindchange="onWakeDateChange"><view class="wellness-record__picker">起床日期：{{wakeDate}}</view></picker>
+          <picker mode="time" value="{{wakeTime}}" bindchange="onWakeTimeChange"><view class="wellness-record__picker">起床时间：{{wakeTime}}</view></picker>
+        </view>
+        <button class="ui-action-button wellness-record__secondary" bindtap="onAddSleepSegment">添加这段睡眠</button>
+        <button class="ui-action-button wellness-record__save" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSaveSleep">保存睡眠</button>
+      </view>
+      <view wx:for="{{sleepSegments}}" wx:key="sessionId" class="wellness-record__segment">
+        <text>{{item.sleepLabel}}—{{item.wakeLabel}}</text>
+        <button class="ui-action-button" data-session-id="{{item.sessionId}}" bindtap="onDeleteSleepSegment">删除</button>
+      </view>
+    </block>
+
+    <block wx:else>
+      <view class="wellness-record__card">
+        <text class="wellness-record__section-title">今天测得的体重</text>
+        <picker mode="date" value="{{selectedDate}}" end="{{today}}" bindchange="onWeightDateChange"><view class="wellness-record__picker">日期：{{selectedDate}}</view></picker>
+        <input class="wellness-record__input" type="digit" value="{{weightValue}}" placeholder="填写数值" bindinput="onWeightInput" />
+        <view class="wellness-record__units">
+          <button class="ui-action-button {{weightUnit === 'kg' ? 'wellness-record__unit--active' : ''}}" data-unit="kg" bindtap="onUnitChange">kg</button>
+          <button class="ui-action-button {{weightUnit === 'jin' ? 'wellness-record__unit--active' : ''}}" data-unit="jin" bindtap="onUnitChange">斤</button>
+        </view>
+        <text wx:if="{{weightConvertedCopy}}" class="wellness-record__converted">{{weightConvertedCopy}}</text>
+        <button class="ui-action-button wellness-record__save" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSaveWeight">{{weightSaveLabel}}</button>
+      </view>
+    </block>
+
+    <text wx:if="{{inlineError}}" class="wellness-record__error" role="alert">{{inlineError}}</text>
+    <view class="wellness-record__actions">
+      <button class="ui-action-button wellness-record__secondary" bindtap="onOpenTrends">查看趋势</button>
+      <button class="ui-action-button wellness-record__secondary" bindtap="onOpenReminders">设置提醒</button>
+    </view>
+  </view>
+</view>

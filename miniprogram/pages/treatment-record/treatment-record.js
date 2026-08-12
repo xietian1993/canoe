@@ -17,7 +17,9 @@ const TYPE_OPTIONS = Object.freeze([
   Object.freeze({ id: 'examination', label: '检查', hint: '记下已经完成的检查' }),
   Object.freeze({ id: 'treatment', label: '治疗', hint: '记下已经进行的治疗' }),
   Object.freeze({ id: 'surgery', label: '手术', hint: '记下手术与相关信息' }),
-  Object.freeze({ id: 'emotion', label: '情绪', hint: '记下这一刻的感受' })
+  Object.freeze({ id: 'emotion', label: '情绪', hint: '记下这一刻的感受' }),
+  Object.freeze({ id: 'sleep', label: '睡眠', hint: '记下入睡、起床和午睡时间', route: '/subpackages/wellness/pages/record/record?type=sleep' }),
+  Object.freeze({ id: 'weight', label: '体重', hint: '记下今天测得的体重', route: '/subpackages/wellness/pages/record/record?type=weight' })
 ])
 
 const DETAILS_BY_TYPE = Object.freeze({
@@ -341,6 +343,9 @@ function createTreatmentRecordPageDefinition(options = {}) {
   const reLaunch = typeof options.reLaunch === 'function'
     ? options.reLaunch
     : (navigationOptions) => callWx('reLaunch', navigationOptions)
+  const navigateTo = typeof options.navigateTo === 'function'
+    ? options.navigateTo
+    : (navigationOptions) => callWx('navigateTo', navigationOptions)
   const confirmDuplicateLabel = typeof options.confirmDuplicateLabel === 'function'
     ? options.confirmDuplicateLabel
     : defaultDuplicateLabelConfirmation
@@ -475,6 +480,11 @@ function createTreatmentRecordPageDefinition(options = {}) {
     onTypeSelect(event) {
       if (this.data.completionPending) return
       const eventType = event?.currentTarget?.dataset?.eventType
+      const option = TYPE_OPTIONS.find((item) => item.id === eventType)
+      if (option && option.route) {
+        navigateTo({ url: option.route })
+        return
+      }
       if (!EVENT_TYPES.includes(eventType)) return
       const draft = emptyDraft(eventType, this.data.draft.stageId)
       this._recentItemIds = []

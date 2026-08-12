@@ -15,11 +15,11 @@
 
 ## 3. Task 4 — Sleep and Weight Recording Flows
 
-- [ ] 3.1 Add failing controller and page tests for today defaults, native date/time changes, cross-midnight display, multiple segments, overlap draft retention, duplicate-save locking, same-date weight updates, kg/斤 copy, growth pending/repair, record-page routing, record-page safe-share data exclusion, the `standard`/`large`/`extra-large` × regular/narrow layout matrix with wrapping and reachable actions, and an unchanged snapshot of stage 1–8 IDs, order, labels, record-type mappings, routes, navigation, and medical saves.
-- [ ] 3.2 Run the focused wellness-record and treatment-record page suites and confirm they fail before the routes and page exist.
-- [ ] 3.3 Add UI-only sleep and weight choices that navigate to the wellness subpackage without extending medical `EVENT_TYPES`, changing existing medical saves, or modifying any stage 1–8 definition, mapping, route, or behavior.
-- [ ] 3.4 Implement the record page with native pickers, stable in-flight `sessionId`, segment edit/delete behavior, canonical conversion copy, trend/reminder routes, post-save growth registration, safe sharing, and wrap-safe reachable controls in all three font modes at regular and narrow widths.
-- [ ] 3.5 Re-run both focused page suites and confirm they pass before committing the Task 4 files.
+- [x] 3.1 Add failing controller and page tests for today defaults, native date/time changes, cross-midnight display, multiple segments, overlap draft retention, duplicate-save locking, same-date weight updates, kg/斤 copy, growth pending/repair, record-page routing, record-page safe-share data exclusion, the `standard`/`large`/`extra-large` × regular/narrow layout matrix with wrapping and reachable actions, and an unchanged snapshot of stage 1–8 IDs, order, labels, record-type mappings, routes, navigation, and medical saves.
+- [x] 3.2 Run the focused wellness-record and treatment-record page suites and confirm they fail before the routes and page exist.
+- [x] 3.3 Add UI-only sleep and weight choices that navigate to the wellness subpackage without extending medical `EVENT_TYPES`, changing existing medical saves, or modifying any stage 1–8 definition, mapping, route, or behavior.
+- [x] 3.4 Implement the record page with native pickers, stable in-flight `sessionId`, segment edit/delete behavior, canonical conversion copy, trend/reminder routes, post-save growth registration, safe sharing, and wrap-safe reachable controls in all three font modes at regular and narrow widths.
+- [x] 3.5 Re-run both focused page suites and confirm they pass before committing the Task 4 files.
 
 ## 4. Task 5 — Pure Trends and Accessible Charts
 
