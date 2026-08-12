@@ -23,7 +23,7 @@ function registeredPages() {
 
 test('all registered pages receive universal friend and timeline sharing', () => {
   const pages = registeredPages()
-  assert.equal(pages.length, 31)
+  assert.equal(pages.length, 33)
   assert.deepEqual(pages.slice(-4).map((page) => page.route), [
     'subpackages/wellness/pages/record/record',
     'subpackages/wellness/pages/trends/trends',

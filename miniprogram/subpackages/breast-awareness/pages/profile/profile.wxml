@@ -1,0 +1,30 @@
+<view class="awareness-profile {{fontSizeClass}}">
+  <view class="awareness-profile__toolbar">
+    <font-size-control value="{{fontSizeLevel}}" bind:change="onGlobalFontSizeChange" />
+  </view>
+  <view wx:if="{{viewState === 'loading'}}" class="awareness-profile__state" role="status">正在读取讨论资料…</view>
+  <view wx:elif="{{viewState === 'error'}}" class="awareness-profile__state" role="alert">
+    <text class="awareness-profile__error">{{errorMessage}}</text>
+    <button class="awareness-profile__retry ui-action-button" bindtap="onRetry">重新加载</button>
+  </view>
+  <block wx:else>
+    <view class="awareness-profile__hero">
+      <text class="awareness-profile__eyebrow">给医生讨论的资料</text>
+      <text class="awareness-profile__title">把想问的事先整理好</text>
+      <text class="awareness-profile__copy">年龄段和家族史只用来生成讨论清单，不会在这里生成风险等级或诊断。</text>
+      <text wx:if="{{isReadOnly}}" class="awareness-profile__readonly">当前为阅读预览，不会修改已保存的资料。</text>
+    </view>
+    <view class="awareness-profile__card">
+      <picker mode="selector" range="{{ageOptions}}" range-key="label" bindchange="onAgeChange" disabled="{{isReadOnly}}"><view class="awareness-profile__picker">年龄段：{{profileLabels.ageBand}}</view></picker>
+      <picker mode="selector" range="{{familyOptions.breastCancer}}" range-key="label" data-field="breastCancer" bindchange="onFamilyChange" disabled="{{isReadOnly}}"><view class="awareness-profile__picker">乳腺癌家族史：{{profileLabels.breastCancer}}</view></picker>
+      <picker mode="selector" range="{{familyOptions.ovarianCancer}}" range-key="label" data-field="ovarianCancer" bindchange="onFamilyChange" disabled="{{isReadOnly}}"><view class="awareness-profile__picker">卵巢癌家族史：{{profileLabels.ovarianCancer}}</view></picker>
+      <picker mode="selector" range="{{familyOptions.knownPathogenicVariant}}" range-key="label" data-field="knownPathogenicVariant" bindchange="onFamilyChange" disabled="{{isReadOnly}}"><view class="awareness-profile__picker">已知遗传变异：{{profileLabels.knownPathogenicVariant}}</view></picker>
+      <button wx:if="{{!isReadOnly}}" class="awareness-profile__save ui-action-button" bindtap="onSaveProfile" loading="{{isSavingProfile}}">保存到当前设备</button>
+    </view>
+    <view class="awareness-profile__card awareness-profile__card--checklist">
+      <text class="awareness-profile__section-title">可以带去讨论的问题</text>
+      <text wx:for="{{discussionChecklist}}" wx:key="*this" class="awareness-profile__checklist">• {{item}}</text>
+    </view>
+    <text wx:if="{{actionNotice}}" class="awareness-profile__notice" role="status">{{actionNotice}}</text>
+  </block>
+</view>

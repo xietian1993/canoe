@@ -21,6 +21,17 @@ function createWellnessTrendsPageDefinition(options = {}) {
 
 function successful(data) { return { ok: true, data } }
 
+function persistFontSize(definition, page, level) {
+  const previousWx = global.wx
+  global.wx = { getStorageSync: () => 'standard', setStorageSync() {} }
+  try {
+    return definition.onGlobalFontSizeChange.call(page, { detail: { level } })
+  } finally {
+    if (previousWx === undefined) delete global.wx
+    else global.wx = previousWx
+  }
+}
+
 function sleep(localDate, minutes) {
   const wakeAt = new Date(`${localDate}T08:00:00`).getTime()
   return {
@@ -131,7 +142,7 @@ test('trend page defines text fallback, action wiring, and both branches of the 
       })
       const page = pageFor(definition)
       await definition.onLoad.call(page)
-      definition.onGlobalFontSizeChange.call(page, { detail: { level } })
+      persistFontSize(definition, page, level)
 
       assert.equal(page.data.fontSizeClass, `font-size--${level}`)
       assert.equal(page.data.sleepDetails.length, 7)

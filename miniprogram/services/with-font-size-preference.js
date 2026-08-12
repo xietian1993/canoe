@@ -58,10 +58,13 @@ function withFontSizePreference(input = {}, dependencies = {}) {
     onGlobalFontSizeChange(event) {
       const level = event && event.detail && event.detail.level
       if (!isFontSizeLevel(level)) return { ok: false, error: { message: '无效的文字大小。' } }
+      const result = writeFontSizePreference(getWxApi(), level)
+      if (!result.ok) {
+        showToast({ title: result.error.message, icon: 'none', duration: 3000 })
+        return result
+      }
       if (this && typeof this.setData === 'function') this.setData(fontSizePatch(level))
       syncFontSizeToPageStack(level, getPages())
-      const result = writeFontSizePreference(getWxApi(), level)
-      if (!result.ok) showToast({ title: result.error.message, icon: 'none', duration: 3000 })
       return result
     }
   }

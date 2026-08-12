@@ -29,9 +29,21 @@ test('wraps the final keyword batch back to the first batch', () => {
   assert.equal(nextAwarenessKeywordBatchIndex(4, 0), 0)
 })
 
-test('resolves section anchors and degrades stale sections to the article anchor', () => {
-  assert.equal(resolveAwarenessKeywordTarget(articles, 'detail').selector, '#awareness-section-one-0')
-  assert.equal(resolveAwarenessKeywordTarget(articles, 'stale').selector, '#awareness-article-one')
+test('resolves keywords to independent article routes and degrades stale sections to the article', () => {
+  assert.deepEqual(resolveAwarenessKeywordTarget(articles, 'detail'), {
+    id: 'detail',
+    label: '详情',
+    articleId: 'one',
+    sectionIndex: 0,
+    route: '/subpackages/breast-awareness/pages/article/article?id=one&section=0'
+  })
+  assert.deepEqual(resolveAwarenessKeywordTarget(articles, 'stale'), {
+    id: 'stale',
+    label: '旧目标',
+    articleId: 'one',
+    sectionIndex: null,
+    route: '/subpackages/breast-awareness/pages/article/article?id=one'
+  })
   assert.equal(resolveAwarenessKeywordTarget(articles, 'missing'), null)
 })
 

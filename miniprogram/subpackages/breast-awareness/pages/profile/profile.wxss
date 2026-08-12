@@ -1,0 +1,13 @@
+.awareness-profile{min-height:100vh;padding:28rpx 32rpx 80rpx;box-sizing:border-box;background:linear-gradient(180deg,#fbf7ef,#f4f0f7);color:#423b36}
+.awareness-profile__toolbar{display:flex;justify-content:flex-end;margin-bottom:24rpx}
+.awareness-profile__state{min-height:60vh;padding-top:140rpx;text-align:center;color:#756c66;font-size:var(--font-26)}
+.awareness-profile__error,.awareness-profile__eyebrow,.awareness-profile__title,.awareness-profile__copy,.awareness-profile__readonly,.awareness-profile__section-title,.awareness-profile__checklist,.awareness-profile__notice{display:block}
+.awareness-profile__retry{margin-top:24rpx;border-radius:22rpx;background:#8d82b5;color:#fff}
+.awareness-profile__hero,.awareness-profile__card{margin-bottom:24rpx;padding:30rpx;border:1rpx solid #e4dbd0;border-radius:28rpx;background:#fffdf9}
+.awareness-profile__eyebrow{color:#95816e;font-size:var(--font-23);letter-spacing:2rpx}
+.awareness-profile__title{margin-top:12rpx;font-family:Georgia,"Songti SC",serif;font-size:var(--font-42);font-weight:600;line-height:1.4}
+.awareness-profile__copy{margin-top:18rpx;color:#706761;font-size:var(--font-25);line-height:1.75}
+.awareness-profile__readonly,.awareness-profile__notice{margin-top:18rpx;color:#667a5c;font-size:var(--font-23);line-height:1.6}
+.awareness-profile__picker{box-sizing:border-box;width:100%;margin-top:16rpx;padding:20rpx;border:1rpx solid #d9d0df;border-radius:18rpx;background:#fff;color:#5c534e;font-size:var(--font-24);line-height:1.55}
+.awareness-profile__save{margin-top:22rpx;border-radius:22rpx;background:#8d82b5;color:#fff;font-size:var(--font-27)}
+.awareness-profile__card--checklist{background:#f3f5ed}.awareness-profile__section-title{font-size:var(--font-29);font-weight:600}.awareness-profile__checklist{margin-top:16rpx;color:#5e5852;font-size:var(--font-24);line-height:1.75}

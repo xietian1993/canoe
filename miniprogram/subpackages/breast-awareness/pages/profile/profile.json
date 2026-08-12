@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "给医生讨论的资料",
+  "usingComponents": {
+    "font-size-control": "/components/font-size-control/font-size-control"
+  }
+}

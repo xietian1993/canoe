@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "日常关注资料",
+  "usingComponents": {
+    "font-size-control": "/components/font-size-control/font-size-control"
+  }
+}

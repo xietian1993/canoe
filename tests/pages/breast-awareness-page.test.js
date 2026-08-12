@@ -8,6 +8,15 @@ const {
   createBreastAwarenessController,
   createBreastAwarenessPageDefinition
 } = require('../../miniprogram/subpackages/breast-awareness/pages/home/home')
+const { getAwarenessArticleById } = require('../../miniprogram/subpackages/breast-awareness/content')
+
+function loadPageModule(relativePath) {
+  const filename = path.resolve(__dirname, relativePath)
+  return fs.existsSync(filename) ? require(filename) : {}
+}
+
+const articlePage = loadPageModule('../../miniprogram/subpackages/breast-awareness/pages/article/article.js')
+const profilePage = loadPageModule('../../miniprogram/subpackages/breast-awareness/pages/profile/profile.js')
 
 const consent = { accepted: true, version: 'v1', updatedAt: 1 }
 
@@ -36,7 +45,7 @@ test('awareness home loads local-only content and never needs a treatment stage'
   assert.equal(result.data.isReadOnly, false)
   assert.equal(result.data.articles.length, 16)
   assert.equal(result.data.observationCount, 0)
-  assert.equal(result.data.discussionChecklist.some((item) => /风险等级|低风险|高风险/.test(item)), false)
+  assert.equal(Object.hasOwn(result.data, 'discussionChecklist'), false)
 })
 
 test('treatment users may read awareness material without changing their saved direction', async () => {
@@ -140,120 +149,174 @@ test('returning from the record center refreshes the observation count without a
   assert.equal(page.data.observationCount, 1)
 })
 
-test('selecting a discovery keyword expands its article before scrolling to its section', () => {
-  const calls = []
-  let context
-  const definition = createBreastAwarenessPageDefinition({
-    pageScrollTo(options) {
-      assert.equal(context.data.expandedArticleId, 'one')
-      assert.equal(context.data.highlightedTargetId, 'awareness-section-one-0')
-      calls.push(options)
-    }
-  })
-  context = {
-    data: { articles: [{ id: 'one', sections: [{}], discoverKeywords: [{ id: 'detail', label: '详情', sectionIndex: 0 }] }], navigationRun: 0 },
-    setData(patch, done) { Object.assign(this.data, patch); if (done) done() }
+test('article cards and discovery keywords navigate to the independent reading page', () => {
+  const routes = []
+  const definition = createBreastAwarenessPageDefinition({ navigateTo: ({ url }) => routes.push(url) })
+  const context = {
+    data: { articles: [{ id: 'one', sections: [{}], discoverKeywords: [{ id: 'detail', label: '详情', sectionIndex: 0 }] }] }
   }
 
+  definition.onOpenArticle.call(context, { currentTarget: { dataset: { articleId: 'one' } } })
   definition.onSelectKeyword.call(context, { currentTarget: { dataset: { keywordId: 'detail' } } })
 
-  assert.equal(context.data.expandedArticleId, 'one')
-  assert.equal(context.data.highlightedTargetId, 'awareness-section-one-0')
-  assert.equal(context.data.navigationRun, 1)
-  assert.deepEqual(calls, [{ selector: '#awareness-section-one-0', duration: 320 }])
+  assert.deepEqual(routes, [
+    '/subpackages/breast-awareness/pages/article/article?id=one',
+    '/subpackages/breast-awareness/pages/article/article?id=one&section=0'
+  ])
 })
 
-test('selecting an article overview keyword scrolls to the expanded article card', () => {
-  const calls = []
-  const definition = createBreastAwarenessPageDefinition({ pageScrollTo: (options) => calls.push(options) })
+test('unknown discovery keywords and malformed article ids never navigate', () => {
+  const routes = []
+  const definition = createBreastAwarenessPageDefinition({ navigateTo: ({ url }) => routes.push(url) })
   const context = {
-    data: { articles: [{ id: 'one', sections: [{}], discoverKeywords: [{ id: 'overview', label: '概览', sectionIndex: null }] }], navigationRun: 0 },
-    setData(patch, done) { Object.assign(this.data, patch); if (done) done() }
-  }
-
-  definition.onSelectKeyword.call(context, { currentTarget: { dataset: { keywordId: 'overview' } } })
-
-  assert.equal(context.data.expandedArticleId, 'one')
-  assert.equal(context.data.highlightedTargetId, 'awareness-article-one')
-  assert.deepEqual(calls, [{ selector: '#awareness-article-one', duration: 320 }])
-})
-
-test('selecting an unknown discovery keyword does not scroll or change navigation state', () => {
-  const calls = []
-  const definition = createBreastAwarenessPageDefinition({ pageScrollTo: (options) => calls.push(options) })
-  const context = {
-    data: { articles: [{ id: 'one', sections: [], discoverKeywords: [] }], expandedArticleId: '', highlightedTargetId: '', navigationRun: 0 },
-    setData(patch, done) { Object.assign(this.data, patch); if (done) done() }
+    data: { articles: [{ id: 'one', sections: [], discoverKeywords: [] }] }
   }
 
   definition.onSelectKeyword.call(context, { currentTarget: { dataset: { keywordId: 'unknown' } } })
+  definition.onOpenArticle.call(context, { currentTarget: { dataset: { articleId: '../unsafe' } } })
 
-  assert.equal(context.data.expandedArticleId, '')
-  assert.equal(context.data.highlightedTargetId, '')
-  assert.equal(context.data.navigationRun, 0)
-  assert.deepEqual(calls, [])
+  assert.deepEqual(routes, [])
 })
 
-test('a scroll failure keeps the selected discovery article expanded', () => {
-  const definition = createBreastAwarenessPageDefinition({ pageScrollTo() { throw new Error('scroll unavailable') } })
-  const context = {
-    data: { articles: [{ id: 'one', sections: [{}], discoverKeywords: [{ id: 'detail', label: '详情', sectionIndex: 0 }] }], navigationRun: 0 },
-    setData(patch, done) { Object.assign(this.data, patch); if (done) done() }
-  }
-
-  assert.doesNotThrow(() => definition.onSelectKeyword.call(context, { currentTarget: { dataset: { keywordId: 'detail' } } }))
-  assert.equal(context.data.expandedArticleId, 'one')
-  assert.equal(context.data.highlightedTargetId, 'awareness-section-one-0')
-  assert.equal(context.data.navigationRun, 1)
-})
-
-test('expanded awareness articles render a local illustration before sources and disclaimer', () => {
+test('awareness home renders only reading summaries, recent records and the profile entrance', () => {
   const wxml = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/home/home.wxml'), 'utf8')
-  const body = wxml.indexOf('awareness__article-body')
+
+  assert.match(wxml, /item\.category/)
+  assert.match(wxml, /item\.summary/)
+  assert.match(wxml, /item\.readMinutes/)
+  assert.match(wxml, /查看完整内容/)
+  assert.match(wxml, /最近记录/)
+  assert.match(wxml, /bindtap="onOpenProfile"/)
+  assert.doesNotMatch(wxml, /item\.sections|item\.body|item\.oneMinute|item\.keyPoints|item\.actions|item\.doctorQuestions/)
+})
+
+test('the independent article page renders every reading layer in order with a packaged image', () => {
+  const filename = path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/article/article.wxml')
+  assert.equal(fs.existsSync(filename), true)
+  const wxml = fs.existsSync(filename) ? fs.readFileSync(filename, 'utf8') : ''
+  const oneMinute = wxml.indexOf('一分钟了解')
+  const details = wxml.indexOf('详细说明')
+  const observation = wxml.indexOf('观察记录')
+  const care = wxml.indexOf('预约就诊')
+  const questions = wxml.indexOf('可以和医生讨论')
   const image = wxml.indexOf('awareness__article-illustration')
-  const alt = wxml.indexOf('awareness__article-alt')
-  const caption = wxml.indexOf('awareness__article-caption')
   const source = wxml.indexOf('awareness__article-source')
   const disclaimer = wxml.indexOf('awareness__article-disclaimer')
 
-  assert.equal(body < image && image < alt && alt < caption && caption < source && source < disclaimer, true)
-  assert.match(wxml, /src="\{\{item\.illustration\.src\}\}"/)
-  assert.match(wxml, /alt="\{\{item\.illustration\.alt\}\}"/)
-})
-
-test('expanded awareness articles render every reading layer and complete source identity', () => {
-  const wxml = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/home/home.wxml'), 'utf8')
-
-  assert.match(wxml, /一分钟了解/)
-  assert.match(wxml, /item\.keyPoints/)
-  assert.match(wxml, /详细说明/)
-  assert.match(wxml, /item\.sections/)
+  assert.equal(oneMinute < details && details < observation && observation < care && care < questions && questions < image && image < source && source < disclaimer, true)
+  assert.match(wxml, /article\.oneMinute/)
+  assert.match(wxml, /article\.sections/)
   assert.match(wxml, /section\.paragraphs/)
   assert.match(wxml, /section\.bullets/)
-  assert.match(wxml, /可以这样做/)
-  assert.match(wxml, /item\.actions/)
-  assert.match(wxml, /可以和医生讨论/)
-  assert.match(wxml, /item\.doctorQuestions/)
+  assert.match(wxml, /article\.observeAndRecord/)
+  assert.match(wxml, /article\.careGuidance\.appointment/)
+  assert.match(wxml, /article\.careGuidance\.urgent/)
+  assert.match(wxml, /article\.doctorQuestions/)
+  assert.match(wxml, /src="\{\{article\.illustration\.src\}\}"/)
+  assert.match(getAwarenessArticleById('daily-changes').illustration.src, /^\/subpackages\/breast-awareness\/assets\/illustrations\/[a-z0-9-]+\.jpg$/)
   assert.match(wxml, /source\.institution/)
   assert.match(wxml, /source\.title/)
   assert.match(wxml, /source\.year/)
 })
 
-test('awareness discovery controls render dynamic keywords and stable navigation targets', () => {
+test('awareness discovery controls render dynamic keywords without in-home section anchors', () => {
   const wxml = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/home/home.wxml'), 'utf8')
-  const wxss = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/home/home.wxss'), 'utf8')
 
   assert.match(wxml, /bindtap="onNextKeywordBatch"/)
   assert.match(wxml, />换一批</)
   assert.match(wxml, /wx:for="\{\{visibleKeywords\}\}"/)
   assert.match(wxml, /data-keyword-id="\{\{item\.id\}\}"/)
-  assert.match(wxml, /id="awareness-article-\{\{item\.id\}\}"/)
-  assert.match(wxml, /id="awareness-section-\{\{item\.id\}\}-\{\{sectionIndex\}\}"/)
-  assert.match(wxml, /awareness--reduced-motion/)
-  assert.match(wxss, /\.awareness--reduced-motion \.awareness__target--a/)
-  assert.match(wxss, /animation:none/)
-  assert.match(wxss, /transform:none/)
-  assert.match(wxss, /@media \(prefers-reduced-motion: reduce\)/)
+  assert.doesNotMatch(wxml, /awareness-section-/)
+})
+
+test('article page validates ids before lookup, rejects unknown ids and scrolls only to an existing section', () => {
+  assert.equal(typeof articlePage.createAwarenessArticleDefinition, 'function')
+  const lookedUp = []
+  const scrolls = []
+  const article = { id: 'one', title: '文章', sections: [{ title: '第一节' }] }
+  const definition = articlePage.createAwarenessArticleDefinition({
+    getArticleById(id) { lookedUp.push(id); return id === 'one' ? article : null },
+    wxApi: { pageScrollTo(options) { scrolls.push(options) } }
+  })
+  const page = { data: structuredClone(definition.data), setData(patch, done) { Object.assign(this.data, patch); if (done) done() } }
+
+  definition.onLoad.call(page, { id: '../unsafe', section: '0' })
+  assert.deepEqual(lookedUp, [])
+  assert.equal(page.data.viewState, 'error')
+  assert.equal(page.data.article, null)
+
+  definition.onLoad.call(page, { id: 'missing' })
+  assert.deepEqual(lookedUp, ['missing'])
+  assert.equal(page.data.viewState, 'error')
+  assert.equal(page.data.article, null)
+
+  definition.onLoad.call(page, { id: 'one', section: '0' })
+  assert.equal(page.data.viewState, 'ready')
+  assert.equal(page.data.article.id, 'one')
+  assert.deepEqual(scrolls, [{ selector: '#awareness-section-0', duration: 320 }])
+})
+
+test('article page ignores malformed, negative and missing section targets without hiding valid content', () => {
+  assert.equal(typeof articlePage.createAwarenessArticleDefinition, 'function')
+  const scrolls = []
+  const definition = articlePage.createAwarenessArticleDefinition({
+    getArticleById: () => ({ id: 'one', sections: [{}] }),
+    wxApi: { pageScrollTo(options) { scrolls.push(options) } }
+  })
+  for (const section of ['-1', '1.5', '01', '1']) {
+    const page = { data: structuredClone(definition.data), setData(patch, done) { Object.assign(this.data, patch); if (done) done() } }
+    definition.onLoad.call(page, { id: 'one', section })
+    assert.equal(page.data.viewState, 'ready')
+  }
+  assert.deepEqual(scrolls, [])
+})
+
+test('article errors offer a safe return to daily awareness', () => {
+  assert.equal(typeof articlePage.createAwarenessArticleDefinition, 'function')
+  const routes = []
+  const definition = articlePage.createAwarenessArticleDefinition({
+    getArticleById: () => null,
+    wxApi: { redirectTo: ({ url }) => routes.push(url) }
+  })
+  definition.onReturnHome.call({})
+  assert.deepEqual(routes, ['/subpackages/breast-awareness/pages/home/home'])
+  const filename = path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/article/article.wxml')
+  assert.equal(fs.existsSync(filename), true)
+  const wxml = fs.existsSync(filename) ? fs.readFileSync(filename, 'utf8') : ''
+  assert.match(wxml, /返回日常关注/)
+})
+
+test('profile page loads and saves discussion-only details without entering pet context', async () => {
+  assert.equal(typeof profilePage.createAwarenessProfileDefinition, 'function')
+  const saves = []
+  const journeyRepository = {
+    getAwarenessProfile: async () => ({ ok: true, data: profile() }),
+    saveAwarenessProfile: async (input) => {
+      saves.push(structuredClone(input))
+      return { ok: true, data: { ...profile(), ...input, updatedAt: 2 } }
+    }
+  }
+  const definition = profilePage.createAwarenessProfileDefinition({ journeyRepository, wxApi: {} })
+  const page = { data: structuredClone(definition.data), setData(patch) { Object.assign(this.data, patch) } }
+
+  await definition.onLoad.call(page)
+  definition.onAgeChange.call(page, { detail: { value: '2' } })
+  await definition.onSaveProfile.call(page)
+
+  assert.equal(page.data.viewState, 'ready')
+  assert.deepEqual(saves, [{ ageBand: '40-49', familyHistory: profile().familyHistory }])
+  assert.equal(page.data.discussionChecklist.some((item) => /风险等级|低风险|高风险|诊断/.test(item)), false)
+  const sourceFile = path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/profile/profile.js')
+  assert.equal(fs.existsSync(sourceFile), true)
+  const source = fs.existsSync(sourceFile) ? fs.readFileSync(sourceFile, 'utf8') : ''
+  assert.doesNotMatch(source, /petRepository|getPetRepository|pet-avatar|companion/i)
+})
+
+test('awareness home opens the independent profile page', () => {
+  const routes = []
+  const definition = createBreastAwarenessPageDefinition({ navigateTo: ({ url }) => routes.push(url) })
+  definition.onOpenProfile.call({ data: { isReadOnly: false } })
+  assert.deepEqual(routes, ['/subpackages/breast-awareness/pages/profile/profile'])
 })
 
 test('awareness journey switch copy omits the redundant original-stage wording', () => {

@@ -1,0 +1,62 @@
+<view class="awareness-article {{fontSizeClass}}">
+  <view class="awareness-article__toolbar">
+    <font-size-control value="{{fontSizeLevel}}" bind:change="onGlobalFontSizeChange" />
+  </view>
+  <view wx:if="{{viewState === 'loading'}}" class="awareness-article__state" role="status">正在打开资料…</view>
+  <view wx:elif="{{viewState === 'error'}}" class="awareness-article__error" role="alert">
+    <text class="awareness-article__error-title">这篇资料暂时无法打开</text>
+    <text class="awareness-article__error-copy">{{errorMessage}}</text>
+    <button class="awareness-article__return ui-action-button" bindtap="onReturnHome">返回日常关注</button>
+  </view>
+  <view wx:else class="awareness-article__content">
+    <view class="awareness-article__hero">
+      <text class="awareness-article__category">{{article.category}} · {{article.readMinutes}} 分钟阅读</text>
+      <text class="awareness-article__title">{{article.title}}</text>
+      <text class="awareness-article__summary">{{article.summary}}</text>
+    </view>
+
+    <view class="awareness-article__layer awareness-article__layer--minute">
+      <text class="awareness-article__heading">一分钟了解</text>
+      <text wx:for="{{article.oneMinute}}" wx:key="*this" class="awareness-article__point">• {{item}}</text>
+    </view>
+
+    <view class="awareness-article__layer">
+      <text class="awareness-article__heading">详细说明</text>
+      <view wx:for="{{article.sections}}" wx:for-item="section" wx:for-index="sectionIndex" wx:key="title" id="awareness-section-{{sectionIndex}}" class="awareness-article__section">
+        <text class="awareness-article__section-title">{{section.title}}</text>
+        <text wx:for="{{section.paragraphs}}" wx:for-item="paragraph" wx:key="*this" class="awareness-article__paragraph">{{paragraph}}</text>
+        <text wx:for="{{section.bullets}}" wx:for-item="bullet" wx:key="*this" class="awareness-article__point">• {{bullet}}</text>
+      </view>
+    </view>
+
+    <view class="awareness-article__layer awareness-article__layer--observe">
+      <text class="awareness-article__heading">观察记录</text>
+      <text wx:for="{{article.observeAndRecord}}" wx:key="*this" class="awareness-article__point">• {{item}}</text>
+    </view>
+
+    <view class="awareness-article__layer awareness-article__layer--care">
+      <text class="awareness-article__heading">预约就诊</text>
+      <text wx:for="{{article.careGuidance.appointment}}" wx:key="*this" class="awareness-article__point">• {{item}}</text>
+      <text class="awareness-article__subheading">及时就医</text>
+      <text wx:for="{{article.careGuidance.urgent}}" wx:key="*this" class="awareness-article__point">• {{item}}</text>
+    </view>
+
+    <view class="awareness-article__layer awareness-article__layer--question">
+      <text class="awareness-article__heading">可以和医生讨论</text>
+      <text wx:for="{{article.doctorQuestions}}" wx:key="*this" class="awareness-article__question">“{{item}}”</text>
+    </view>
+
+    <image class="awareness__article-illustration" src="{{article.illustration.src}}" mode="widthFix" alt="{{article.illustration.alt}}" />
+    <text class="awareness-article__alt">{{article.illustration.alt}}</text>
+    <text class="awareness-article__caption">{{article.illustration.caption}}</text>
+
+    <view class="awareness-article__layer awareness-article__sources">
+      <text class="awareness-article__heading">公开来源与延伸阅读</text>
+      <view wx:for="{{article.sources}}" wx:for-item="source" wx:key="sourceId" class="awareness__article-source">
+        <text class="awareness-article__source-title">{{source.institution}} · {{source.title}}（{{source.year}}）</text>
+        <text class="awareness-article__source-url">{{source.url}}</text>
+      </view>
+    </view>
+    <text class="awareness__article-disclaimer">{{article.disclaimer}}</text>
+  </view>
+</view>

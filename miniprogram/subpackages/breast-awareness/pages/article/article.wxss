@@ -1,0 +1,24 @@
+.awareness-article{min-height:100vh;padding:28rpx 32rpx 80rpx;box-sizing:border-box;background:linear-gradient(180deg,#fbf7ef,#f3eef6);color:#423b36}
+.awareness-article__toolbar{display:flex;justify-content:flex-end;margin-bottom:24rpx}
+.awareness-article__state,.awareness-article__error{min-height:60vh;padding:96rpx 28rpx;text-align:center}
+.awareness-article__error{box-sizing:border-box;border:1rpx solid #e4dce8;border-radius:28rpx;background:#fffdf9}
+.awareness-article__error-title,.awareness-article__error-copy,.awareness-article__category,.awareness-article__title,.awareness-article__summary,.awareness-article__heading,.awareness-article__subheading,.awareness-article__point,.awareness-article__section-title,.awareness-article__paragraph,.awareness-article__question,.awareness-article__alt,.awareness-article__caption,.awareness-article__source-title,.awareness-article__source-url,.awareness__article-disclaimer{display:block}
+.awareness-article__error-title{font-size:var(--font-31);font-weight:600}
+.awareness-article__error-copy{margin-top:18rpx;color:#756c66;font-size:var(--font-25);line-height:1.7}
+.awareness-article__return{margin-top:28rpx;border-radius:22rpx;background:#8d82b5;color:#fff;font-size:var(--font-27)}
+.awareness-article__hero,.awareness-article__layer{margin-bottom:24rpx;padding:30rpx;border:1rpx solid #e4dbd0;border-radius:28rpx;background:#fffdf9}
+.awareness-article__category{color:#81758f;font-size:var(--font-22)}
+.awareness-article__title{margin-top:14rpx;font-family:Georgia,"Songti SC",serif;font-size:var(--font-42);font-weight:600;line-height:1.35}
+.awareness-article__summary{margin-top:18rpx;color:#706761;font-size:var(--font-26);line-height:1.75}
+.awareness-article__layer--minute{background:#f3f5ed}.awareness-article__layer--observe{background:#f7f1e8}.awareness-article__layer--care{background:#f8f2ef}.awareness-article__layer--question{background:#f4eff8}
+.awareness-article__heading{font-size:var(--font-29);font-weight:600;line-height:1.45}
+.awareness-article__subheading{margin-top:24rpx;color:#815f58;font-size:var(--font-26);font-weight:600}
+.awareness-article__point,.awareness-article__question{margin-top:14rpx;color:#5e5650;font-size:var(--font-24);line-height:1.75}
+.awareness-article__section{margin-top:20rpx;padding:22rpx;border:1rpx solid #ebe2d9;border-radius:20rpx;background:#fffefa;scroll-margin-top:24rpx}
+.awareness-article__section-title{font-size:var(--font-26);font-weight:600;line-height:1.5}
+.awareness-article__paragraph{margin-top:14rpx;color:#5e5650;font-size:var(--font-24);line-height:1.8}
+.awareness-article__question{color:#675d70}
+.awareness__article-illustration{display:block;width:100%;margin-top:4rpx;border:1rpx solid #eee5d9;border-radius:22rpx;background:#f8f4ed}
+.awareness-article__alt,.awareness-article__caption{margin-top:10rpx;color:#756c66;font-size:var(--font-21);line-height:1.55}.awareness-article__caption{color:#81758f}
+.awareness__article-source{margin-top:18rpx}.awareness-article__source-title{font-size:var(--font-23);line-height:1.6}.awareness-article__source-url{margin-top:6rpx;color:#81758f;font-size:var(--font-20);line-height:1.5;word-break:break-all}
+.awareness__article-disclaimer{margin-top:24rpx;padding:24rpx;border-radius:20rpx;background:#eee8f2;color:#6f6578;font-size:var(--font-22);line-height:1.7}

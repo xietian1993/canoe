@@ -30,7 +30,12 @@ test('every registered page receives the global font-size preference and root cl
   const appConfig = JSON.parse(fs.readFileSync(path.join(MINIPROGRAM_ROOT, 'app.json'), 'utf8'))
   const registeredPages = registeredPageRoutes(appConfig)
 
-  assert.equal(registeredPages.length, 31)
+  assert.equal(registeredPages.length, 33)
+  assert.deepEqual(registeredPages.slice(-7, -4), [
+    'subpackages/breast-awareness/pages/home/home',
+    'subpackages/breast-awareness/pages/article/article',
+    'subpackages/breast-awareness/pages/profile/profile'
+  ])
   assert.deepEqual(registeredPages.slice(-4), [
     'subpackages/wellness/pages/record/record',
     'subpackages/wellness/pages/trends/trends',

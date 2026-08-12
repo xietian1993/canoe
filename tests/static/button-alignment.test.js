@@ -73,6 +73,8 @@ const treatmentContentButtons = new Set([
 ])
 const awarenessAndScienceFiles = [
   'miniprogram/subpackages/breast-awareness/pages/home/home.wxml',
+  'miniprogram/subpackages/breast-awareness/pages/article/article.wxml',
+  'miniprogram/subpackages/breast-awareness/pages/profile/profile.wxml',
   'miniprogram/subpackages/science-check-waiting/pages/article/article.wxml',
   'miniprogram/subpackages/science-diagnosis-understanding/pages/article/article.wxml',
   'miniprogram/subpackages/science-treatment-planning/pages/article/article.wxml',

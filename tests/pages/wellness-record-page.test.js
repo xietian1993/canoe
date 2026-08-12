@@ -152,7 +152,9 @@ test('record page defines wrap-safe action wiring and both branches of the 3×2 
   assert.doesNotMatch(style, /\.wellness-record__(?:actions|secondary|save)[^}]*position:(?:absolute|fixed)/s)
 
   for (const level of ['standard', 'large', 'extra-large']) {
-    const definition = withFontSizePreference(createWellnessRecordPageDefinition())
+    const definition = withFontSizePreference(createWellnessRecordPageDefinition(), {
+      getWxApi: () => ({ getStorageSync: () => 'standard', setStorageSync() {} })
+    })
     const page = pageFor(definition)
     definition.onGlobalFontSizeChange.call(page, { detail: { level } })
     assert.equal(page.data.fontSizeClass, `font-size--${level}`)

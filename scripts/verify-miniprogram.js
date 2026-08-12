@@ -50,7 +50,7 @@ const EXPECTED_SUBPACKAGES = [
   { root: 'subpackages/science-radio-chemo-adjuvant', pages: ['pages/article/article'] },
   { root: 'subpackages/science-long-term-recovery', pages: ['pages/article/article'] },
   { root: 'subpackages/science-follow-up-life', pages: ['pages/article/article'] },
-  { root: 'subpackages/breast-awareness', pages: ['pages/home/home'] },
+  { root: 'subpackages/breast-awareness', pages: ['pages/home/home', 'pages/article/article', 'pages/profile/profile'] },
   {
     root: 'subpackages/wellness',
     pages: ['pages/record/record', 'pages/trends/trends', 'pages/reminders/reminders', 'pages/center/center']

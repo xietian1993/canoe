@@ -21,6 +21,17 @@ function createWellnessRemindersPageDefinition(options = {}) {
 
 function successful(data) { return { ok: true, data } }
 
+function persistFontSize(definition, page, level) {
+  const previousWx = global.wx
+  global.wx = { getStorageSync: () => 'standard', setStorageSync() {} }
+  try {
+    return definition.onGlobalFontSizeChange.call(page, { detail: { level } })
+  } finally {
+    if (previousWx === undefined) delete global.wx
+    else global.wx = previousWx
+  }
+}
+
 function preferences(overrides = {}) {
   return {
     schemaVersion: 1,
@@ -669,7 +680,7 @@ test('reminder page defines wrap-safe action wiring and both branches of the 3×
         now: () => NOW
       })
       const page = await loadPage(definition)
-      definition.onGlobalFontSizeChange.call(page, { detail: { level } })
+      persistFontSize(definition, page, level)
 
       assert.equal(page.data.fontSizeClass, `font-size--${level}`)
       assert.equal(page.data.viewState, 'ready')

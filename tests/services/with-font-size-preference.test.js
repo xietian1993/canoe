@@ -73,7 +73,7 @@ test('changes every live page immediately and persists the validated level', () 
   assert.equal(writes[0][1], 'extra-large')
 })
 
-test('keeps the immediate choice and shows one warm notice when persistence fails', () => {
+test('keeps the last confirmed choice on every live page and shows one warm notice when persistence fails', () => {
   const notices = []
   const stack = []
   const definition = withFontSizePreference({}, {
@@ -85,7 +85,8 @@ test('keeps the immediate choice and shows one warm notice when persistence fail
   stack.push(page)
   const result = definition.onGlobalFontSizeChange.call(page, { detail: { level: 'large' } })
   assert.equal(result.ok, false)
-  assert.equal(page.data.fontSizeLevel, 'large')
+  assert.equal(page.data.fontSizeLevel, 'standard')
+  assert.equal(page.data.fontSizeClass, 'font-size--standard')
   assert.equal(notices.length, 1)
   assert.match(notices[0].title, /暂时没有保存/)
 })

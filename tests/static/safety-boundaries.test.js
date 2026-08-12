@@ -680,7 +680,7 @@ test('verifier CLI prints deterministic handoff counts and pass result', () => {
   assert.equal(run.status, 0, run.stderr)
   const assetCounts = [...run.stdout.matchAll(/^assets=(\d+)$/gm)]
   assert.match(run.stdout, /^pages=\d+$/m)
-  assert.match(run.stdout, /^pages=31$/m)
+  assert.match(run.stdout, /^pages=33$/m)
   assert.match(run.stdout, /^components=\d+$/m)
   assert.equal(assetCounts.length, 1, 'expected exactly one deterministic assets handoff count')
   assert.equal(Number(assetCounts[0][1]), verifyVisualAssets(projectRoot).assets.length)
