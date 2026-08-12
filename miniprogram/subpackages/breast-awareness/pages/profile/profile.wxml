@@ -3,11 +3,12 @@
     <font-size-control value="{{fontSizeLevel}}" bind:change="onGlobalFontSizeChange" />
   </view>
   <view wx:if="{{viewState === 'loading'}}" class="awareness-profile__state" role="status">正在读取讨论资料…</view>
+  <view wx:elif="{{viewState === 'redirecting'}}" class="awareness-profile__state" role="status">正在返回本机隐私确认…</view>
   <view wx:elif="{{viewState === 'error'}}" class="awareness-profile__state" role="alert">
     <text class="awareness-profile__error">{{errorMessage}}</text>
     <button class="awareness-profile__retry ui-action-button" bindtap="onRetry">重新加载</button>
   </view>
-  <block wx:else>
+  <block wx:elif="{{viewState === 'ready'}}">
     <view class="awareness-profile__hero">
       <text class="awareness-profile__eyebrow">给医生讨论的资料</text>
       <text class="awareness-profile__title">把想问的事先整理好</text>

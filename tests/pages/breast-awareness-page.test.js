@@ -290,6 +290,8 @@ test('profile page loads and saves discussion-only details without entering pet 
   assert.equal(typeof profilePage.createAwarenessProfileDefinition, 'function')
   const saves = []
   const journeyRepository = {
+    getProfile: async () => ({ ok: true, data: { consent } }),
+    getExperienceMode: async () => ({ ok: true, data: 'awareness' }),
     getAwarenessProfile: async () => ({ ok: true, data: profile() }),
     saveAwarenessProfile: async (input) => {
       saves.push(structuredClone(input))
@@ -310,6 +312,151 @@ test('profile page loads and saves discussion-only details without entering pet 
   assert.equal(fs.existsSync(sourceFile), true)
   const source = fs.existsSync(sourceFile) ? fs.readFileSync(sourceFile, 'utf8') : ''
   assert.doesNotMatch(source, /petRepository|getPetRepository|pet-avatar|companion/i)
+})
+
+test('direct profile routing sends missing consent to onboarding without reading awareness details', async () => {
+  let awarenessReads = 0
+  const routes = []
+  const definition = profilePage.createAwarenessProfileDefinition({
+    journeyRepository: {
+      getProfile: async () => ({ ok: true, data: { consent: null } }),
+      getExperienceMode: async () => ({ ok: true, data: 'awareness' }),
+      getAwarenessProfile: async () => { awarenessReads += 1; return { ok: true, data: profile() } }
+    },
+    wxApi: { reLaunch: ({ url }) => routes.push(url) }
+  })
+  const page = { data: structuredClone(definition.data), setData(patch) { Object.assign(this.data, patch) } }
+
+  const result = await definition.onLoad.call(page, {})
+
+  assert.equal(result.ok, false)
+  assert.equal(awarenessReads, 0)
+  assert.equal(page.data.viewState, 'redirecting')
+  assert.deepEqual(routes, ['/pages/onboarding/onboarding'])
+})
+
+test('direct profile routing derives care-journey read-only state from the repository without trusting preview', async () => {
+  let saves = 0
+  const definition = profilePage.createAwarenessProfileDefinition({
+    journeyRepository: {
+      getProfile: async () => ({ ok: true, data: { consent } }),
+      getExperienceMode: async () => ({ ok: true, data: 'care-journey' }),
+      getAwarenessProfile: async () => ({ ok: true, data: profile() }),
+      saveAwarenessProfile: async () => { saves += 1; return { ok: true, data: profile() } }
+    },
+    wxApi: {}
+  })
+  const page = { data: structuredClone(definition.data), setData(patch) { Object.assign(this.data, patch) } }
+
+  await definition.onLoad.call(page, {})
+  definition.onAgeChange.call(page, { detail: { value: '2' } })
+  const result = await definition.onSaveProfile.call(page)
+
+  assert.equal(page.data.viewState, 'ready')
+  assert.equal(page.data.isReadOnly, true)
+  assert.equal(page.data.awarenessProfile.ageBand, '30-39')
+  assert.equal(result.ok, false)
+  assert.equal(saves, 0)
+})
+
+test('profile mode read failures and malformed values show a retryable error without reading details', async () => {
+  for (const modeResult of [
+    { ok: false, error: { code: 'STORAGE_READ_FAILED', message: 'read failed' } },
+    { ok: true, data: '' },
+    { ok: true, data: 'unexpected-mode' }
+  ]) {
+    let awarenessReads = 0
+    const definition = profilePage.createAwarenessProfileDefinition({
+      journeyRepository: {
+        getProfile: async () => ({ ok: true, data: { consent } }),
+        getExperienceMode: async () => modeResult,
+        getAwarenessProfile: async () => { awarenessReads += 1; return { ok: true, data: profile() } }
+      },
+      wxApi: {}
+    })
+    const page = { data: structuredClone(definition.data), setData(patch) { Object.assign(this.data, patch) } }
+
+    const result = await definition.onLoad.call(page, {})
+
+    assert.equal(result.ok, false)
+    assert.equal(awarenessReads, 0)
+    assert.equal(page.data.viewState, 'error')
+    assert.match(page.data.errorMessage, /使用方向/)
+  }
+})
+
+test('preview can force valid awareness mode read-only but can never grant edit access', async () => {
+  let saves = 0
+  const definition = profilePage.createAwarenessProfileDefinition({
+    journeyRepository: {
+      getProfile: async () => ({ ok: true, data: { consent } }),
+      getExperienceMode: async () => ({ ok: true, data: 'awareness' }),
+      getAwarenessProfile: async () => ({ ok: true, data: profile() }),
+      saveAwarenessProfile: async () => { saves += 1; return { ok: true, data: profile() } }
+    },
+    wxApi: {}
+  })
+  const page = { data: structuredClone(definition.data), setData(patch) { Object.assign(this.data, patch) } }
+
+  await definition.onLoad.call(page, { preview: '1' })
+  const result = await definition.onSaveProfile.call(page)
+
+  assert.equal(page.data.isReadOnly, true)
+  assert.equal(result.ok, false)
+  assert.equal(saves, 0)
+})
+
+test('profile save rechecks mode and blocks a change to care-journey without mutating the loaded profile', async () => {
+  let mode = 'awareness'
+  let saves = 0
+  const definition = profilePage.createAwarenessProfileDefinition({
+    journeyRepository: {
+      getProfile: async () => ({ ok: true, data: { consent } }),
+      getExperienceMode: async () => ({ ok: true, data: mode }),
+      getAwarenessProfile: async () => ({ ok: true, data: profile() }),
+      saveAwarenessProfile: async () => { saves += 1; return { ok: true, data: profile() } }
+    },
+    wxApi: {}
+  })
+  const page = { data: structuredClone(definition.data), setData(patch) { Object.assign(this.data, patch) } }
+
+  await definition.onLoad.call(page, {})
+  const before = structuredClone(page.data.awarenessProfile)
+  mode = 'care-journey'
+  const result = await definition.onSaveProfile.call(page)
+
+  assert.equal(result.ok, false)
+  assert.equal(saves, 0)
+  assert.deepEqual(page.data.awarenessProfile, before)
+  assert.equal(page.data.isReadOnly, true)
+  assert.match(page.data.actionNotice, /不可修改|只读/)
+})
+
+test('profile save rechecks consent and redirects safely when consent changed after load', async () => {
+  let accepted = true
+  let saves = 0
+  const routes = []
+  const definition = profilePage.createAwarenessProfileDefinition({
+    journeyRepository: {
+      getProfile: async () => ({ ok: true, data: { consent: accepted ? consent : null } }),
+      getExperienceMode: async () => ({ ok: true, data: 'awareness' }),
+      getAwarenessProfile: async () => ({ ok: true, data: profile() }),
+      saveAwarenessProfile: async () => { saves += 1; return { ok: true, data: profile() } }
+    },
+    wxApi: { reLaunch: ({ url }) => routes.push(url) }
+  })
+  const page = { data: structuredClone(definition.data), setData(patch) { Object.assign(this.data, patch) } }
+
+  await definition.onLoad.call(page, {})
+  const before = structuredClone(page.data.awarenessProfile)
+  accepted = false
+  const result = await definition.onSaveProfile.call(page)
+
+  assert.equal(result.ok, false)
+  assert.equal(saves, 0)
+  assert.deepEqual(page.data.awarenessProfile, before)
+  assert.match(page.data.actionNotice, /隐私确认/)
+  assert.deepEqual(routes, ['/pages/onboarding/onboarding'])
 })
 
 test('awareness home opens the independent profile page', () => {

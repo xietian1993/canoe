@@ -1,9 +1,14 @@
 const { withFontSizePreference } = require('../../../../services/with-font-size-preference')
 const { getJourneyRepository } = require('../../../../repositories/journey-repository')
+const { isAcceptedConsent } = require('../../../../domain/consent')
 const {
+  EXPERIENCE_MODES,
   buildAwarenessDiscussionChecklist,
-  createDefaultAwarenessProfile
+  createDefaultAwarenessProfile,
+  normalizeExperienceMode
 } = require('../../../../domain/breast-awareness')
+
+const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
 
 const AGE_OPTIONS = Object.freeze([
   { value: 'under-30', label: '30 岁以下' },
@@ -32,7 +37,8 @@ const FAMILY_OPTIONS = Object.freeze({
   ])
 })
 
-function failure(message) { return { ok: false, error: { message } } }
+function success(data) { return { ok: true, data } }
+function failure(message, extra = {}) { return { ok: false, error: { message }, ...extra } }
 function optionLabel(options, value) { return (options.find((item) => item.value === value) || {}).label || '暂不说明' }
 function safeProfile(profile) {
   return profile && typeof profile === 'object' && profile.familyHistory && typeof profile.familyHistory === 'object'
@@ -59,7 +65,47 @@ async function invoke(repository, method, args, message) {
 
 function createAwarenessProfileDefinition(options = {}) {
   const journeyRepository = options.journeyRepository || getJourneyRepository()
+  const wxApi = options.wxApi || (typeof wx === 'undefined' ? null : wx)
   const initialProfile = createDefaultAwarenessProfile(0)
+
+  function redirectToOnboarding() {
+    try {
+      if (wxApi && typeof wxApi.reLaunch === 'function') wxApi.reLaunch({ url: ONBOARDING_ROUTE })
+    } catch {}
+  }
+
+  async function authorize(preview) {
+    const profileReadError = '暂时没能确认本机隐私状态，请重新加载。'
+    const profileResult = await invoke(
+      journeyRepository,
+      'getProfile',
+      [],
+      profileReadError
+    )
+    if (!profileResult.ok) return failure(profileReadError)
+    if (!isAcceptedConsent(profileResult.data && profileResult.data.consent)) {
+      redirectToOnboarding()
+      return failure('请先完成本机隐私确认，再查看日常关注资料。', { redirectToOnboarding: true })
+    }
+    const modeReadError = '暂时没能读取使用方向，请重新加载。'
+    const modeResult = await invoke(
+      journeyRepository,
+      'getExperienceMode',
+      [],
+      modeReadError
+    )
+    if (!modeResult.ok) return failure(modeReadError)
+    if (!EXPERIENCE_MODES.includes(modeResult.data)) {
+      return failure('使用方向资料不正确，请重新加载。')
+    }
+    const normalizedMode = normalizeExperienceMode(modeResult.data)
+    if (!normalizedMode.ok) return failure('使用方向资料不正确，请重新加载。')
+    return success({
+      mode: normalizedMode.data,
+      isReadOnly: preview || normalizedMode.data === 'care-journey'
+    })
+  }
+
   const definition = {
     data: {
       viewState: 'loading', errorMessage: '', actionNotice: '', isReadOnly: false,
@@ -68,11 +114,20 @@ function createAwarenessProfileDefinition(options = {}) {
       ageOptions: AGE_OPTIONS, familyOptions: FAMILY_OPTIONS
     },
     onLoad(query = {}) {
-      this.setData({ isReadOnly: query.preview === '1' })
+      this._awarenessProfilePreview = query.preview === '1'
+      this.setData({ isReadOnly: this._awarenessProfilePreview })
       return definition.loadProfile.call(this)
     },
     async loadProfile() {
       this.setData({ viewState: 'loading', errorMessage: '', actionNotice: '' })
+      const authorization = await authorize(this._awarenessProfilePreview === true)
+      if (!authorization.ok) {
+        this.setData({
+          viewState: authorization.redirectToOnboarding ? 'redirecting' : 'error',
+          errorMessage: authorization.error.message
+        })
+        return authorization
+      }
       const result = await invoke(journeyRepository, 'getAwarenessProfile', [], '暂时没能读取日常关注资料，请重新加载。')
       if (!result.ok) {
         this.setData({ viewState: 'error', errorMessage: result.error.message })
@@ -80,7 +135,8 @@ function createAwarenessProfileDefinition(options = {}) {
       }
       const awarenessProfile = safeProfile(result.data)
       this.setData({
-        viewState: 'ready', awarenessProfile, profileLabels: profileLabels(awarenessProfile),
+        viewState: 'ready', isReadOnly: authorization.data.isReadOnly,
+        awarenessProfile, profileLabels: profileLabels(awarenessProfile),
         discussionChecklist: buildAwarenessDiscussionChecklist(awarenessProfile)
       })
       return result
@@ -112,8 +168,18 @@ function createAwarenessProfileDefinition(options = {}) {
       })
     },
     async onSaveProfile() {
-      if (this.data.isReadOnly || this.data.isSavingProfile) return failure('当前资料不可修改。')
+      if (this.data.isSavingProfile) return failure('正在保存资料。')
       this.setData({ isSavingProfile: true, actionNotice: '' })
+      const authorization = await authorize(this._awarenessProfilePreview === true)
+      if (!authorization.ok) {
+        this.setData({ isSavingProfile: false, actionNotice: authorization.error.message })
+        return authorization
+      }
+      if (authorization.data.isReadOnly) {
+        const readOnly = failure('当前资料为只读，不可修改。')
+        this.setData({ isSavingProfile: false, isReadOnly: true, actionNotice: readOnly.error.message })
+        return readOnly
+      }
       const profile = this.data.awarenessProfile
       const result = await invoke(
         journeyRepository,
