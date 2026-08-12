@@ -28,6 +28,7 @@ function createMemoryStorage(initial = {}, behavior = {}) {
     set(key, value) {
       if (behavior.failSet === key) throw new Error('write failed')
       values.set(key, value)
+      if (typeof behavior.onSet === 'function') behavior.onSet(key, value)
     },
     remove(key) {
       if (behavior.failRemove === key) throw new Error('remove failed')
@@ -393,6 +394,51 @@ test('malformed wellness envelopes fail calmly without changing retained pet pro
     assert.equal(result.ok, false)
     assert.equal(result.error.code, 'STORAGE_READ_FAILED')
     assert.deepEqual(storage.get(PET_STORAGE_KEYS.progress), retainedProgress)
+  }
+})
+
+test('malformed wellness is rejected before legacy progress migration can write', async () => {
+  const eventIds = [
+    'evt_20260801_legacy12345',
+    'evt_20260802_legacy12345',
+    'evt_20260803_legacy12345'
+  ]
+  const legacyProgressStores = [
+    {
+      schemaVersion: 1,
+      processedEventIds: eventIds,
+      createdAt: NOW,
+      updatedAt: NOW
+    },
+    {
+      schemaVersion: 1,
+      processedEventIds: eventIds,
+      level: 1,
+      createdAt: NOW,
+      updatedAt: NOW
+    }
+  ]
+
+  for (const legacyProgress of legacyProgressStores) {
+    let progressSetCount = 0
+    const originalBytes = JSON.stringify(legacyProgress)
+    const storage = createMemoryStorage({
+      [PET_STORAGE_KEYS.progress]: legacyProgress,
+      [WELLNESS_SLEEP_KEY]: { schemaVersion: 1, entries: 'malformed', updatedAt: NOW }
+    }, {
+      onSet(key) {
+        if (key === PET_STORAGE_KEYS.progress) progressSetCount += 1
+      }
+    })
+
+    const result = await createRepository(storage).syncPetProgress([
+      { eventId: 'evt_20260812_medical1234', eventType: 'treatment', deletedAt: null }
+    ])
+
+    assert.equal(result.ok, false)
+    assert.equal(result.error.code, 'STORAGE_READ_FAILED')
+    assert.equal(progressSetCount, 0)
+    assert.equal(JSON.stringify(storage.get(PET_STORAGE_KEYS.progress)), originalBytes)
   }
 })
 
