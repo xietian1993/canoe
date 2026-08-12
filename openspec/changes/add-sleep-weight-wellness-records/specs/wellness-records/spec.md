@@ -34,6 +34,10 @@ The system SHALL keep at most one weight record per valid device-local date, SHA
 - **WHEN** the user selects 斤, saves a weight, and later opens a date without a weight record or opens trends
 - **THEN** the record form restores 斤 and trend values display in 斤 while canonical stored weights remain kg
 
+#### Scenario: Viewing a historical record does not replace the preference
+- **WHEN** the cached preference is 斤, the user views an older kg record, and then switches to a date without a record on the same page
+- **THEN** the historical date displays kg while selected, the empty date restores 斤, and trends remain in 斤 unless the user actively changes or successfully saves a new preference
+
 #### Scenario: Unit update preserves concurrent reminder metadata
 - **WHEN** reminder metadata changes before a preferred-unit update is persisted
 - **THEN** the unit update fresh-reads and merges preferences, preserving the latest complete sleep and weight reminder objects
@@ -58,7 +62,7 @@ The system SHALL persist sleep sessions, weight records, and reminder preference
 - **THEN** the system removes and re-reads all three wellness storage keys and reports failure if any one remains
 
 ### Requirement: Stored local dates remain authoritative across device timezone changes
-The system SHALL derive `wakeDate` and `localDate` from the current device timezone only when creating a new record. When reading a version-1 record, the stored valid calendar date SHALL remain authoritative even if the same timestamps would project to another date in the reader's current timezone. Stored readers MUST still reject impossible calendar dates, invalid timestamps, invalid intervals or ranges, malformed identities, and invalid envelopes.
+The system SHALL derive `wakeDate` and `localDate` from the current device timezone only when creating a new record. When reading a version-1 record, the stored valid calendar date SHALL remain authoritative even if the same timestamps would project to another date in the reader's current timezone. Without consulting the reader's current timezone, `wakeDate`/`wakeAt` and `localDate`/`measuredAt` MUST also be a possible pair within the actual global civil offset bounds UTC-12 through UTC+14: for stored date D, the timestamp MUST be in the half-open interval from D's UTC midnight minus 14 hours through the next UTC midnight plus 12 hours. Stored readers MUST still reject impossible calendar dates, impossible stored-date/timestamp pairs, invalid timestamps, invalid intervals or ranges, malformed identities, and invalid envelopes. Wellness and private pet readers MUST apply the same shared pure relation check before pet progress can be written.
 
 #### Scenario: Another timezone reads valid version-1 records
 - **WHEN** a valid sleep session and weight record are created in one device timezone and later read in another timezone where their timestamps project to different local dates
@@ -67,6 +71,14 @@ The system SHALL derive `wakeDate` and `localDate` from the current device timez
 #### Scenario: Impossible stored date remains invalid
 - **WHEN** a version-1 sleep or weight entry contains `2026-02-30`
 - **THEN** wellness reads and pet reconciliation fail closed with a controlled storage-read error
+
+#### Scenario: Valid calendar date unrelated to its timestamp remains invalid
+- **WHEN** a version-1 sleep or weight entry pairs a 2026 timestamp with `2099-12-31` or another date that cannot exist at that instant under any offset from UTC-12 through UTC+14
+- **THEN** wellness reads and pet reconciliation fail closed before writing any pet progress
+
+#### Scenario: Extreme-zone and cross-timezone records remain valid
+- **WHEN** a stored date and timestamp are possible at the UTC-12 or UTC+14 boundary, or a Shanghai record is later read in LA or New York where the reader projects another local date
+- **THEN** the stored date remains authoritative and keeps its original date-level identity
 
 ### Requirement: Direct wellness routes enforce current local consent
 Before any record, trend, or reminder page reads or writes the wellness repository or synchronizes pet progress, the system MUST read the existing journey profile and validate the existing consent contract. Missing or withdrawn consent and journey-profile read failure MUST fail closed, MUST NOT access wellness or pet repositories, and MUST explicitly relaunch onboarding. Static share hooks MUST NOT bypass this boundary by reading local wellness state.
@@ -80,7 +92,7 @@ Before any record, trend, or reminder page reads or writes the wellness reposito
 - **THEN** it returns the neutral static sharing payload without reading journey, wellness, or pet data
 
 ### Requirement: Sleep drafts remain distinct from stored sessions
-The record page SHALL validate a proposed segment before adding it to a pending-draft collection and SHALL render stored and pending segments distinctly. Zero-length, future, over-24-hour, or overlapping proposals MUST NOT appear as stored. Removing a pending draft MUST be local-only. Editing a stored session MUST retain its stable `sessionId` and call the repository update operation. The page SHALL reload and aggregate only the selected `wakeDate`, SHALL refresh when that date changes, and SHALL retain failed pending drafts for an idempotent retry.
+The record page SHALL validate a proposed segment before adding it to a pending-draft collection and SHALL render stored and pending segments distinctly. Zero-length, future, over-24-hour, or overlapping proposals MUST NOT appear as stored. Removing a pending draft MUST be local-only. Editing a stored session MUST retain its stable `sessionId`, preserve the authoritative stored `wakeDate`, and call the repository update operation only when the edited interval remains on that same authoritative wake date. The first release MUST reject moving a persisted session to a different wake date before any repository update or growth registration, with guidance to delete and recreate it on the new date. The page SHALL reload and aggregate only the selected `wakeDate`, SHALL refresh when that date changes, and SHALL retain failed pending drafts for an idempotent retry.
 
 #### Scenario: Invalid proposal is never shown as saved
 - **WHEN** a proposed segment is zero-length or overlaps a stored or pending segment
@@ -93,6 +105,14 @@ The record page SHALL validate a proposed segment before adding it to a pending-
 #### Scenario: Stored session is edited by stable identity
 - **WHEN** the user selects a stored segment, changes its valid interval, and saves
 - **THEN** the page calls `updateSleepSession` with the same `sessionId`, refreshes the selected wake date, and recalculates the saved total
+
+#### Scenario: Cross-timezone no-op edit preserves the authoritative wake date
+- **WHEN** a stored session created under one timezone is opened and saved without changing its instant under another timezone
+- **THEN** the update keeps the original stored `wakeDate`, uses the same stable `sessionId` and growth event ID, and does not add a second date-level growth event
+
+#### Scenario: Persisted session cannot move to another wake date
+- **WHEN** an edit would move a stored session to a different wake date
+- **THEN** the page and controller reject it with delete-and-recreate guidance and make zero repository-update and zero growth-registration calls
 
 #### Scenario: Failed sleep save remains retryable
 - **WHEN** saving a valid pending segment fails or its result is uncertain

@@ -1,3 +1,5 @@
+const isPossibleStoredLocalDateForTimestamp = require('../../../domain/stored-local-date')
+
 const SLEEP_SESSION_FIELDS = Object.freeze([
   'schemaVersion', 'sessionId', 'sleepAt', 'wakeAt', 'wakeDate', 'createdAt', 'updatedAt'
 ])
@@ -151,6 +153,7 @@ function isStoredSleepSession(value) {
     && value.wakeAt - value.sleepAt <= MAX_SLEEP_DURATION_MS
     && value.wakeAt <= value.updatedAt
     && validateLocalDate(value.wakeDate)
+    && isPossibleStoredLocalDateForTimestamp(value.wakeDate, value.wakeAt)
     && isSafeTimestamp(value.createdAt)
     && isSafeTimestamp(value.updatedAt)
     && value.updatedAt >= value.createdAt
@@ -171,7 +174,9 @@ function isStoredWeightRecord(value) {
     && WEIGHT_UNITS.has(value.inputUnit)
     && isSafeTimestamp(value.createdAt)
     && isSafeTimestamp(value.updatedAt)
+    && value.measuredAt <= value.updatedAt
     && value.updatedAt >= value.createdAt
+    && isPossibleStoredLocalDateForTimestamp(value.localDate, value.measuredAt)
 }
 
 function summarizeSleepByWakeDate(sessions) {

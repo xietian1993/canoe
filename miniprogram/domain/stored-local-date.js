@@ -1,0 +1,1 @@
+module.exports=(e,t)=>{const[o,r,s]=e.split("-"),l=Date.UTC(o,r-1,s);return t>=l-504e5&&t<l+1296e5};

@@ -4,6 +4,7 @@ const {
   isStoredSleepSession,
   isStoredWeightRecord
 } = require('../domain/wellness-record')
+const isPossibleStoredLocalDateForTimestamp = require('../../../domain/stored-local-date')
 
 const WELLNESS_STORAGE_KEYS = Object.freeze({
   sleepSessions: 'canoe:v1:wellness-sleep-sessions',
@@ -235,8 +236,16 @@ function createLocalWellnessRepository(options = {}) {
         now: () => timestamp
       })
       if (!normalized.ok) return normalized
+      const storedWakeDate = store.data.entries[index].wakeDate
+      if (!isPossibleStoredLocalDateForTimestamp(storedWakeDate, normalized.data.wakeAt)) {
+        return failure(
+          'SLEEP_WAKE_DATE_CHANGE_NOT_ALLOWED',
+          '已保存的睡眠不能改到另一个起床日期；如需改日期，请删除后按新日期新增。'
+        )
+      }
       const updated = {
         ...normalized.data,
+        wakeDate: storedWakeDate,
         createdAt: store.data.entries[index].createdAt,
         updatedAt: timestamp
       }

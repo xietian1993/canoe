@@ -17,6 +17,7 @@ const WELLNESS_ERROR_MESSAGES = Object.freeze({
   SLEEP_DURATION_TOO_LONG: '单段睡眠不能超过24小时，请重新选择。',
   SLEEP_WAKE_IN_FUTURE: '起床时间不能晚于现在，请重新选择。',
   SLEEP_OVERLAPS: '这段睡眠与已有记录重叠，请调整入睡或起床时间后再保存。',
+  SLEEP_WAKE_DATE_CHANGE_NOT_ALLOWED: '已保存的睡眠不能改到另一个起床日期；如需改日期，请删除后按新日期新增。',
   INVALID_TIMESTAMP: '日期或时间无效，请重新选择。',
   INVALID_SESSION_ID: '这段睡眠暂时无法保存，请再试一次。',
   INVALID_WEIGHT_RECORD: '体重记录无效，请重新填写。',
@@ -176,13 +177,20 @@ function createWellnessRecordController(options = {}) {
       return { ...result, growthPending }
     },
 
-    async updateSleep({ sleepDate, sleepTime, wakeDate, wakeTime }, sessionId) {
+    async updateSleep({ sleepDate, sleepTime, wakeDate, wakeTime, authoritativeWakeDate }, sessionId) {
+      const existing = await invoke(wellnessRepository, 'getSleepSession', [sessionId], '没有找到这段睡眠记录，请重新加载。')
+      if (!existing.ok) return existing
+      const requestedWakeDate = authoritativeWakeDate || wakeDate
+      const existingLocalWakeDate = localDateTime(existing.data.wakeAt).localDate
+      if (requestedWakeDate !== existing.data.wakeDate || wakeDate !== existingLocalWakeDate) {
+        return normalizeResult({ ok: false, error: { code: 'SLEEP_WAKE_DATE_CHANGE_NOT_ALLOWED' } }, '')
+      }
       const sleepAt = localTimestamp(sleepDate, sleepTime)
       const wakeAt = localTimestamp(wakeDate, wakeTime)
       if (sleepAt === null || wakeAt === null) return failure('请通过日期和时间选择器补全这段睡眠。')
       const result = await invoke(wellnessRepository, 'updateSleepSession', [sessionId, { sleepAt, wakeAt }], '这段睡眠暂时没有更新，请再试一次。')
       if (!result.ok) return result
-      const growthPending = await registerGrowth(sleepGrowthEventId(result.data.wakeDate))
+      const growthPending = await registerGrowth(sleepGrowthEventId(existing.data.wakeDate))
       return { ...result, growthPending }
     },
 
@@ -278,6 +286,7 @@ function createWellnessRecordPageDefinition(options = {}) {
       savedSleepTotalLabel: '0小时0分钟',
       weightValue: '',
       weightUnit: 'kg',
+      preferredWeightUnit: 'kg',
       weightConvertedCopy: '',
       weightSaveLabel: '保存今天的体重',
       isSaving: false,
@@ -319,6 +328,7 @@ function createWellnessRecordPageDefinition(options = {}) {
         editingSessionId: '',
         weightValue: weight ? String(weight.inputUnit === 'jin' ? weight.valueKg * 2 : weight.valueKg) : '',
         weightUnit: weight?.inputUnit || result.data.preferredWeightUnit,
+        preferredWeightUnit: result.data.preferredWeightUnit,
         weightConvertedCopy: weight ? convertedWeightCopy(weight.inputUnit === 'jin' ? weight.valueKg * 2 : weight.valueKg, weight.inputUnit) : '',
         weightSaveLabel: weight ? '更新今天的体重' : '保存今天的体重',
         growthPending: result.data.growthPending
@@ -333,6 +343,12 @@ function createWellnessRecordPageDefinition(options = {}) {
     async onWakeDateChange(event) {
       const value = event?.detail?.value
       if (!DATE_PATTERN.test(value) || value > this.data.today) return
+      if (this.data.editingSessionId && value !== this._editingLocalWakeDate) {
+        const result = normalizeResult({ ok: false, error: { code: 'SLEEP_WAKE_DATE_CHANGE_NOT_ALLOWED' } }, '')
+        this.setData({ inlineError: result.error.message })
+        return result
+      }
+      if (this.data.editingSessionId) return success(null)
       this.setData({ wakeDate: value, editingSessionId: '', inlineError: '' })
       const consent = await requireConsent()
       if (!consent.ok) return consent
@@ -358,7 +374,7 @@ function createWellnessRecordPageDefinition(options = {}) {
       }
       const record = result.ok ? result.data : null
       const weightValue = record ? String(record.inputUnit === 'jin' ? record.valueKg * 2 : record.valueKg) : ''
-      const weightUnit = record?.inputUnit || this.data.weightUnit
+      const weightUnit = record?.inputUnit || this.data.preferredWeightUnit
       this.setData({
         selectedDate: value,
         weightValue,
@@ -380,6 +396,7 @@ function createWellnessRecordPageDefinition(options = {}) {
       const result = await invoke(getWellness(), 'updatePreferredWeightUnit', [weightUnit], '体重单位偏好没有保存成功，请再试一次。')
       this.setData({
         weightUnit,
+        preferredWeightUnit: result.ok ? weightUnit : this.data.preferredWeightUnit,
         weightConvertedCopy: convertedWeightCopy(this.data.weightValue, weightUnit),
         inlineError: result.ok ? '' : result.error.message
       })
@@ -411,6 +428,8 @@ function createWellnessRecordPageDefinition(options = {}) {
         wakeTime: wake.localTime,
         inlineError: ''
       })
+      this._editingLocalWakeDate = wake.localDate
+      this._editingStoredWakeDate = session.wakeDate
       refreshSleepView(this, session.wakeDate)
       return success(sessionPresentation(session))
     },
@@ -424,7 +443,8 @@ function createWellnessRecordPageDefinition(options = {}) {
           sleepDate: this.data.sleepDate,
           sleepTime: this.data.sleepTime,
           wakeDate: this.data.wakeDate,
-          wakeTime: this.data.wakeTime
+          wakeTime: this.data.wakeTime,
+          authoritativeWakeDate: this._editingStoredWakeDate
         }
 
         if (this.data.editingSessionId) {
@@ -448,6 +468,8 @@ function createWellnessRecordPageDefinition(options = {}) {
             growthPending: result.growthPending,
             inlineError: result.growthPending ? '睡眠已保存，宠物成长稍后会自动补齐。' : ''
           })
+          this._editingLocalWakeDate = ''
+          this._editingStoredWakeDate = ''
           refreshSleepView(this, result.data.wakeDate)
           return result
         }
@@ -517,6 +539,7 @@ function createWellnessRecordPageDefinition(options = {}) {
         this.setData({
           isSaving: false,
           weightSaveLabel: '更新今天的体重',
+          preferredWeightUnit: preference.ok ? this.data.weightUnit : this.data.preferredWeightUnit,
           growthPending: result.growthPending,
           inlineError: notices.join(' ')
         })

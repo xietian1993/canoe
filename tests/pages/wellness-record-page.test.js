@@ -29,7 +29,9 @@ function successful(data) {
 function fakeRepository(overrides = {}) {
   return {
     listSleepSessions: async () => successful([]),
+    getSleepSession: async () => ({ ok: false, error: { code: 'NOT_FOUND', message: '没有找到这段睡眠记录。' } }),
     createSleepSession: async (input, options) => successful({ ...input, sessionId: options.sessionId }),
+    updateSleepSession: async (sessionId, input) => successful({ ...input, sessionId }),
     deleteSleepSession: async () => successful(null),
     getWeightRecord: async () => ({ ok: false, error: { code: 'NOT_FOUND', message: '没有找到这天的体重记录。' } }),
     upsertWeightRecord: async (input) => successful({ ...input, recordId: 'wgt_20260812', valueKg: 60 }),
@@ -344,15 +346,30 @@ test('editing a persisted sleep segment updates its stable id and recomputes the
   )
   let createCalls = 0
   const updates = []
+  const registeredGrowthIds = []
+  const processedGrowthIds = new Set(['evt_wellness_sleep_20260812'])
   const repository = fakeRepository({
     listSleepSessions: async () => successful([overnight, nap]),
+    getSleepSession: async (sessionId) => successful([overnight, nap].find((session) => session.sessionId === sessionId)),
     createSleepSession: async () => { createCalls += 1; return successful(null) },
     updateSleepSession: async (sessionId, input) => {
       updates.push([sessionId, input])
       return successful({ ...overnight, ...input, sessionId, updatedAt: NOW + 1 })
     }
   })
-  const definition = createWellnessRecordPageDefinition({ getWellnessRepository: () => repository, now: () => NOW })
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => repository,
+    getPetRepository: () => ({
+      syncPetProgress: async () => successful({}),
+      registerPetRecord: async (eventId) => {
+        registeredGrowthIds.push(eventId)
+        const added = !processedGrowthIds.has(eventId)
+        processedGrowthIds.add(eventId)
+        return successful({ added })
+      }
+    }),
+    now: () => NOW
+  })
   const page = pageFor(definition)
   page._type = 'sleep'
   await definition.loadRecord.call(page)
@@ -368,6 +385,66 @@ test('editing a persisted sleep segment updates its stable id and recomputes the
   assert.equal(page.data.persistedSleepSegments.length, 2)
   assert.equal(page.data.savedSleepTotalLabel, '8小时0分钟')
   assert.equal(page.data.editingSessionId, '')
+  assert.deepEqual(registeredGrowthIds, ['evt_wellness_sleep_20260812'])
+  assert.deepEqual([...processedGrowthIds], ['evt_wellness_sleep_20260812'])
+})
+
+test('persisted sleep edits cannot change wake date and have zero update or growth side effects', async () => {
+  const overnight = storedSleep(
+    'slp_crossdate01',
+    new Date(2026, 7, 11, 23, 30).getTime(),
+    new Date(2026, 7, 12, 6, 30).getTime()
+  )
+  let updates = 0
+  let growthWrites = 0
+  const controller = createWellnessRecordController({
+    wellnessRepository: fakeRepository({
+      getSleepSession: async () => successful(overnight),
+      updateSleepSession: async () => { updates += 1; return successful(overnight) }
+    }),
+    petRepository: {
+      registerPetRecord: async () => { growthWrites += 1; return successful({ added: true }) }
+    },
+    now: () => NOW
+  })
+
+  const result = await controller.updateSleep({
+    sleepDate: '2026-08-10',
+    sleepTime: '23:30',
+    wakeDate: '2026-08-11',
+    wakeTime: '06:30',
+    authoritativeWakeDate: overnight.wakeDate
+  }, overnight.sessionId)
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'SLEEP_WAKE_DATE_CHANGE_NOT_ALLOWED')
+  assert.match(result.error.message, /删除后按新日期新增/)
+  assert.equal(updates, 0)
+  assert.equal(growthWrites, 0)
+})
+
+test('sleep edit date picker reports the delete-and-recreate policy without leaving edit mode', async () => {
+  const overnight = storedSleep(
+    'slp_editdate001',
+    new Date(2026, 7, 11, 23, 30).getTime(),
+    new Date(2026, 7, 12, 6, 30).getTime()
+  )
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => fakeRepository({ listSleepSessions: async () => successful([overnight]) }),
+    now: () => NOW
+  })
+  const page = pageFor(definition)
+  page._type = 'sleep'
+  await definition.loadRecord.call(page)
+  definition.onEditSleepSegment.call(page, { currentTarget: { dataset: { sessionId: overnight.sessionId } } })
+
+  const result = await definition.onWakeDateChange.call(page, { detail: { value: '2026-08-11' } })
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'SLEEP_WAKE_DATE_CHANGE_NOT_ALLOWED')
+  assert.match(page.data.inlineError, /删除后按新日期新增/)
+  assert.equal(page.data.editingSessionId, overnight.sessionId)
+  assert.equal(page.data.wakeDate, '2026-08-12')
 })
 
 test('changing wake date refreshes only that date and summarizes all of its persisted segments', async () => {
@@ -472,6 +549,7 @@ test('weight unit fresh-merges reminder changes and persists across dates into t
 
   const selected = await dayOneDefinition.onUnitChange.call(dayOne, { currentTarget: { dataset: { unit: 'jin' } } })
   assert.equal(selected.ok, true)
+  assert.equal(dayOne.data.preferredWeightUnit, 'jin')
   let preferences = (await repository.getPreferences()).data
   assert.equal(preferences.preferredWeightUnit, 'jin')
   assert.deepEqual(preferences.sleepReminder, externalReminderUpdate.sleepReminder)
@@ -480,6 +558,20 @@ test('weight unit fresh-merges reminder changes and persists across dates into t
   dayOneDefinition.onWeightInput.call(dayOne, { detail: { value: '120' } })
   const saved = await dayOneDefinition.onSaveWeight.call(dayOne)
   assert.equal(saved.ok, true)
+
+  assert.equal((await repository.upsertWeightRecord({
+    localDate: '2026-08-11',
+    measuredAt: new Date(2026, 7, 11, 9, 0).getTime(),
+    value: '61',
+    unit: 'kg'
+  })).ok, true)
+  await dayOneDefinition.onWeightDateChange.call(dayOne, { detail: { value: '2026-08-11' } })
+  assert.equal(dayOne.data.weightUnit, 'kg')
+  assert.equal(dayOne.data.preferredWeightUnit, 'jin')
+  await dayOneDefinition.onWeightDateChange.call(dayOne, { detail: { value: '2026-08-10' } })
+  assert.equal(dayOne.data.weightValue, '')
+  assert.equal(dayOne.data.weightUnit, 'jin')
+  assert.equal(dayOne.data.preferredWeightUnit, 'jin')
 
   currentNow = new Date(2026, 7, 13, 9, 0).getTime()
   const dayTwoDefinition = createWellnessRecordPageDefinition(acceptedOptions)

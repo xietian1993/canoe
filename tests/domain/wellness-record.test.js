@@ -122,6 +122,18 @@ test('stored validators reject impossible timestamp relationships and unrepresen
     schemaVersion: 1, recordId: 'wgt_20260812', localDate: '2026-08-12', measuredAt: 8640000000000001,
     valueKg: 60, inputUnit: 'kg', createdAt: NOON, updatedAt: 8640000000000001
   }), false)
+  assert.equal(isStoredSleepSession({
+    schemaVersion: 1, sessionId: 'slp_impossibledate1', sleepAt: NIGHT_SLEEP_AT, wakeAt: NIGHT_WAKE_AT,
+    wakeDate: '2099-12-31', createdAt: NOON, updatedAt: NOON
+  }), false)
+  assert.equal(isStoredWeightRecord({
+    schemaVersion: 1, recordId: 'wgt_20991231', localDate: '2099-12-31', measuredAt: NIGHT_WAKE_AT,
+    valueKg: 60, inputUnit: 'kg', createdAt: NOON, updatedAt: NOON
+  }), false)
+  assert.equal(isStoredWeightRecord({
+    schemaVersion: 1, recordId: 'wgt_20260812', localDate: '2026-08-12', measuredAt: NOON + 1,
+    valueKg: 60, inputUnit: 'kg', createdAt: NOON, updatedAt: NOON
+  }), false)
 })
 
 test('result APIs reject invalid options and thrown clocks without throwing', () => {

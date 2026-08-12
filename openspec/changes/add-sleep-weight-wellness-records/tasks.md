@@ -64,3 +64,10 @@
 - [x] 8.4 Add failing sleep state-machine tests, then separate stored and pending sessions, pre-validate drafts, delete pending locally, edit stored sessions by stable ID, reload by selected wake date, aggregate multiple segments, and retain failed drafts for idempotent retry.
 - [x] 8.5 Add failing preference integration and merge tests, then persist preferred kg/斤 through a fresh narrow merge, restore it on record dates without data, use it in trends, and preserve latest reminder objects.
 - [x] 8.6 Re-run all focused and full automated verification, deterministic builds, package-budget checks, strict OpenSpec validation, diff checks, and WeChat Developer Tools compile; record final evidence without claiming the outstanding iOS manual matrix.
+
+## 9. Residual Final Review Fix Wave
+
+- [x] 9.1 Use real timezone probes and failing domain/repository/pet tests to define a runtime-timezone-independent UTC-12 through UTC+14 stored-date/timestamp relationship; share the pure check without a main-package-to-subpackage dependency and fail closed before malformed wellness can write pet progress.
+- [x] 9.2 Add failing LA/Shanghai no-op, cross-date rejection, and same-date identity tests; preserve persisted `wakeDate` on edits, reject moving a stored session to another wake date before update or growth, and keep stable session/growth IDs.
+- [x] 9.3 Add failing same-page preferred-unit regressions; cache `preferredWeightUnit` separately from a historical record's `inputUnit`, restore it on empty dates and trends, and retain reminder metadata through fresh preference merges.
+- [x] 9.4 Re-run focused and full tests, deterministic generators, strict OpenSpec validation, static/release/package verification, diff checks, and WeChat Developer Tools compile; preserve release `1.4.0` and leave the Canvas minor, iOS device work, and regular/narrow manual matrix out of this wave.
