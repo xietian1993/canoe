@@ -39,11 +39,11 @@
 
 ## 6. Task 7 — Date-Level Wellness Growth Reconciliation
 
-- [ ] 6.1 Add failing pet repository and companion tests for sleep/weight date projection, same-date de-duplication, monotonic progress after deletion, controlled malformed-envelope failure, and exclusion of wellness values and times.
-- [ ] 6.2 Run the focused pet repository suite and confirm it fails before wellness storage is inspected.
-- [ ] 6.3 Implement a private reader for the two wellness record keys that validates envelopes and immediately projects entries to de-duplicated `evt_wellness_sleep_*` and `evt_wellness_weight_*` date IDs.
-- [ ] 6.4 Append those IDs inside the existing `syncPetProgress(healthEvents)` monotonic operation without changing its signature, importing subpackage code, or exposing record details to companion replies.
-- [ ] 6.5 Re-run the pet repository and companion page suites and confirm they pass before committing the Task 7 files.
+- [x] 6.1 Add failing pet repository and companion tests for sleep/weight date projection, same-date de-duplication, monotonic progress after deletion, controlled malformed-envelope failure, and exclusion of wellness values and times.
+- [x] 6.2 Run the focused pet repository suite and confirm it fails before wellness storage is inspected.
+- [x] 6.3 Implement a private reader for the two wellness record keys that validates envelopes and immediately projects entries to de-duplicated `evt_wellness_sleep_*` and `evt_wellness_weight_*` date IDs.
+- [x] 6.4 Append those IDs inside the existing `syncPetProgress(healthEvents)` monotonic operation without changing its signature, importing subpackage code, or exposing record details to companion replies.
+- [x] 6.5 Re-run the pet repository and companion page suites and confirm they pass before committing the Task 7 files.
 
 ## 7. Task 8 — Registration, Release Metadata, and Delivery Verification
 

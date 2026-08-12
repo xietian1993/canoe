@@ -15,6 +15,8 @@ const { selectPetReply } = require('../../miniprogram/domain/pet-companion')
 const { selectPetInteractionReply } = require('../../miniprogram/domain/pet-interaction')
 
 const NOW = new Date(2026, 7, 3, 10, 0).getTime()
+const WELLNESS_SLEEP_KEY = 'canoe:v1:wellness-sleep-sessions'
+const WELLNESS_WEIGHT_KEY = 'canoe:v1:wellness-weight-records'
 
 function createMemoryStorage(initial = {}, behavior = {}) {
   const values = new Map(Object.entries(initial))
@@ -230,6 +232,220 @@ test('sync adds missing active or deleted health events but never removes prior 
   const afterDeletion = await repo.syncPetProgress([])
   assert.equal(afterDeletion.data.recordCount, 3)
   assert.equal(afterDeletion.data.addedCount, 0)
+})
+
+test('stored sleep wake dates count once across segments and deletion does not reduce growth', async () => {
+  const firstSleepAt = new Date(2026, 7, 11, 22, 0).getTime()
+  const firstWakeAt = new Date(2026, 7, 12, 6, 0).getTime()
+  const secondSleepAt = new Date(2026, 7, 12, 7, 0).getTime()
+  const secondWakeAt = new Date(2026, 7, 12, 8, 0).getTime()
+  const updatedAt = new Date(2026, 7, 12, 9, 0).getTime()
+  const storage = createMemoryStorage({
+    [WELLNESS_SLEEP_KEY]: {
+      schemaVersion: 1,
+      entries: [
+        {
+          schemaVersion: 1,
+          sessionId: 'slp_20260812_night0001',
+          sleepAt: firstSleepAt,
+          wakeAt: firstWakeAt,
+          wakeDate: '2026-08-12',
+          createdAt: updatedAt,
+          updatedAt
+        },
+        {
+          schemaVersion: 1,
+          sessionId: 'slp_20260812_nap00002',
+          sleepAt: secondSleepAt,
+          wakeAt: secondWakeAt,
+          wakeDate: '2026-08-12',
+          createdAt: updatedAt,
+          updatedAt
+        }
+      ],
+      updatedAt
+    }
+  })
+  const repo = createRepository(storage, updatedAt)
+
+  const first = await repo.syncPetProgress([])
+  const retried = await repo.syncPetProgress([])
+  storage.remove(WELLNESS_SLEEP_KEY)
+  const afterDeletion = await repo.syncPetProgress([])
+
+  assert.equal(first.ok, true)
+  assert.equal(first.data.addedCount, 1)
+  assert.deepEqual(first.data.processedEventIds, ['evt_wellness_sleep_20260812'])
+  assert.equal(retried.data.addedCount, 0)
+  assert.equal(afterDeletion.data.recordCount, 1)
+  assert.equal(afterDeletion.data.addedCount, 0)
+})
+
+test('stored weight date edits and retries count once without retaining private values', async () => {
+  const measuredAt = new Date(2026, 7, 12, 8, 30).getTime()
+  const updatedAt = new Date(2026, 7, 12, 9, 0).getTime()
+  const storage = createMemoryStorage({
+    [WELLNESS_WEIGHT_KEY]: {
+      schemaVersion: 1,
+      entries: [{
+        schemaVersion: 1,
+        recordId: 'wgt_20260812',
+        localDate: '2026-08-12',
+        measuredAt,
+        valueKg: 60.5,
+        inputUnit: 'kg',
+        createdAt: updatedAt,
+        updatedAt
+      }],
+      updatedAt
+    }
+  })
+  const repo = createRepository(storage, updatedAt)
+
+  const first = await repo.syncPetProgress([])
+  storage.set(WELLNESS_WEIGHT_KEY, {
+    schemaVersion: 1,
+    entries: [{
+      schemaVersion: 1,
+      recordId: 'wgt_20260812',
+      localDate: '2026-08-12',
+      measuredAt,
+      valueKg: 61.2,
+      inputUnit: 'jin',
+      createdAt: updatedAt,
+      updatedAt: updatedAt + 1
+    }],
+    updatedAt: updatedAt + 1
+  })
+  const afterEdit = await repo.syncPetProgress([])
+  const storedProgress = storage.get(PET_STORAGE_KEYS.progress)
+  const serializedProgress = JSON.stringify(storedProgress)
+
+  assert.equal(first.ok, true)
+  assert.equal(first.data.addedCount, 1)
+  assert.equal(afterEdit.data.addedCount, 0)
+  assert.deepEqual(storedProgress.processedEventIds, ['evt_wellness_weight_20260812'])
+  for (const privateField of ['valueKg', 'measuredAt', 'sleepAt', 'wakeAt', 'duration', 'note', '60.5', '61.2']) {
+    assert.equal(serializedProgress.includes(privateField), false)
+  }
+})
+
+test('wellness dates merge with medical events and a later pet-home sync repairs a failed growth write', async () => {
+  const updatedAt = new Date(2026, 7, 12, 9, 0).getTime()
+  const values = {
+    [WELLNESS_WEIGHT_KEY]: {
+      schemaVersion: 1,
+      entries: [{
+        schemaVersion: 1,
+        recordId: 'wgt_20260812',
+        localDate: '2026-08-12',
+        measuredAt: updatedAt,
+        valueKg: 60.5,
+        inputUnit: 'kg',
+        createdAt: updatedAt,
+        updatedAt
+      }],
+      updatedAt
+    }
+  }
+  const failedStorage = createMemoryStorage(values, { failSet: PET_STORAGE_KEYS.progress })
+  const medicalEvents = [{ eventId: 'evt_20260812_medical1234', eventType: 'treatment', deletedAt: null }]
+
+  const failed = await createRepository(failedStorage, updatedAt).syncPetProgress(medicalEvents)
+  assert.equal(failed.ok, false)
+  assert.equal(failed.error.code, 'STORAGE_WRITE_FAILED')
+  assert.equal(failedStorage.get(WELLNESS_WEIGHT_KEY).entries[0].valueKg, 60.5)
+
+  const repairedStorage = createMemoryStorage(values)
+  const repaired = await createRepository(repairedStorage, updatedAt).syncPetProgress(medicalEvents)
+  assert.equal(repaired.ok, true)
+  assert.equal(repaired.data.addedCount, 2)
+  assert.deepEqual(repaired.data.processedEventIds, [
+    'evt_20260812_medical1234',
+    'evt_wellness_weight_20260812'
+  ])
+})
+
+test('malformed wellness envelopes fail calmly without changing retained pet progress', async () => {
+  const retainedProgress = {
+    schemaVersion: 1,
+    processedEventIds: ['evt_20260801_existing123'],
+    level: 2,
+    createdAt: NOW,
+    updatedAt: NOW
+  }
+  const malformedStores = [
+    { schemaVersion: 2, entries: [], updatedAt: NOW },
+    { schemaVersion: 1, entries: 'not-an-array', updatedAt: NOW },
+    { schemaVersion: 1, entries: [{ wakeDate: '2026-02-30' }], updatedAt: NOW },
+    { schemaVersion: 1, entries: [], updatedAt: NOW, unexpected: true }
+  ]
+
+  for (const malformed of malformedStores) {
+    const storage = createMemoryStorage({
+      [PET_STORAGE_KEYS.progress]: retainedProgress,
+      [WELLNESS_SLEEP_KEY]: malformed
+    })
+    const result = await createRepository(storage).syncPetProgress([
+      { eventId: 'evt_20260812_medical1234', eventType: 'treatment', deletedAt: null }
+    ])
+
+    assert.equal(result.ok, false)
+    assert.equal(result.error.code, 'STORAGE_READ_FAILED')
+    assert.deepEqual(storage.get(PET_STORAGE_KEYS.progress), retainedProgress)
+  }
+})
+
+test('strict wellness entry schemas reject incomplete, extra, invalid-interval, and invalid-weight data', async () => {
+  const sleepAt = new Date(2026, 7, 11, 22, 0).getTime()
+  const wakeAt = new Date(2026, 7, 12, 6, 0).getTime()
+  const updatedAt = new Date(2026, 7, 12, 9, 0).getTime()
+  const sleep = {
+    schemaVersion: 1,
+    sessionId: 'slp_20260812_night0001',
+    sleepAt,
+    wakeAt,
+    wakeDate: '2026-08-12',
+    createdAt: updatedAt,
+    updatedAt
+  }
+  const weight = {
+    schemaVersion: 1,
+    recordId: 'wgt_20260812',
+    localDate: '2026-08-12',
+    measuredAt: updatedAt,
+    valueKg: 60.5,
+    inputUnit: 'kg',
+    createdAt: updatedAt,
+    updatedAt
+  }
+  const malformedStores = [
+    {
+      key: WELLNESS_SLEEP_KEY,
+      envelope: { schemaVersion: 1, entries: [{ schemaVersion: 1, wakeDate: '2026-08-12', createdAt: updatedAt, updatedAt }], updatedAt }
+    },
+    {
+      key: WELLNESS_SLEEP_KEY,
+      envelope: { schemaVersion: 1, entries: [{ ...sleep, note: 'must not be accepted' }], updatedAt }
+    },
+    {
+      key: WELLNESS_SLEEP_KEY,
+      envelope: { schemaVersion: 1, entries: [{ ...sleep, sleepAt: wakeAt, wakeAt: sleepAt }], updatedAt }
+    },
+    {
+      key: WELLNESS_WEIGHT_KEY,
+      envelope: { schemaVersion: 1, entries: [{ ...weight, valueKg: -1, inputUnit: 'stone' }], updatedAt }
+    }
+  ]
+
+  for (const { key, envelope } of malformedStores) {
+    const storage = createMemoryStorage({ [key]: envelope })
+    const result = await createRepository(storage, updatedAt).syncPetProgress([])
+
+    assert.equal(result.ok, false)
+    assert.equal(result.error.code, 'STORAGE_READ_FAILED')
+    assert.equal(storage.get(PET_STORAGE_KEYS.progress), undefined)
+  }
 })
 
 test('dialogue history compactly retains recent replies in at most twenty entries and snoozes a reminder', async () => {
