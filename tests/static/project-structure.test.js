@@ -36,7 +36,7 @@ test('science, awareness, and wellness subpackages keep their exact release orde
   assert.deepEqual(app.subPackages[8], { root: 'subpackages/breast-awareness', pages: ['pages/home/home'] })
   assert.deepEqual(app.subPackages[9], {
     root: 'subpackages/wellness',
-    pages: ['pages/record/record', 'pages/trends/trends', 'pages/reminders/reminders']
+    pages: ['pages/record/record', 'pages/trends/trends', 'pages/reminders/reminders', 'pages/center/center']
   })
 })
 

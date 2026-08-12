@@ -6,6 +6,7 @@ const path = require('node:path')
 const ROOT = path.resolve(__dirname, '../../miniprogram')
 const PAGE_BASES = [
   'pages/profile/profile',
+  'subpackages/wellness/pages/center/center',
   'pages/science-article/science-article',
   'subpackages/science-check-waiting/pages/article/article',
   'subpackages/science-diagnosis-understanding/pages/article/article',
@@ -17,7 +18,7 @@ const PAGE_BASES = [
   'subpackages/science-treatment-planning/pages/article/article'
 ]
 
-test('profile and every science article page expose the global font-size control', () => {
+test('record center, profile and every science article page expose the global font-size control', () => {
   PAGE_BASES.forEach((base) => {
     const config = JSON.parse(fs.readFileSync(path.join(ROOT, `${base}.json`), 'utf8'))
     const template = fs.readFileSync(path.join(ROOT, `${base}.wxml`), 'utf8')

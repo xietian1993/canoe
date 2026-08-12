@@ -42,7 +42,8 @@ test('journey verifier confirms every expected offline page has a complete nativ
     'pages/science-article/science-article',
     'subpackages/wellness/pages/record/record',
     'subpackages/wellness/pages/trends/trends',
-    'subpackages/wellness/pages/reminders/reminders'
+    'subpackages/wellness/pages/reminders/reminders',
+    'subpackages/wellness/pages/center/center'
   ]) assert.equal(result.pages.includes(page), true, page)
 })
 

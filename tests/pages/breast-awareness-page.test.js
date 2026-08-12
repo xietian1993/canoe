@@ -35,7 +35,7 @@ test('awareness home loads local-only content and never needs a treatment stage'
   assert.equal(result.ok, true)
   assert.equal(result.data.isReadOnly, false)
   assert.equal(result.data.articles.length, 9)
-  assert.equal(result.data.observations.length, 0)
+  assert.equal(result.data.observationCount, 0)
   assert.equal(result.data.discussionChecklist.some((item) => /风险等级|低风险|高风险/.test(item)), false)
 })
 
@@ -51,38 +51,6 @@ test('treatment users may read awareness material without changing their saved d
 
   assert.equal(result.ok, true)
   assert.equal(result.data.isReadOnly, true)
-})
-
-test('saving an observation only persists explicit local card fields and gives a non-medical pet response', async () => {
-  const calls = []
-  const controller = createBreastAwarenessController({
-    repository: {
-      createAwarenessObservation: async (input) => { calls.push(input); return { ok: true, data: { id: 'obs_00000001_01', ...input } } }
-    }
-  })
-  const result = await controller.createObservation({
-    observedAt: '2026-08-09', concernType: 'general-worry', note: '想把疑问记下来', nextStep: 'prepare-appointment'
-  })
-
-  assert.equal(result.ok, true)
-  assert.equal(calls.length, 1)
-  assert.equal(result.data.petMessage.includes('诊断'), false)
-  assert.equal(result.data.petMessage.includes('已帮你记下'), true)
-})
-
-test('editing an observation preserves its id and only updates explicit card fields', async () => {
-  const calls = []
-  const controller = createBreastAwarenessController({
-    repository: {
-      updateAwarenessObservation: async (id, input) => { calls.push([id, input]); return { ok: true, data: { id, ...input } } }
-    }
-  })
-  const input = { observedAt: '2026-08-09', concernType: 'pain', note: '和原来不一样', nextStep: 'appointment-made' }
-  const result = await controller.updateObservation('obs_00000001_01', input)
-
-  assert.equal(result.ok, true)
-  assert.deepEqual(calls, [['obs_00000001_01', input]])
-  assert.equal(result.data.petMessage.includes('诊断'), false)
 })
 
 test('awareness page routes a voluntary move to the existing treatment-stage selector', () => {
@@ -255,65 +223,17 @@ test('awareness journey switch copy omits the redundant original-stage wording',
   assert.doesNotMatch(wxml, /检查与等待等原有阶段/)
 })
 
-test('new awareness observation defaults to the injected local date', () => {
-  const definition = createBreastAwarenessPageDefinition({ getLocalDate: () => '2026-08-09' })
-
-  assert.equal(definition.data.observationDraft.observedAt, '2026-08-09')
-})
-
-test('opening the same awareness definition after midnight refreshes a new observation date', () => {
-  let today = '2026-08-09'
-  const definition = createBreastAwarenessPageDefinition({ getLocalDate: () => today })
-  const page = {
-    data: structuredClone(definition.data),
-    setData(patch) { Object.assign(this.data, patch) },
-    loadAwareness() {}
-  }
-
-  today = '2026-08-10'
-  definition.onLoad.call(page, {})
-
-  assert.equal(page.data.observationDraft.observedAt, '2026-08-10')
-})
-
-test('native date selection updates only a valid observation date', () => {
-  const definition = createBreastAwarenessPageDefinition({ getLocalDate: () => '2026-08-09' })
-  const page = {
-    data: structuredClone(definition.data),
-    setData(patch) { Object.assign(this.data, patch) }
-  }
-
-  definition.onObservationDateChange.call(page, { detail: { value: '2026-08-12' } })
-  assert.equal(page.data.observationDraft.observedAt, '2026-08-12')
-  definition.onObservationDateChange.call(page, { detail: { value: '' } })
-  assert.equal(page.data.observationDraft.observedAt, '2026-08-12')
-})
-
-test('editing preserves the card date and a successful save resets the draft to the current local date', async () => {
-  let today = '2026-08-09'
-  const definition = createBreastAwarenessPageDefinition({
-    getLocalDate: () => today,
-    getRepository: () => ({
-      updateAwarenessObservation: async (id, input) => ({ ok: true, data: { id, ...input } })
-    })
-  })
-  const page = {
-    data: structuredClone(definition.data),
-    setData(patch) { Object.assign(this.data, patch) }
-  }
-  page.data.observations = [{ id: 'obs_00000001_01', observedAt: '2026-08-01', concernType: 'pain', note: '原有记录', nextStep: 'appointment-made' }]
-
-  definition.onEditObservation.call(page, { currentTarget: { dataset: { id: 'obs_00000001_01' } } })
-  assert.equal(page.data.observationDraft.observedAt, '2026-08-01')
-
-  today = '2026-08-12'
-  await definition.onSaveObservation.call(page)
-  assert.equal(page.data.observationDraft.observedAt, '2026-08-12')
-})
-
-test('observation date uses the native picker without a freeform date field', () => {
+test('awareness home delegates observation CRUD to the daily record center', () => {
   const wxml = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/home/home.wxml'), 'utf8')
+  const routes = []
+  const definition = createBreastAwarenessPageDefinition({ navigateTo: ({ url }) => routes.push(url) })
 
-  assert.match(wxml, /<picker mode="date" value="\{\{observationDraft\.observedAt\}\}" bindchange="onObservationDateChange">/)
-  assert.doesNotMatch(wxml, /data-field="observedAt"/)
+  definition.onOpenRecordCenter.call({})
+
+  assert.deepEqual(routes, ['/subpackages/wellness/pages/center/center'])
+  assert.match(wxml, /日常记录中心/)
+  assert.match(wxml, /\{\{observationCount\}\}/)
+  assert.doesNotMatch(wxml, /observationDraft|onSaveObservation|onEditObservation|onDeleteObservation/)
+  assert.equal(typeof definition.onSaveObservation, 'undefined')
+  assert.equal(typeof createBreastAwarenessController({}).createObservation, 'undefined')
 })

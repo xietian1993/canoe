@@ -56,7 +56,8 @@ const treatmentPageFiles = [
   'miniprogram/pages/treatment-reminder-detail/treatment-reminder-detail.wxml',
   'miniprogram/subpackages/wellness/pages/record/record.wxml',
   'miniprogram/subpackages/wellness/pages/reminders/reminders.wxml',
-  'miniprogram/subpackages/wellness/pages/trends/trends.wxml'
+  'miniprogram/subpackages/wellness/pages/trends/trends.wxml',
+  'miniprogram/subpackages/wellness/pages/center/center.wxml'
 ].map((file) => path.join(ROOT, file))
 const treatmentContentButtons = new Set([
   'calendar-page__month-button',
@@ -164,10 +165,11 @@ test('treatment workflow classifies every native button', () => {
 })
 
 test('wellness action inventory rejects a normal action without ui-action-button', () => {
-  assert.deepEqual(treatmentPageFiles.slice(-3).map((file) => path.relative(ROOT, file)), [
+  assert.deepEqual(treatmentPageFiles.slice(-4).map((file) => path.relative(ROOT, file)), [
     'miniprogram/subpackages/wellness/pages/record/record.wxml',
     'miniprogram/subpackages/wellness/pages/reminders/reminders.wxml',
-    'miniprogram/subpackages/wellness/pages/trends/trends.wxml'
+    'miniprogram/subpackages/wellness/pages/trends/trends.wxml',
+    'miniprogram/subpackages/wellness/pages/center/center.wxml'
   ])
   const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'canoe-wellness-button-'))
   const fixture = path.join(fixtureRoot, 'record.wxml')
@@ -202,18 +204,18 @@ test('awareness and science packages classify every native button', () => {
   assertButtonsClassified(awarenessAndScienceFiles, new Set(['awareness__article']))
 })
 
-test('awareness observation actions use a wrapping flow row', () => {
-  const wxml = fs.readFileSync(path.join(ROOT, 'miniprogram/subpackages/breast-awareness/pages/home/home.wxml'), 'utf8')
-  const styles = fs.readFileSync(path.join(ROOT, 'miniprogram/subpackages/breast-awareness/pages/home/home.wxss'), 'utf8')
-  const actionRow = wxml.match(/<view\s+wx:if="\{\{!isReadOnly\}\}"\s+class="awareness__observation-actions">([\s\S]*?)<\/view>/)?.[1] || ''
-  const rowRule = styles.match(/\.awareness__observation-actions\s*\{([^}]*)\}/s)?.[1] || ''
+test('record center observation actions use a wrapping flow row', () => {
+  const wxml = fs.readFileSync(path.join(ROOT, 'miniprogram/subpackages/wellness/pages/center/center.wxml'), 'utf8')
+  const styles = fs.readFileSync(path.join(ROOT, 'miniprogram/subpackages/wellness/pages/center/center.wxss'), 'utf8')
+  const actionRow = wxml.match(/<view\s+[^>]*class="record-center__observation-actions"[^>]*>([\s\S]*?)<\/view>/)?.[1] || ''
+  const rowRule = styles.match(/\.record-center__observation-actions\s*\{([^}]*)\}/s)?.[1] || ''
 
-  assert.match(actionRow, /class="awareness__edit ui-action-button"/)
-  assert.match(actionRow, /class="awareness__delete ui-action-button"/)
+  assert.match(actionRow, /class="record-center__edit ui-action-button"/)
+  assert.match(actionRow, /class="record-center__delete ui-action-button"/)
   assert.match(rowRule, /display:\s*flex/)
   assert.match(rowRule, /flex-wrap:\s*wrap/)
   assert.match(rowRule, /gap:\s*[^;]+/)
-  assert.doesNotMatch(styles, /\.awareness__(?:edit|delete)[^}]*position:\s*absolute/s)
+  assert.doesNotMatch(styles, /\.record-center__(?:edit|delete)[^}]*position:\s*absolute/s)
 })
 
 test('every WXML file containing a button is covered by the alignment audit', () => {

@@ -9,6 +9,7 @@ const { withFontSizePreference } = require('../../miniprogram/services/with-font
 const { createWellnessRecordPageDefinition } = require('../../miniprogram/subpackages/wellness/pages/record/record')
 const { createWellnessTrendsPageDefinition } = require('../../miniprogram/subpackages/wellness/pages/trends/trends')
 const { createWellnessRemindersPageDefinition } = require('../../miniprogram/subpackages/wellness/pages/reminders/reminders')
+const { createAwarenessRecordCenterDefinition } = require('../../miniprogram/subpackages/wellness/pages/center/center')
 
 const projectRoot = path.resolve(__dirname, '../..')
 const verifierPath = path.join(projectRoot, 'scripts/verify-miniprogram.js')
@@ -80,7 +81,8 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
     'pages/science-article/science-article',
     'subpackages/wellness/pages/record/record',
     'subpackages/wellness/pages/trends/trends',
-    'subpackages/wellness/pages/reminders/reminders'
+    'subpackages/wellness/pages/reminders/reminders',
+    'subpackages/wellness/pages/center/center'
   ]) assert.equal(result.registeredPages.includes(page), true, page)
   for (const component of ['pet-avatar', 'pet-speech-bubble', 'state-panel']) {
     assert.equal(result.registeredComponents.includes(component), true, component)
@@ -95,7 +97,8 @@ test('wellness page shares stay neutral when private values, times, and notes ar
   const definitions = [
     withFontSizePreference(createWellnessRecordPageDefinition()),
     createWellnessTrendsPageDefinition(),
-    createWellnessRemindersPageDefinition()
+    createWellnessRemindersPageDefinition(),
+    withFontSizePreference(createAwarenessRecordCenterDefinition())
   ]
   const privateData = {
     valueKg: 63.7,
@@ -677,7 +680,7 @@ test('verifier CLI prints deterministic handoff counts and pass result', () => {
   assert.equal(run.status, 0, run.stderr)
   const assetCounts = [...run.stdout.matchAll(/^assets=(\d+)$/gm)]
   assert.match(run.stdout, /^pages=\d+$/m)
-  assert.match(run.stdout, /^pages=30$/m)
+  assert.match(run.stdout, /^pages=31$/m)
   assert.match(run.stdout, /^components=\d+$/m)
   assert.equal(assetCounts.length, 1, 'expected exactly one deterministic assets handoff count')
   assert.equal(Number(assetCounts[0][1]), verifyVisualAssets(projectRoot).assets.length)

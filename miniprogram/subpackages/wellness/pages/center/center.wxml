@@ -1,0 +1,58 @@
+<view class="record-center {{fontSizeClass}}">
+  <view class="record-center__toolbar">
+    <font-size-control value="{{fontSizeLevel}}" bind:change="onGlobalFontSizeChange" />
+  </view>
+  <view wx:if="{{viewState === 'loading'}}" class="record-center__state" role="status">正在整理日常记录…</view>
+  <view wx:elif="{{viewState === 'error'}}" class="record-center__state">
+    <text class="record-center__error">{{inlineError}}</text>
+    <button class="record-center__retry ui-action-button" bindtap="onRetry">重新加载</button>
+  </view>
+  <block wx:elif="{{viewState === 'ready'}}">
+    <view class="record-center__hero">
+      <text class="record-center__eyebrow">日常记录中心</text>
+      <text class="record-center__title">把想记住的变化放在一起</text>
+      <text class="record-center__lead">观察卡、睡眠和体重都只保存在当前设备，需要时可以带给医生看看。</text>
+    </view>
+    <view class="record-center__quick-actions">
+      <button class="record-center__quick ui-action-button" data-type="sleep" bindtap="onAddRecord">记睡眠</button>
+      <button class="record-center__quick ui-action-button" data-type="weight" bindtap="onAddRecord">记体重</button>
+      <button class="record-center__quick ui-action-button" bindtap="onOpenTrends">看趋势</button>
+      <button class="record-center__quick ui-action-button" bindtap="onOpenReminders">设提醒</button>
+    </view>
+    <view class="record-center__card">
+      <text class="record-center__section-title">{{editingObservationId ? '编辑观察卡' : '新建观察卡'}}</text>
+      <text class="record-center__copy">只记录你想带去咨询的时间、变化和下一步；不保存诊断结论。</text>
+      <picker mode="date" value="{{observationDraft.observedAt}}" end="{{today}}" bindchange="onObservationDateChange"><view class="record-center__picker">观察日期：{{observationDraft.observedAt}}</view></picker>
+      <picker mode="selector" range="{{concernOptions}}" range-key="label" bindchange="onConcernChange"><view class="record-center__picker">关注类型：{{draftLabels.concernType}}</view></picker>
+      <textarea class="record-center__textarea" value="{{observationDraft.note}}" bindinput="onNoteInput" maxlength="300" placeholder="写下想告诉医生的变化或问题（最多 300 字）" />
+      <picker mode="selector" range="{{nextStepOptions}}" range-key="label" bindchange="onNextStepChange"><view class="record-center__picker">下一步：{{draftLabels.nextStep}}</view></picker>
+      <button class="record-center__save ui-action-button" bindtap="onSaveObservation" loading="{{isSavingObservation}}">{{editingObservationId ? '保存修改' : '保存观察卡'}}</button>
+    </view>
+    <view class="record-center__tabs" role="tablist">
+      <button class="record-center__tab ui-action-button {{activeFilter === 'all' ? 'record-center__tab--active' : ''}}" data-filter="all" bindtap="onFilterSelect">全部</button>
+      <button class="record-center__tab ui-action-button {{activeFilter === 'observation' ? 'record-center__tab--active' : ''}}" data-filter="observation" bindtap="onFilterSelect">观察卡</button>
+      <button class="record-center__tab ui-action-button {{activeFilter === 'sleep' ? 'record-center__tab--active' : ''}}" data-filter="sleep" bindtap="onFilterSelect">睡眠</button>
+      <button class="record-center__tab ui-action-button {{activeFilter === 'weight' ? 'record-center__tab--active' : ''}}" data-filter="weight" bindtap="onFilterSelect">体重</button>
+    </view>
+    <view wx:if="{{!visibleItems.length}}" class="record-center__empty">
+      <text class="record-center__empty-title">还没有日常记录</text>
+      <text class="record-center__copy">需要时再记，不需要为了打卡而记录。</text>
+    </view>
+    <view wx:for="{{visibleItems}}" wx:key="id" class="record-center__item">
+      <button class="record-center__item-main ui-action-button" data-id="{{item.sourceId}}" data-type="{{item.type}}" bindtap="onOpenRecord">
+        <text class="record-center__item-date">{{item.localDate}}</text><text class="record-center__item-title">{{item.title}}</text><text class="record-center__item-status">{{item.statusLabel}}</text>
+      </button>
+      <view wx:if="{{item.type === 'observation'}}" class="record-center__observation-actions">
+        <button class="record-center__edit ui-action-button" data-id="{{item.sourceId}}" bindtap="onEditObservation">编辑</button>
+        <button class="record-center__delete ui-action-button" data-id="{{item.sourceId}}" bindtap="onDeleteObservation">删除</button>
+      </view>
+    </view>
+    <view wx:if="{{!sources.observation.ok || !sources.sleep.ok || !sources.weight.ok}}" class="record-center__partial" role="status">
+      <text>有一类记录暂时没有读取成功，其他内容仍可以查看。</text>
+      <button class="record-center__retry ui-action-button" bindtap="onRetry">重试读取</button>
+    </view>
+    <text wx:if="{{actionNotice}}" class="record-center__notice" role="status">{{actionNotice}}</text>
+    <text wx:if="{{inlineError}}" class="record-center__error" role="alert">{{inlineError}}</text>
+  </block>
+  <bottom-nav active="record" bind:select="onNavSelect" />
+</view>

@@ -53,7 +53,7 @@ const EXPECTED_SUBPACKAGES = [
   { root: 'subpackages/breast-awareness', pages: ['pages/home/home'] },
   {
     root: 'subpackages/wellness',
-    pages: ['pages/record/record', 'pages/trends/trends', 'pages/reminders/reminders']
+    pages: ['pages/record/record', 'pages/trends/trends', 'pages/reminders/reminders', 'pages/center/center']
   }
 ]
 const EXPECTED_SUBPACKAGE_PAGES = EXPECTED_SUBPACKAGES.flatMap((subpackage) => (
