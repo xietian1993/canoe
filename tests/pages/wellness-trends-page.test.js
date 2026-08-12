@@ -93,3 +93,47 @@ test('trends page exposes accessible tabs, separate canvases, full details, and 
     imageUrl: '/assets/companion/companion-neutral.png'
   })
 })
+
+test('trend page defines text fallback, action wiring, and both branches of the 3×2 font/width contract', async () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/trends/trends.wxml'), 'utf8')
+  const style = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/trends/trends.wxss'), 'utf8')
+  const rootRule = style.match(/\.wellness-trends\{([^}]*)\}/s)?.[1] || ''
+  const narrowRule = style.slice(style.indexOf('@media(max-width:500px)'))
+
+  assert.match(source, /^<view class="wellness-trends \{\{fontSizeClass\}\}">/)
+  assert.match(rootRule, /box-sizing:border-box/)
+  assert.match(rootRule, /overflow-x:hidden/)
+  assert.match(style, /\.wellness-trends__tabs\{[^}]*display:flex;flex-wrap:wrap/s)
+  assert.match(style, /\.wellness-trends__button\{[^}]*min-height:var\(--touch-target\)/s)
+  assert.doesNotMatch(style, /\.wellness-trends__(?:tabs|button|notice)[^}]*position:(?:absolute|fixed)/s)
+
+  for (const level of ['standard', 'large', 'extra-large']) {
+    for (const width of [750, 500]) {
+      const definition = createWellnessTrendsPageDefinition({
+        getWellnessRepository: () => fakeRepository({
+          listSleepSessions: async () => successful([sleep('2026-08-12', 450)]),
+          listWeightRecords: async () => successful([weight('2026-08-12', 60)])
+        }),
+        now: () => NOW,
+        selectCanvas: () => { throw new Error('canvas unavailable') }
+      })
+      const page = pageFor(definition)
+      await definition.onLoad.call(page)
+      definition.onGlobalFontSizeChange.call(page, { detail: { level } })
+
+      assert.equal(page.data.fontSizeClass, `font-size--${level}`)
+      assert.equal(page.data.sleepDetails.length, 7)
+      assert.equal(page.data.weightDetails.length, 7)
+      assert.equal(page.data.chartNotice, '图形暂时没有显示，下面的记录明细仍可查看。')
+      assert.equal(page.data.canRetryCharts, true)
+      assert.match(source, /wx:if="\{\{canRetryCharts\}\}" class="ui-action-button wellness-trends__button" bindtap="onRetryCharts"/)
+      if (width <= 500) {
+        assert.match(narrowRule, /\.wellness-trends__date\{flex-basis:100%\}/)
+        assert.match(narrowRule, /\.wellness-trends__canvas\{height:280rpx\}/)
+      } else {
+        assert.match(style, /\.wellness-trends__date\{flex:0 1 190rpx/)
+        assert.match(style, /\.wellness-trends__canvas\{[^}]*width:100%;height:320rpx/s)
+      }
+    }
+  }
+})

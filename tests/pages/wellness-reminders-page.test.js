@@ -640,6 +640,42 @@ test('uses native time pickers, wrap-safe scalable layout, classified actions, a
   assert.doesNotMatch(JSON.stringify(share), /22:00|09:00/)
 })
 
+test('reminder page defines wrap-safe action wiring and both branches of the 3×2 font/width contract', async () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/reminders/reminders.wxml'), 'utf8')
+  const style = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/reminders/reminders.wxss'), 'utf8')
+  const rootRule = style.match(/\.wellness-reminders\{([^}]*)\}/s)?.[1] || ''
+  const narrowRule = style.slice(style.indexOf('@media(max-width:500px)'))
+
+  assert.match(source, /^<view class="wellness-reminders \{\{fontSizeClass\}\}">/)
+  assert.match(rootRule, /box-sizing:border-box/)
+  assert.match(rootRule, /overflow-x:hidden/)
+  assert.match(style, /\.wellness-reminders__actions\{[^}]*display:flex;flex-wrap:wrap/s)
+  assert.match(style, /\.wellness-reminders__button,\.wellness-reminders__save\{[^}]*min-height:var\(--touch-target\)/s)
+  assert.doesNotMatch(style, /\.wellness-reminders__(?:actions|button|save)[^}]*position:(?:absolute|fixed)/s)
+
+  for (const level of ['standard', 'large', 'extra-large']) {
+    for (const width of [750, 500]) {
+      const definition = createWellnessRemindersPageDefinition({
+        getWellnessRepository: () => fakeRepository(),
+        now: () => NOW
+      })
+      const page = await loadPage(definition)
+      definition.onGlobalFontSizeChange.call(page, { detail: { level } })
+
+      assert.equal(page.data.fontSizeClass, `font-size--${level}`)
+      assert.equal(page.data.viewState, 'ready')
+      assert.match(source, /class="ui-action-button wellness-reminders__save"[^>]*bindtap="onSavePreferences"/)
+      assert.match(source, /class="ui-action-button wellness-reminders__button"[^>]*bindtap="onAddPhoneCalendar"/)
+      if (width <= 500) {
+        assert.match(narrowRule, /\.wellness-reminders__actions\{flex-direction:column\}/)
+        assert.match(narrowRule, /\.wellness-reminders__button\{width:100%\}/)
+      } else {
+        assert.match(style, /\.wellness-reminders__button\{flex:1 1 280rpx/)
+      }
+    }
+  }
+})
+
 test('contains no background timers or subscription-message calls', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/reminders/reminders.js'), 'utf8')
   assert.doesNotMatch(source, /setTimeout|setInterval|requestSubscribeMessage/)

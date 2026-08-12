@@ -23,7 +23,12 @@ function registeredPages() {
 
 test('all registered pages receive universal friend and timeline sharing', () => {
   const pages = registeredPages()
-  assert.equal(pages.length, 27)
+  assert.equal(pages.length, 30)
+  assert.deepEqual(pages.slice(-3).map((page) => page.route), [
+    'subpackages/wellness/pages/record/record',
+    'subpackages/wellness/pages/trends/trends',
+    'subpackages/wellness/pages/reminders/reminders'
+  ])
   for (const page of pages) {
     assert.equal(fs.existsSync(page.filename), true, page.route)
     const source = fs.readFileSync(page.filename, 'utf8')

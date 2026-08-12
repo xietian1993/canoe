@@ -5,26 +5,59 @@ const path = require('node:path')
 
 const MINIPROGRAM_ROOT = path.resolve(__dirname, '../../miniprogram')
 
-test('every registered page receives the global font-size preference and root class', () => {
-  const appConfig = JSON.parse(fs.readFileSync(path.join(MINIPROGRAM_ROOT, 'app.json'), 'utf8'))
-  const registeredPages = appConfig.pages.concat(
+function registeredPageRoutes(appConfig) {
+  return appConfig.pages.concat(
     (appConfig.subPackages || []).flatMap((subpackage) => (
       subpackage.pages.map((page) => `${subpackage.root}/${page}`)
     ))
   )
-  const pageScripts = registeredPages.map((page) => path.join(MINIPROGRAM_ROOT, `${page}.js`))
+}
 
-  assert.ok(pageScripts.length > 0)
+function fontCoverageFailures(miniprogramRoot, routes) {
+  const failures = []
+  for (const route of routes) {
+    const scriptPath = path.join(miniprogramRoot, `${route}.js`)
+    const templatePath = path.join(miniprogramRoot, `${route}.wxml`)
+    const script = fs.readFileSync(scriptPath, 'utf8')
+    const template = fs.readFileSync(templatePath, 'utf8')
+    if (!/withFontSizePreference/.test(script)) failures.push(`${scriptPath} must wrap its page definition`)
+    if (!/<view[^>]*class="[^"]*\{\{fontSizeClass\}\}/.test(template)) failures.push(`${templatePath} must apply the root font-size class`)
+  }
+  return failures
+}
+
+test('every registered page receives the global font-size preference and root class', () => {
+  const appConfig = JSON.parse(fs.readFileSync(path.join(MINIPROGRAM_ROOT, 'app.json'), 'utf8'))
+  const registeredPages = registeredPageRoutes(appConfig)
+
+  assert.equal(registeredPages.length, 30)
+  assert.deepEqual(registeredPages.slice(-3), [
+    'subpackages/wellness/pages/record/record',
+    'subpackages/wellness/pages/trends/trends',
+    'subpackages/wellness/pages/reminders/reminders'
+  ])
   for (const treatmentPlanPage of [
     'pages/treatment-plan-editor/treatment-plan-editor',
     'pages/treatment-plan-list/treatment-plan-list',
     'pages/treatment-plan-history/treatment-plan-history'
   ]) assert.equal(registeredPages.includes(treatmentPlanPage), true, treatmentPlanPage)
-  pageScripts.forEach((scriptPath) => {
-    const script = fs.readFileSync(scriptPath, 'utf8')
-    const templatePath = scriptPath.replace(/\.js$/, '.wxml')
-    const template = fs.readFileSync(templatePath, 'utf8')
-    assert.match(script, /withFontSizePreference/, `${scriptPath} must wrap its page definition`)
-    assert.match(template, /<view[^>]*class="[^"]*\{\{fontSizeClass\}\}/, `${templatePath} must apply the root font-size class`)
-  })
+  assert.deepEqual(fontCoverageFailures(MINIPROGRAM_ROOT, registeredPages), [])
+})
+
+test('font coverage audit rejects a registered page that omits the wrapper or root class', () => {
+  const fixtureRoot = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'canoe-font-coverage-'))
+  try {
+    const route = 'subpackages/wellness/pages/record/record'
+    const base = path.join(fixtureRoot, route)
+    fs.mkdirSync(path.dirname(base), { recursive: true })
+    fs.writeFileSync(`${base}.js`, 'Page({})\n')
+    fs.writeFileSync(`${base}.wxml`, '<view class="wellness-record"></view>\n')
+
+    assert.deepEqual(fontCoverageFailures(fixtureRoot, [route]), [
+      `${base}.js must wrap its page definition`,
+      `${base}.wxml must apply the root font-size class`
+    ])
+  } finally {
+    fs.rmSync(fixtureRoot, { recursive: true, force: true })
+  }
 })

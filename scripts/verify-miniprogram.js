@@ -11,6 +11,8 @@ const MAX_ASSET_BYTES = 300 * 1024
 const MAX_PNG_WIDTH = 640
 const MAX_PNG_HEIGHT = 512
 const MAX_SINGLE_PACKAGE_BYTES = Math.floor(1.8 * 1024 * 1024)
+const MIN_MAIN_PACKAGE_HEADROOM_BYTES = 8 * 1024
+const MAX_MAIN_PACKAGE_BYTES = MAX_SINGLE_PACKAGE_BYTES - MIN_MAIN_PACKAGE_HEADROOM_BYTES
 const MAX_TOTAL_PACKAGE_BYTES = 20 * 1024 * 1024
 const WXML_INTERACTION_ATTRIBUTE = /(?:^|\s)(?:(?:capture-)?(?:bind|catch)(?::?[A-Za-z][\w-]*)?|mut-bind(?::[A-Za-z][\w-]*))(?=\s*=|\s|$)/i
 const WXML_INTERACTIVE_TAGS = new Set(['button', 'navigator', 'input', 'textarea', 'switch', 'form', 'checkbox', 'radio', 'picker', 'slider'])
@@ -39,6 +41,25 @@ const EXPECTED_PAGES = [
   'pages/treatment-plan-list/treatment-plan-list',
   'pages/science-article/science-article'
 ]
+const EXPECTED_SUBPACKAGES = [
+  { root: 'subpackages/science-check-waiting', pages: ['pages/article/article'] },
+  { root: 'subpackages/science-diagnosis-understanding', pages: ['pages/article/article'] },
+  { root: 'subpackages/science-treatment-planning', pages: ['pages/article/article'] },
+  { root: 'subpackages/science-preoperative-treatment', pages: ['pages/article/article'] },
+  { root: 'subpackages/science-surgery-recovery', pages: ['pages/article/article'] },
+  { root: 'subpackages/science-radio-chemo-adjuvant', pages: ['pages/article/article'] },
+  { root: 'subpackages/science-long-term-recovery', pages: ['pages/article/article'] },
+  { root: 'subpackages/science-follow-up-life', pages: ['pages/article/article'] },
+  { root: 'subpackages/breast-awareness', pages: ['pages/home/home'] },
+  {
+    root: 'subpackages/wellness',
+    pages: ['pages/record/record', 'pages/trends/trends', 'pages/reminders/reminders']
+  }
+]
+const EXPECTED_SUBPACKAGE_PAGES = EXPECTED_SUBPACKAGES.flatMap((subpackage) => (
+  subpackage.pages.map((page) => path.posix.join(subpackage.root, page))
+))
+const EXPECTED_RELEASE_PAGES = EXPECTED_PAGES.concat(EXPECTED_SUBPACKAGE_PAGES)
 const EXPECTED_COMPONENTS = [
   'state-panel',
   'privacy-card',
@@ -111,7 +132,7 @@ function verifyProject(rootDir) {
   const projectConfig = readJson(path.join(rootDir, 'project.config.json'), errors)
 
   if (!projectConfig) {
-    return { ok: false, errors, pages: [] }
+    return { ok: false, errors, pages: [], subPackages: [] }
   }
 
   if (projectConfig.miniprogramRoot !== 'miniprogram/') {
@@ -124,9 +145,15 @@ function verifyProject(rootDir) {
   const miniprogramDir = path.join(rootDir, projectConfig.miniprogramRoot || '')
   const appConfig = readJson(path.join(miniprogramDir, 'app.json'), errors)
   const pages = appConfig && Array.isArray(appConfig.pages) ? appConfig.pages : []
+  const subPackages = appConfig && Array.isArray(appConfig.subPackages) ? appConfig.subPackages : []
 
   if (appConfig && !Array.isArray(appConfig.pages)) {
     errors.push('miniprogram/app.json pages must be an array')
+  }
+  if (appConfig && !Array.isArray(appConfig.subPackages)) {
+    errors.push('miniprogram/app.json subPackages must be an array')
+  } else if (appConfig && JSON.stringify(subPackages) !== JSON.stringify(EXPECTED_SUBPACKAGES)) {
+    errors.push('miniprogram/app.json must match the expected subpackage membership and order')
   }
   if (appConfig && Object.hasOwn(appConfig, 'permission')) {
     errors.push('quick-release app.json must not request runtime permissions')
@@ -161,7 +188,7 @@ function verifyProject(rootDir) {
     }
   }
 
-  return { ok: errors.length === 0, errors, pages }
+  return { ok: errors.length === 0, errors, pages, subPackages }
 }
 
 function verifyComponents(rootDir, componentNames) {
@@ -865,9 +892,12 @@ function verifyPackageSize(rootDir) {
     }
   }
   for (const [packageName, bytes] of Object.entries(packageBytes)) {
-    if (bytes >= MAX_SINGLE_PACKAGE_BYTES) {
-      const label = packageName === 'main' ? 'Main package' : `Subpackage ${packageName}`
-      errors.push(`${label} exceeds 1.8 MiB safety budget: ${bytes} bytes`)
+    const isMain = packageName === 'main'
+    const maxBytes = isMain ? MAX_MAIN_PACKAGE_BYTES : MAX_SINGLE_PACKAGE_BYTES
+    if (bytes > maxBytes) {
+      const label = isMain ? 'Main package' : `Subpackage ${packageName}`
+      const budget = isMain ? '1.8 MiB minus 8 KiB headroom budget' : '1.8 MiB safety budget'
+      errors.push(`${label} exceeds ${budget}: ${bytes} bytes`)
     }
   }
   if (totalBytes > MAX_TOTAL_PACKAGE_BYTES) {
@@ -917,6 +947,9 @@ function scanMiniProgram(rootDir, options = {}) {
     errors.push(`Unable to inspect components directory: ${componentsDir} (${error.message})`)
   }
   const registeredSurfacePages = collectRegisteredPagePaths(rootDir, registeredPages, errors)
+  if (JSON.stringify(registeredSurfacePages) !== JSON.stringify(EXPECTED_RELEASE_PAGES)) {
+    errors.push('Registered page inventory must match expected release page membership and order')
+  }
   const registeredComponentBundles = collectRegisteredComponentClosure(rootDir, registeredSurfacePages, errors)
   const registeredComponents = registeredComponentBundles.map((component) => component.name)
   const expectedComponents = [...EXPECTED_COMPONENTS].sort()
@@ -980,7 +1013,7 @@ function scanMiniProgram(rootDir, options = {}) {
   return {
     ok: errors.length === 0,
     errors,
-    registeredPages,
+    registeredPages: registeredSurfacePages,
     registeredComponents,
     missingRequiredCopy,
     missingLocalClearPages,
@@ -990,6 +1023,7 @@ function scanMiniProgram(rootDir, options = {}) {
     assets: assetResult.assets,
     prototypeAssets: prototypeResult.assets,
     packageBytes: packageResult.totalBytes,
+    packageBreakdown: packageResult.packageBytes,
     mainPackageBytes: packageResult.packageBytes.main,
     totalPackageBytes: packageResult.totalBytes,
     scienceStages: scienceResult.stageCount,
@@ -1026,10 +1060,13 @@ function verifyScienceLibrary(rootDir) {
 
 function verifyJourneyPages(rootDir) {
   const projectResult = verifyProject(rootDir)
-  const expectedPages = EXPECTED_PAGES
   const errors = [...projectResult.errors]
-  if (JSON.stringify(projectResult.pages) !== JSON.stringify(expectedPages)) {
+  if (JSON.stringify(projectResult.pages) !== JSON.stringify(EXPECTED_PAGES)) {
     errors.push('miniprogram/app.json must match the expected offline page membership and order')
+  }
+  const registeredPages = collectRegisteredPagePaths(rootDir, projectResult.pages, errors)
+  if (JSON.stringify(registeredPages) !== JSON.stringify(EXPECTED_RELEASE_PAGES)) {
+    errors.push('Registered page inventory must match expected release page membership and order')
   }
 
   const journeyFile = path.join(rootDir, 'miniprogram/pages/journey/journey.wxml')
@@ -1110,7 +1147,7 @@ function verifyJourneyPages(rootDir) {
   } catch (error) {
     errors.push(`Unable to inspect companion page: ${error}`)
   }
-  return { ok: errors.length === 0, errors, pages: projectResult.pages }
+  return { ok: errors.length === 0, errors, pages: registeredPages }
 }
 
 function parsePng(filePath, limits = {}) {
@@ -1284,6 +1321,9 @@ if (require.main === module) {
   console.log(`package_bytes=${result.packageBytes}`)
   console.log(`main_package_bytes=${result.mainPackageBytes}`)
   console.log(`total_package_bytes=${result.totalPackageBytes}`)
+  for (const [packageName, bytes] of Object.entries(result.packageBreakdown || {}).sort(([left], [right]) => left.localeCompare(right))) {
+    if (packageName !== 'main') console.log(`subpackage=${packageName} bytes=${bytes}`)
+  }
   console.log(`science_stages=${result.scienceStages}`)
   console.log(`science_articles=${result.scienceArticles}`)
   console.log(`science_sources=${result.scienceSources}`)

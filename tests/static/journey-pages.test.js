@@ -4,6 +4,10 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const { verifyJourneyPages } = require('../../scripts/verify-miniprogram')
+const { EVENT_TYPES } = require('../../miniprogram/domain/health-event')
+const { STAGES } = require('../../miniprogram/domain/stages')
+const { getStageRecordEntryOptions } = require('../../miniprogram/content/stage-record-entry-options')
+const { genericStageReminderRoute, stageReminderRoute } = require('../../miniprogram/pages/stage-detail/stage-detail')
 
 const rootDir = path.resolve(__dirname, '../..')
 const journeyPage = path.join(rootDir, 'miniprogram/pages/journey/journey.wxml')
@@ -35,8 +39,81 @@ test('journey verifier confirms every expected offline page has a complete nativ
     'pages/treatment-record/treatment-record',
     'pages/treatment-reminder/treatment-reminder',
     'pages/treatment-plan-editor/treatment-plan-editor',
-    'pages/science-article/science-article'
+    'pages/science-article/science-article',
+    'subpackages/wellness/pages/record/record',
+    'subpackages/wellness/pages/trends/trends',
+    'subpackages/wellness/pages/reminders/reminders'
   ]) assert.equal(result.pages.includes(page), true, page)
+})
+
+test('stage 1–8 taxonomy, medical record types, entry mappings, and reminder routes stay unchanged', () => {
+  assert.deepEqual(STAGES.map(({ id, order, label, optional }) => ({ id, order, label, optional })), [
+    { id: 'check-waiting', order: 1, label: '检查与等待', optional: false },
+    { id: 'diagnosis-understanding', order: 2, label: '确诊与了解', optional: false },
+    { id: 'treatment-planning', order: 3, label: '制定治疗方案', optional: false },
+    { id: 'preoperative-treatment', order: 4, label: '术前治疗', optional: true },
+    { id: 'surgery-recovery', order: 5, label: '手术与恢复', optional: false },
+    { id: 'radio-chemo-adjuvant', order: 6, label: '放化疗与辅助治疗', optional: false },
+    { id: 'long-term-recovery', order: 7, label: '长期恢复', optional: false },
+    { id: 'follow-up-life', order: 8, label: '随访生活', optional: false }
+  ])
+  assert.deepEqual(EVENT_TYPES, ['medication', 'examination', 'treatment', 'surgery', 'emotion'])
+
+  const expectedEntries = {
+    'check-waiting': [
+      ['waiting-imaging-check', 'examination'],
+      ['waiting-biopsy-pathology', 'examination'],
+      ['waiting-result-follow-up', 'examination']
+    ],
+    'diagnosis-understanding': [
+      ['diagnosis-pathology-biomarker', 'examination'],
+      ['diagnosis-staging-evaluation', 'examination'],
+      ['diagnosis-second-opinion', 'examination']
+    ],
+    'treatment-planning': [
+      ['planning-treatment-assessment', 'examination'],
+      ['planning-preoperative-check', 'examination'],
+      ['planning-treatment-start', 'treatment']
+    ],
+    'preoperative-treatment': [
+      ['preoperative-treatment-session', 'treatment'],
+      ['preoperative-treatment-check', 'examination'],
+      ['preoperative-response-evaluation', 'examination']
+    ],
+    'surgery-recovery': [
+      ['surgery-date', 'surgery'],
+      ['preoperative-check', 'examination'],
+      ['postoperative-follow-up', 'treatment']
+    ],
+    'radio-chemo-adjuvant': [],
+    'long-term-recovery': [
+      ['recovery-rehabilitation', 'treatment'],
+      ['recovery-long-term-medication', 'medication'],
+      ['recovery-follow-up-examination', 'examination']
+    ],
+    'follow-up-life': [
+      ['follow-up-examination', 'examination'],
+      ['follow-up-consultation', 'examination'],
+      ['follow-up-medication', 'medication']
+    ]
+  }
+
+  for (const stage of STAGES) {
+    const actual = getStageRecordEntryOptions(stage.id).map(({ id, eventType }) => [id, eventType])
+    assert.deepEqual(actual, expectedEntries[stage.id], stage.id)
+    for (const [id, eventType] of expectedEntries[stage.id]) {
+      assert.equal(
+        stageReminderRoute(stage.id, { id, eventType }),
+        `/pages/treatment-reminder/treatment-reminder?stageId=${stage.id}&eventType=${eventType}&presetId=${id}`
+      )
+    }
+    if (stage.id !== 'radio-chemo-adjuvant') {
+      assert.equal(
+        genericStageReminderRoute(stage.id),
+        `/pages/treatment-reminder/treatment-reminder?stageId=${stage.id}`
+      )
+    }
+  }
 })
 
 test('journey home renders the approved watercolor garden as native interactive layers', () => {

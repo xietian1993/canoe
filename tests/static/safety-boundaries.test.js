@@ -5,6 +5,10 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { spawnSync } = require('node:child_process')
+const { withFontSizePreference } = require('../../miniprogram/services/with-font-size-preference')
+const { createWellnessRecordPageDefinition } = require('../../miniprogram/subpackages/wellness/pages/record/record')
+const { createWellnessTrendsPageDefinition } = require('../../miniprogram/subpackages/wellness/pages/trends/trends')
+const { createWellnessRemindersPageDefinition } = require('../../miniprogram/subpackages/wellness/pages/reminders/reminders')
 
 const projectRoot = path.resolve(__dirname, '../..')
 const verifierPath = path.join(projectRoot, 'scripts/verify-miniprogram.js')
@@ -73,7 +77,10 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
     'pages/treatment-record/treatment-record',
     'pages/treatment-reminder/treatment-reminder',
     'pages/treatment-plan-editor/treatment-plan-editor',
-    'pages/science-article/science-article'
+    'pages/science-article/science-article',
+    'subpackages/wellness/pages/record/record',
+    'subpackages/wellness/pages/trends/trends',
+    'subpackages/wellness/pages/reminders/reminders'
   ]) assert.equal(result.registeredPages.includes(page), true, page)
   for (const component of ['pet-avatar', 'pet-speech-bubble', 'state-panel']) {
     assert.equal(result.registeredComponents.includes(component), true, component)
@@ -82,6 +89,37 @@ test('registered mini-program UI exposes required boundaries without out-of-scop
   assert.equal(Object.hasOwn(appConfig, 'permission'), false)
   assert.equal(Object.hasOwn(appConfig, 'requiredPrivateInfos'), false)
   assert.doesNotMatch(appSource, /wx\.cloud|cloud\.init|supportGroupCloudEnabled/)
+})
+
+test('wellness page shares stay neutral when private values, times, and notes are present', () => {
+  const definitions = [
+    withFontSizePreference(createWellnessRecordPageDefinition()),
+    createWellnessTrendsPageDefinition(),
+    createWellnessRemindersPageDefinition()
+  ]
+  const privateData = {
+    valueKg: 63.7,
+    sleepAt: 1786487400123,
+    wakeAt: 1786512600456,
+    note: '只应留在本机的 wellness 备注',
+    weightDetails: [{ localDate: '2026-08-12', label: '63.7 kg' }]
+  }
+
+  for (const definition of definitions) {
+    const appMessage = definition.onShareAppMessage.call({ data: privateData })
+    const timeline = definition.onShareTimeline.call({ data: privateData })
+    assert.deepEqual(appMessage, {
+      title: '轻舟陪伴｜乳腺健康记录与温和科普',
+      path: '/pages/onboarding/onboarding',
+      imageUrl: '/assets/companion/companion-neutral.png'
+    })
+    assert.deepEqual(timeline, {
+      title: '轻舟陪伴｜乳腺健康记录与温和科普',
+      query: '',
+      imageUrl: '/assets/companion/companion-neutral.png'
+    })
+    assert.doesNotMatch(JSON.stringify({ appMessage, timeline }), /63\.7|1786487400123|1786512600456|wellness 备注/)
+  }
 })
 
 test('treatment celebration stays finite, silent and free of background JavaScript timers', () => {
@@ -639,6 +677,7 @@ test('verifier CLI prints deterministic handoff counts and pass result', () => {
   assert.equal(run.status, 0, run.stderr)
   const assetCounts = [...run.stdout.matchAll(/^assets=(\d+)$/gm)]
   assert.match(run.stdout, /^pages=\d+$/m)
+  assert.match(run.stdout, /^pages=30$/m)
   assert.match(run.stdout, /^components=\d+$/m)
   assert.equal(assetCounts.length, 1, 'expected exactly one deterministic assets handoff count')
   assert.equal(Number(assetCounts[0][1]), verifyVisualAssets(projectRoot).assets.length)
@@ -671,6 +710,40 @@ test('package verifier measures main and subpackages independently', () => {
     assert.ok(result.totalBytes > 1.8 * 1024 * 1024)
     assert.ok(result.packageBytes.main < 2 * 1024 * 1024)
     assert.ok(result.packageBytes['subpackages/science'] < 2 * 1024 * 1024)
+  } finally {
+    removeFixture(fixtureRoot)
+  }
+})
+
+test('package verifier reserves 8 KiB below 1.8 MiB for main and keeps the full subpackage limit', () => {
+  const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'canoe-package-headroom-'))
+  const maxSinglePackageBytes = Math.floor(1.8 * 1024 * 1024)
+  const maxMainPackageBytes = maxSinglePackageBytes - (8 * 1024)
+  try {
+    const miniprogramRoot = path.join(fixtureRoot, 'miniprogram')
+    const subpackageRoot = path.join(miniprogramRoot, 'subpackages/wellness')
+    fs.mkdirSync(subpackageRoot, { recursive: true })
+    const appPath = path.join(miniprogramRoot, 'app.json')
+    fs.writeFileSync(appPath, JSON.stringify({
+      pages: ['pages/home/home'],
+      subPackages: [{ root: 'subpackages/wellness', pages: ['pages/record/record'] }]
+    }))
+    const appBytes = fs.statSync(appPath).size
+    const mainFile = path.join(miniprogramRoot, 'main.bin')
+    const subpackageFile = path.join(subpackageRoot, 'wellness.bin')
+    fs.writeFileSync(mainFile, Buffer.alloc(maxMainPackageBytes - appBytes))
+    fs.writeFileSync(subpackageFile, Buffer.alloc(maxSinglePackageBytes))
+
+    const atLimits = verifyPackageSize(fixtureRoot)
+    assert.deepEqual(atLimits.errors, [])
+    assert.equal(atLimits.packageBytes.main, maxMainPackageBytes)
+    assert.equal(atLimits.packageBytes['subpackages/wellness'], maxSinglePackageBytes)
+
+    fs.appendFileSync(mainFile, Buffer.from([0]))
+    fs.appendFileSync(subpackageFile, Buffer.from([0]))
+    const overLimits = verifyPackageSize(fixtureRoot)
+    assert.match(overLimits.errors.join('\n'), /Main package exceeds .*8 KiB.*1879245 bytes/)
+    assert.match(overLimits.errors.join('\n'), /Subpackage subpackages\/wellness exceeds 1\.8 MiB safety budget: 1887437 bytes/)
   } finally {
     removeFixture(fixtureRoot)
   }

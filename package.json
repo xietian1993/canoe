@@ -5,6 +5,7 @@
     "build:sharing": "node scripts/build-page-sharing.js",
     "build:companion": "node scripts/build-companion-page.js",
     "build:journey": "node scripts/build-journey-page.js",
+    "build:record": "node scripts/build-treatment-record-page.js",
     "test": "node --test",
     "verify": "node scripts/verify-miniprogram.js"
   },

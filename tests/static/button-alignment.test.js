@@ -1,5 +1,6 @@
 const fs = require('fs')
 const path = require('path')
+const os = require('node:os')
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { tokenizeWxmlElements } = require('../../scripts/verify-miniprogram')
@@ -160,6 +161,22 @@ test('core pages classify every native button', () => {
 
 test('treatment workflow classifies every native button', () => {
   assertButtonsClassified(treatmentPageFiles, treatmentContentButtons)
+})
+
+test('wellness action inventory rejects a normal action without ui-action-button', () => {
+  assert.deepEqual(treatmentPageFiles.slice(-3).map((file) => path.relative(ROOT, file)), [
+    'miniprogram/subpackages/wellness/pages/record/record.wxml',
+    'miniprogram/subpackages/wellness/pages/reminders/reminders.wxml',
+    'miniprogram/subpackages/wellness/pages/trends/trends.wxml'
+  ])
+  const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'canoe-wellness-button-'))
+  const fixture = path.join(fixtureRoot, 'record.wxml')
+  try {
+    fs.writeFileSync(fixture, '<button class="wellness-record__save" bindtap="onSaveWeight">保存</button>\n')
+    assert.throws(() => assertButtonsClassified([fixture], new Set()), /unclassified button/)
+  } finally {
+    fs.rmSync(fixtureRoot, { recursive: true, force: true })
+  }
 })
 
 test('treatment calendar icon controls remain specialized exceptions without the shared class', () => {

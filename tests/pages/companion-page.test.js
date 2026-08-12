@@ -9,6 +9,7 @@ const {
   createPetHomeController
 } = require('../../miniprogram/pages/companion/companion')
 const { derivePetRoomItems } = require('../../miniprogram/domain/pet-room')
+const { createLocalPetRepository } = require('../../miniprogram/repositories/local-pet-repository')
 
 const NOW = new Date(2026, 7, 3, 10, 0).getTime()
 
@@ -253,6 +254,79 @@ test('pet home syncs deleted and active records, then derives at most three remi
   assert.equal(result.data.tasks.length, 1)
   assert.equal(result.data.tasks[0].taskState, 'today')
   assert.equal(result.data.reply.text.includes('不应进入对话的检查名'), false)
+})
+
+test('wellness-backed pet reconciliation keeps values, times, and notes out of controller, reply, and history', async () => {
+  const sleepAt = new Date(2026, 7, 2, 23, 31, 12, 123).getTime()
+  const wakeAt = new Date(2026, 7, 3, 6, 17, 34, 456).getTime()
+  const measuredAt = new Date(2026, 7, 3, 8, 47, 56, 789).getTime()
+  const privateNote = 'wellness-private-note-should-never-leave-storage'
+  const values = new Map(Object.entries({
+    'canoe:v1:wellness-sleep-sessions': {
+      schemaVersion: 1,
+      entries: [{
+        schemaVersion: 1,
+        sessionId: 'slp_20260803_private1',
+        sleepAt,
+        wakeAt,
+        wakeDate: '2026-08-03',
+        createdAt: NOW,
+        updatedAt: NOW
+      }],
+      updatedAt: NOW
+    },
+    'canoe:v1:wellness-weight-records': {
+      schemaVersion: 1,
+      entries: [{
+        schemaVersion: 1,
+        recordId: 'wgt_20260803',
+        localDate: '2026-08-03',
+        measuredAt,
+        valueKg: 63.7,
+        inputUnit: 'kg',
+        createdAt: NOW,
+        updatedAt: NOW
+      }],
+      updatedAt: NOW
+    }
+  }))
+  const storage = {
+    get: (key) => values.get(key),
+    set: (key, value) => values.set(key, value),
+    remove: (key) => values.delete(key)
+  }
+  const petRepository = createLocalPetRepository({ storage, now: () => NOW })
+  const deps = petDependencies({
+    petRepository,
+    healthRepository: {
+      listHealthEvents: async () => ({ ok: true, data: [{
+        eventId: 'evt_20260803_private123',
+        eventType: 'emotion',
+        localDate: '2026-08-03',
+        note: privateNote,
+        deletedAt: null
+      }] })
+    },
+    reminderRepository: { listReminders: async () => ({ ok: true, data: [] }) }
+  })
+
+  const result = await createPetHomeController(deps).load()
+  assert.equal(result.ok, true)
+  assert.equal(result.data.recordCount, 3)
+  if (result.data.reply) assert.equal((await petRepository.recordReply(result.data.reply.replyId)).ok, true)
+  const history = await petRepository.getDialogueHistory()
+  const progress = await petRepository.getProgress()
+
+  assert.equal(history.ok, true)
+  assert.deepEqual(progress.data.processedEventIds, [
+    'evt_20260803_private123',
+    'evt_wellness_sleep_20260803',
+    'evt_wellness_weight_20260803'
+  ])
+  const exposed = JSON.stringify({ controller: result.data, reply: result.data.reply, history: history.data })
+  for (const privateValue of ['63.7', String(sleepAt), String(wakeAt), String(measuredAt), privateNote]) {
+    assert.equal(exposed.includes(privateValue), false, privateValue)
+  }
 })
 
 test('pet home derives room furnishings from the cumulative local record count', async () => {

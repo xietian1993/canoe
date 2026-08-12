@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const { createWellnessRecordController, createWellnessRecordPageDefinition } = require('../../miniprogram/subpackages/wellness/pages/record/record')
+const { withFontSizePreference } = require('../../miniprogram/services/with-font-size-preference')
 
 const NOW = new Date(2026, 7, 12, 9, 0).getTime()
 
@@ -111,6 +112,39 @@ test('record page uses native pickers, supports a second segment, locks duplicat
   definition.onUnitChange.call(weight, { currentTarget: { dataset: { unit: 'jin' } } })
   definition.onWeightInput.call(weight, { detail: { value: '120' } })
   assert.equal(weight.data.weightConvertedCopy, '约 60.0 kg')
+})
+
+test('record page defines wrap-safe action wiring and both branches of the 3×2 font/width contract', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/record/record.wxml'), 'utf8')
+  const style = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/record/record.wxss'), 'utf8')
+  const rootRule = style.match(/\.wellness-record\{([^}]*)\}/s)?.[1] || ''
+  const narrowRule = style.slice(style.indexOf('@media(max-width:500px)'))
+
+  assert.match(source, /^<view class="wellness-record \{\{fontSizeClass\}\}">/)
+  assert.match(rootRule, /box-sizing:border-box/)
+  assert.match(rootRule, /overflow-x:hidden/)
+  assert.match(style, /\.wellness-record__units,\.wellness-record__actions\{[^}]*display:flex;flex-wrap:wrap/s)
+  assert.match(style, /\.wellness-record__secondary,\.wellness-record__save,\.wellness-record__segment button\{[^}]*min-height:var\(--touch-target\)/s)
+  assert.doesNotMatch(style, /\.wellness-record__(?:actions|secondary|save)[^}]*position:(?:absolute|fixed)/s)
+
+  for (const level of ['standard', 'large', 'extra-large']) {
+    const definition = withFontSizePreference(createWellnessRecordPageDefinition())
+    const page = pageFor(definition)
+    definition.onGlobalFontSizeChange.call(page, { detail: { level } })
+    assert.equal(page.data.fontSizeClass, `font-size--${level}`)
+
+    for (const width of [750, 500]) {
+      if (width <= 500) {
+        assert.match(narrowRule, /\.wellness-record__fields\{grid-template-columns:1fr\}/)
+        assert.match(narrowRule, /\.wellness-record__segment button\{width:100%\}/)
+      } else {
+        assert.match(style, /\.wellness-record__fields\{[^}]*grid-template-columns:1fr 1fr/s)
+      }
+      assert.match(source, /class="ui-action-button wellness-record__save"/)
+      assert.match(source, /class="ui-action-button wellness-record__secondary" bindtap="onOpenTrends"/)
+      assert.match(source, /class="ui-action-button wellness-record__secondary" bindtap="onOpenReminders"/)
+    }
+  }
 })
 
 test('weight page copy distinguishes save from same-date update and growth failure stays pending', async () => {
