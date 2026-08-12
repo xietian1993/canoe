@@ -54,6 +54,7 @@ const treatmentPageFiles = [
   'miniprogram/pages/treatment-reminder/treatment-reminder.wxml',
   'miniprogram/pages/treatment-reminder-detail/treatment-reminder-detail.wxml',
   'miniprogram/subpackages/wellness/pages/record/record.wxml',
+  'miniprogram/subpackages/wellness/pages/reminders/reminders.wxml',
   'miniprogram/subpackages/wellness/pages/trends/trends.wxml'
 ].map((file) => path.join(ROOT, file))
 const treatmentContentButtons = new Set([

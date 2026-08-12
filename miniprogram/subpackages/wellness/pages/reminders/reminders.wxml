@@ -1,0 +1,48 @@
+<view class="wellness-reminders {{fontSizeClass}}">
+  <view wx:if="{{viewState === 'loading'}}" class="wellness-reminders__loading" role="status">正在读取提醒设置…</view>
+  <view wx:elif="{{viewState === 'error'}}" class="wellness-reminders__error" role="alert">
+    <text>{{inlineError}}</text>
+    <button class="ui-action-button wellness-reminders__button" bindtap="onRetry">重新加载</button>
+  </view>
+  <view wx:else>
+    <view class="wellness-reminders__header">
+      <text class="wellness-reminders__eyebrow">只保存在当前设备</text>
+      <text class="wellness-reminders__title">日常健康提醒</text>
+      <text class="wellness-reminders__lead">先保存本机设置；如果需要系统提醒，再单独确认添加到手机日历。</text>
+    </view>
+
+    <view class="wellness-reminders__card">
+      <view class="wellness-reminders__card-heading">
+        <view class="wellness-reminders__heading-copy"><text class="wellness-reminders__section-title">睡眠记录提醒</text><text class="wellness-reminders__caption">只提醒记录，不包含睡眠时段或时长。</text></view>
+        <switch data-kind="sleep" checked="{{sleepReminder.enabled}}" bindchange="onToggleChange" aria-label="开启睡眠记录提醒" />
+      </view>
+      <picker mode="time" value="{{sleepReminder.time}}" data-kind="sleep" bindchange="onTimeChange">
+        <view class="wellness-reminders__picker">每天提醒时间：{{sleepReminder.time}}</view>
+      </picker>
+      <text wx:if="{{calendarMessages.sleep}}" class="wellness-reminders__status" role="status">{{calendarMessages.sleep}}</text>
+      <view class="wellness-reminders__actions">
+        <button class="ui-action-button wellness-reminders__button" data-kind="sleep" disabled="{{hasUnsavedChanges || !sleepReminder.enabled || calendarSyncing.sleep || calendarMetadataPending.sleep}}" loading="{{calendarSyncing.sleep}}" bindtap="onAddPhoneCalendar">添加睡眠提醒到手机日历</button>
+        <button wx:if="{{calendarMetadataPending.sleep}}" class="ui-action-button wellness-reminders__button wellness-reminders__button--secondary" data-kind="sleep" bindtap="onRetryCalendarMetadata">重试保存日历状态</button>
+      </view>
+    </view>
+
+    <view class="wellness-reminders__card">
+      <view class="wellness-reminders__card-heading">
+        <view class="wellness-reminders__heading-copy"><text class="wellness-reminders__section-title">体重记录提醒</text><text class="wellness-reminders__caption">只提醒记录，不包含体重数值、目标或趋势。</text></view>
+        <switch data-kind="weight" checked="{{weightReminder.enabled}}" bindchange="onToggleChange" aria-label="开启体重记录提醒" />
+      </view>
+      <picker mode="time" value="{{weightReminder.time}}" data-kind="weight" bindchange="onTimeChange">
+        <view class="wellness-reminders__picker">每天提醒时间：{{weightReminder.time}}</view>
+      </picker>
+      <text wx:if="{{calendarMessages.weight}}" class="wellness-reminders__status" role="status">{{calendarMessages.weight}}</text>
+      <view class="wellness-reminders__actions">
+        <button class="ui-action-button wellness-reminders__button" data-kind="weight" disabled="{{hasUnsavedChanges || !weightReminder.enabled || calendarSyncing.weight || calendarMetadataPending.weight}}" loading="{{calendarSyncing.weight}}" bindtap="onAddPhoneCalendar">添加体重提醒到手机日历</button>
+        <button wx:if="{{calendarMetadataPending.weight}}" class="ui-action-button wellness-reminders__button wellness-reminders__button--secondary" data-kind="weight" bindtap="onRetryCalendarMetadata">重试保存日历状态</button>
+      </view>
+    </view>
+
+    <text wx:if="{{saveMessage}}" class="wellness-reminders__save-message" role="status">{{saveMessage}}</text>
+    <text wx:if="{{inlineError}}" class="wellness-reminders__error" role="alert">{{inlineError}}</text>
+    <button class="ui-action-button wellness-reminders__save" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSavePreferences">保存本机提醒设置</button>
+  </view>
+</view>

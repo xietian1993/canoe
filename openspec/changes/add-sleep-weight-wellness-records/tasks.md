@@ -31,11 +31,11 @@
 
 ## 5. Task 6 — Daily Preferences and Repeated Phone Calendar
 
-- [ ] 5.1 Add failing phone-calendar service and reminder-page tests for privacy-safe payloads; device-local next occurrence before, exactly at, and after the selected `HH:mm` plus month/year boundaries; invalid times; unsupported/denied/failed/throwing APIs; independent local preferences; explicit confirmation; fingerprints; duplicate prevention; changed-time `unknown` guidance; reminders-page safe-share data exclusion; and the `standard`/`large`/`extra-large` × regular/narrow matrix with wrapping and reachable controls.
-- [ ] 5.2 Run the focused phone-calendar and reminder-page suites and confirm they fail before the service and page exist.
-- [ ] 5.3 Implement privacy-safe daily payloads whose `startTime` is the earliest strictly future device-local occurrence of `HH:mm`—today only when the selected time is later, otherwise the next local calendar date without UTC or fixed-24-hour arithmetic—and handle `wx.addPhoneRepeatCalendar` with `added`, `denied`, `unsupported`, and `failed` device results and no repeated one-time-event fallback.
-- [ ] 5.4 Implement the safe-share reminder page with native time pickers, local-first saves, explicit confirmation, fingerprint persistence, retry states, old-calendar-entry deletion guidance, and wrap-safe reachable controls in all three font modes at regular and narrow widths.
-- [ ] 5.5 Re-run both focused reminder suites and confirm they pass before committing the Task 6 files.
+- [x] 5.1 Add failing phone-calendar service and reminder-page tests for privacy-safe payloads; device-local next occurrence before, exactly at, and after the selected `HH:mm` plus month/year boundaries; invalid times; unsupported/denied/failed/throwing APIs; independent local preferences; explicit confirmation; fingerprints; duplicate prevention; changed-time `unknown` guidance; reminders-page safe-share data exclusion; and the `standard`/`large`/`extra-large` × regular/narrow matrix with wrapping and reachable controls.
+- [x] 5.2 Run the focused phone-calendar and reminder-page suites and confirm they fail before the service and page exist.
+- [x] 5.3 Implement privacy-safe daily payloads whose `startTime` is the earliest strictly future device-local occurrence of `HH:mm`—today only when the selected time is later, otherwise the next local calendar date without UTC or fixed-24-hour arithmetic—and handle `wx.addPhoneRepeatCalendar` with `added`, `denied`, `unsupported`, and `failed` device results and no repeated one-time-event fallback.
+- [x] 5.4 Implement the safe-share reminder page with native time pickers, local-first saves, explicit confirmation, fingerprint persistence, retry states, old-calendar-entry deletion guidance, and wrap-safe reachable controls in all three font modes at regular and narrow widths.
+- [x] 5.5 Re-run both focused reminder suites and confirm they pass before committing the Task 6 files.
 
 ## 6. Task 7 — Date-Level Wellness Growth Reconciliation
 
