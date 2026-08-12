@@ -423,6 +423,28 @@ test('all-local clear removes and verifies every treatment-plan durable key', as
   for (const key of treatmentPlanKeys) assert.equal(values.has(key), false, key)
 })
 
+test('all-local clear removes and verifies every wellness key', async () => {
+  const wellnessKeys = [
+    'canoe:v1:wellness-sleep-sessions',
+    'canoe:v1:wellness-weight-records',
+    'canoe:v1:wellness-preferences'
+  ]
+  const values = new Map(wellnessKeys.map((key) => [key, { present: true }]))
+  const storage = {
+    get(key) { return values.get(key) },
+    set(key, value) { values.set(key, value) },
+    remove(key) { values.delete(key) }
+  }
+  const repo = createLocalJourneyRepository({ storage })
+
+  assert.deepEqual(await repo.clearLocalDemoData(), { ok: true, data: null })
+  for (const key of wellnessKeys) assert.equal(values.has(key), false, key)
+
+  values.set(wellnessKeys[2], { present: true })
+  storage.remove = () => {}
+  assert.equal((await repo.clearLocalDemoData()).ok, false)
+})
+
 test('clear attempts every key and fails calmly when one removal is partial', async () => {
   const values = new Map([
     ['canoe:v1:profile', { stageId: 'surgery-recovery' }],
@@ -475,7 +497,10 @@ test('clear attempts every key and fails calmly when one removal is partial', as
     'canoe:v1:treatment-plan-entry-queue',
     'canoe:v1:experience-mode',
     'canoe:v1:breast-awareness-profile',
-    'canoe:v1:breast-awareness-observations'
+    'canoe:v1:breast-awareness-observations',
+    'canoe:v1:wellness-sleep-sessions',
+    'canoe:v1:wellness-weight-records',
+    'canoe:v1:wellness-preferences'
   ])
   assert.equal(result.ok, false)
   assert.equal(result.error.code, 'STORAGE_WRITE_FAILED')
@@ -538,7 +563,10 @@ test('clear verifies every key absent and reports residual values or read errors
     'canoe:v1:treatment-plan-entry-queue',
     'canoe:v1:experience-mode',
     'canoe:v1:breast-awareness-profile',
-    'canoe:v1:breast-awareness-observations'
+    'canoe:v1:breast-awareness-observations',
+    'canoe:v1:wellness-sleep-sessions',
+    'canoe:v1:wellness-weight-records',
+    'canoe:v1:wellness-preferences'
   ])
 })
 

@@ -7,11 +7,11 @@
 
 ## 2. Task 3 — Verified Local Storage and Full Clear
 
-- [ ] 2.1 Add failing repository and clear tests for the three exact storage keys, CRUD, same-date weight upsert, stable sleep retry, overlap rejection, malformed caches, write/read-back failures, unavailable runtime behavior, and verified deletion.
-- [ ] 2.2 Run the focused repository, journey-repository, and local-clear suites and confirm they fail before wellness storage is implemented.
-- [ ] 2.3 Implement versioned sleep, weight, and preference stores with validate-write-read-back behavior, stable identity repair, the complete public facade, and controlled `RUNTIME_UNAVAILABLE` results.
-- [ ] 2.4 Add all three wellness keys to full local-data clearing, update confirmation copy, and fail the overall clear when any key remains.
-- [ ] 2.5 Re-run all focused storage and clear tests and confirm they pass before committing the Task 3 files.
+- [x] 2.1 Add failing repository and clear tests for the three exact storage keys, CRUD, same-date weight upsert, stable sleep retry, overlap rejection, malformed caches, write/read-back failures, unavailable runtime behavior, and verified deletion.
+- [x] 2.2 Run the focused repository, journey-repository, and local-clear suites and confirm they fail before wellness storage is implemented.
+- [x] 2.3 Implement versioned sleep, weight, and preference stores with validate-write-read-back behavior, stable identity repair, the complete public facade, and controlled `RUNTIME_UNAVAILABLE` results.
+- [x] 2.4 Add all three wellness keys to full local-data clearing, update confirmation copy, and fail the overall clear when any key remains.
+- [x] 2.5 Re-run all focused storage and clear tests and confirm they pass before committing the Task 3 files.
 
 ## 3. Task 4 — Sleep and Weight Recording Flows
 
