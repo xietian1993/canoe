@@ -65,7 +65,7 @@ The system SHALL map a recorded sleep wake date to `evt_wellness_sleep_<YYYYMMDD
 - **THEN** the wellness record remains saved and a later record-page or pet-home synchronization repairs the missing date-level event
 
 ### Requirement: Wellness records remain separate from medical events
-The system MUST keep sleep sessions and weight records outside `HealthEventV3`, treatment plans, future reminders, and the existing medical event-type inventory. Record-page navigation MAY adapt wellness records into display cards but MUST NOT serialize them as medical events.
+The system MUST keep sleep sessions and weight records outside `HealthEventV3`, treatment plans, future reminders, and the existing medical event-type inventory. Record-page navigation MAY adapt wellness records into display cards but MUST NOT serialize them as medical events. The system SHALL preserve the stable IDs, order, user-visible labels, record-type mappings, routes, and existing navigation and save behavior of stages 1 through 8.
 
 #### Scenario: User selects a wellness record type
 - **WHEN** the user chooses sleep or weight on the existing record page
@@ -74,3 +74,22 @@ The system MUST keep sleep sessions and weight records outside `HealthEventV3`, 
 #### Scenario: Existing user upgrades
 - **WHEN** a user with existing medical records opens the wellness feature for the first time
 - **THEN** the system initializes an empty wellness view without migrating or modifying any existing medical record
+
+#### Scenario: Existing stage definitions and mappings remain unchanged
+- **WHEN** the wellness routes and record choices are added and the stage catalog is compared with its pre-change static snapshot
+- **THEN** stages 1 through 8 retain the same stable IDs, order, labels, record-type mappings, routes, and existing navigation and save behavior, and no wellness route appears as a stage definition or recommendation
+
+### Requirement: Wellness pages remain operable and share-safe across supported layouts
+The system SHALL keep the record, trends, and reminders pages operable in every combination of `standard`, `large`, and `extra-large` font modes with regular and narrow-screen viewports. Important text MUST wrap without truncation, overlap, or horizontal page overflow, and native pickers, tabs, toggles, retry controls, and primary and secondary actions MUST remain reachable and tappable through the normal vertical scroll. Each page SHALL use the safe-page-sharing boundary, and its share title, path, query, and other payload MUST NOT serialize locally stored sleep or weight entries, values, dates or times, stable record IDs, notes, reminder preferences, calendar fingerprints, or device synchronization results.
+
+#### Scenario: Three pages pass the full layout matrix
+- **WHEN** each of record, trends, and reminders is rendered in `standard`, `large`, and `extra-large` modes at both regular and narrow-screen widths
+- **THEN** important text wraps without truncation or overlap, the page has no horizontal overflow, and every picker, tab, toggle, retry control, and primary or secondary action remains reachable and tappable
+
+#### Scenario: Narrow trend page preserves its text alternative
+- **WHEN** chart coordinate labels are condensed for a narrow screen or `extra-large` text
+- **THEN** every date and recorded or “未记录” value remains present in the readable text detail, and neither Canvas nor its fallback notice covers the detail or retry action
+
+#### Scenario: Wellness page sharing excludes local health data
+- **WHEN** a user shares the record, trends, or reminders page
+- **THEN** the share result contains only a neutral static page identity and any navigation-only wellness type, and contains no stored record, value, date or time, stable ID, note, reminder preference, fingerprint, or device result

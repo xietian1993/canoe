@@ -15,6 +15,21 @@ The system SHALL save independent sleep and weight reminder enabled states and `
 - **WHEN** the repeated-calendar API is unsupported, permission is denied, the call fails, or the API throws synchronously
 - **THEN** the system preserves local settings, records a retryable device outcome, and does not create hundreds of one-time calendar items
 
+### Requirement: Repeated-calendar start time uses the next local occurrence
+The system SHALL set the repeated-calendar `startTime` to the earliest occurrence of the selected `HH:mm` that is strictly later than the current instant in the device local timezone. It MUST construct and advance local calendar dates rather than use UTC date boundaries or a fixed 24-hour offset. If today's local `HH:mm` is later than now, the system SHALL use today; if it is equal to or earlier than now, the system SHALL use the next local calendar date at that `HH:mm`.
+
+#### Scenario: Selected time is still ahead today
+- **WHEN** the device-local time is 08:59 on 2026-08-12 and the selected reminder time is 09:00
+- **THEN** `startTime` represents 09:00 on 2026-08-12 in the device local timezone
+
+#### Scenario: Selected time equals the current local minute
+- **WHEN** the device-local time is exactly 09:00 on 2026-08-12 and the selected reminder time is 09:00
+- **THEN** `startTime` represents 09:00 on 2026-08-13 in the device local timezone
+
+#### Scenario: Selected time has passed across a calendar boundary
+- **WHEN** the device-local time is 10:00 on 2026-12-31 and the selected reminder time is 09:00
+- **THEN** `startTime` represents 09:00 on 2027-01-01 in the device local timezone without using a past timestamp
+
 ### Requirement: Wellness values remain outside pet and calendar copy
 The system MUST NOT place weight values, sleep duration, bedtime, wake time, or record notes in phone-calendar titles or descriptions, pet progress storage, companion controller inputs, companion reply context, or logs. Calendar and companion copy MAY state only that sleep or weight should be recorded or has been recorded, together with the applicable date-level completion identity where needed internally.
 

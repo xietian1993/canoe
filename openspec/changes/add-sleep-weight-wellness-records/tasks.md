@@ -15,26 +15,26 @@
 
 ## 3. Task 4 — Sleep and Weight Recording Flows
 
-- [ ] 3.1 Add failing controller and page tests for today defaults, native date/time changes, cross-midnight display, multiple segments, overlap draft retention, duplicate-save locking, same-date weight updates, kg/斤 copy, growth pending/repair, and record-page routing.
+- [ ] 3.1 Add failing controller and page tests for today defaults, native date/time changes, cross-midnight display, multiple segments, overlap draft retention, duplicate-save locking, same-date weight updates, kg/斤 copy, growth pending/repair, record-page routing, record-page safe-share data exclusion, the `standard`/`large`/`extra-large` × regular/narrow layout matrix with wrapping and reachable actions, and an unchanged snapshot of stage 1–8 IDs, order, labels, record-type mappings, routes, navigation, and medical saves.
 - [ ] 3.2 Run the focused wellness-record and treatment-record page suites and confirm they fail before the routes and page exist.
-- [ ] 3.3 Add UI-only sleep and weight choices that navigate to the wellness subpackage without extending medical `EVENT_TYPES` or changing existing medical saves.
-- [ ] 3.4 Implement the font-size-aware record page with native pickers, stable in-flight `sessionId`, segment edit/delete behavior, canonical conversion copy, trend/reminder routes, and post-save growth registration.
+- [ ] 3.3 Add UI-only sleep and weight choices that navigate to the wellness subpackage without extending medical `EVENT_TYPES`, changing existing medical saves, or modifying any stage 1–8 definition, mapping, route, or behavior.
+- [ ] 3.4 Implement the record page with native pickers, stable in-flight `sessionId`, segment edit/delete behavior, canonical conversion copy, trend/reminder routes, post-save growth registration, safe sharing, and wrap-safe reachable controls in all three font modes at regular and narrow widths.
 - [ ] 3.5 Re-run both focused page suites and confirm they pass before committing the Task 4 files.
 
 ## 4. Task 5 — Pure Trends and Accessible Charts
 
-- [ ] 4.1 Add failing domain and page tests for exact 7/30 local-date windows, date boundaries, missing states, broken weight lines, sleep aggregation, one/equal-point geometry, kg/斤 labels, Canvas dimensions, and chart/text equivalence.
+- [ ] 4.1 Add failing domain and page tests for exact 7/30 local-date windows, date boundaries, missing states, broken weight lines, sleep aggregation, one/equal-point geometry, kg/斤 labels, Canvas dimensions, chart/text equivalence, trends-page safe-share data exclusion, and the `standard`/`large`/`extra-large` × regular/narrow matrix with complete text alternatives and reachable controls.
 - [ ] 4.2 Run the focused trend suites and confirm they fail before trend projections and the page exist.
 - [ ] 4.3 Implement pure date-window, sleep-bar, weight-line, and Canvas-geometry projections that never synthesize or carry forward missing values.
-- [ ] 4.4 Implement the font-size-aware trend page so complete text details render before separate Canvas drawings, and drawing failure retains text with the required notice and retry action.
+- [ ] 4.4 Implement the safe-share trend page so complete text details render before separate Canvas drawings, all three font modes remain usable at regular and narrow widths, and drawing failure retains unobscured text with the required notice and reachable retry action.
 - [ ] 4.5 Re-run the focused trend suites and confirm they pass before committing the Task 5 files.
 
 ## 5. Task 6 — Daily Preferences and Repeated Phone Calendar
 
-- [ ] 5.1 Add failing phone-calendar service and reminder-page tests for privacy-safe payloads, next occurrence, invalid times, unsupported/denied/failed/throwing APIs, independent local preferences, explicit confirmation, fingerprints, duplicate prevention, and changed-time `unknown` guidance.
+- [ ] 5.1 Add failing phone-calendar service and reminder-page tests for privacy-safe payloads; device-local next occurrence before, exactly at, and after the selected `HH:mm` plus month/year boundaries; invalid times; unsupported/denied/failed/throwing APIs; independent local preferences; explicit confirmation; fingerprints; duplicate prevention; changed-time `unknown` guidance; reminders-page safe-share data exclusion; and the `standard`/`large`/`extra-large` × regular/narrow matrix with wrapping and reachable controls.
 - [ ] 5.2 Run the focused phone-calendar and reminder-page suites and confirm they fail before the service and page exist.
-- [ ] 5.3 Implement privacy-safe daily payloads and `wx.addPhoneRepeatCalendar` handling with `added`, `denied`, `unsupported`, and `failed` device results and no repeated one-time-event fallback.
-- [ ] 5.4 Implement the font-size-aware reminder page with native time pickers, local-first saves, explicit confirmation, fingerprint persistence, retry states, and old-calendar-entry deletion guidance.
+- [ ] 5.3 Implement privacy-safe daily payloads whose `startTime` is the earliest strictly future device-local occurrence of `HH:mm`—today only when the selected time is later, otherwise the next local calendar date without UTC or fixed-24-hour arithmetic—and handle `wx.addPhoneRepeatCalendar` with `added`, `denied`, `unsupported`, and `failed` device results and no repeated one-time-event fallback.
+- [ ] 5.4 Implement the safe-share reminder page with native time pickers, local-first saves, explicit confirmation, fingerprint persistence, retry states, old-calendar-entry deletion guidance, and wrap-safe reachable controls in all three font modes at regular and narrow widths.
 - [ ] 5.5 Re-run both focused reminder suites and confirm they pass before committing the Task 6 files.
 
 ## 6. Task 7 — Date-Level Wellness Growth Reconciliation
@@ -47,11 +47,11 @@
 
 ## 7. Task 8 — Registration, Release Metadata, and Delivery Verification
 
-- [ ] 7.1 Add failing static and profile tests for exact wellness subpackage order, page inventories, safe sharing, global font size, action-button coverage, deterministic treatment-record builds, package headroom, and displayed version `1.4.0`.
+- [ ] 7.1 Add failing static and profile tests for exact wellness subpackage order, page inventories, safe-share wrappers and payload data exclusion on all three pages, explicit `standard`/`large`/`extra-large` root coverage, regular/narrow wrapping and no-horizontal-overflow rules, reachable action-button coverage, deterministic treatment-record builds, package headroom, displayed version `1.4.0`, and an unchanged static snapshot of stage 1–8 IDs, order, labels, record-type mappings, and routes.
 - [ ] 7.2 Run the focused static/profile suites and confirm they fail before registration, build, and version changes are implemented.
 - [ ] 7.3 Implement the deterministic treatment-record build by moving the readable controller to sources, adding the locked Terser generator and `build:record`, and proving two builds are byte-identical without reading or writing `project.config.json`.
 - [ ] 7.4 Register record, trends, and reminders under `subpackages/wellness`; update release inventories and version copy to `1.4.0`; enforce at least 8 KiB main-package headroom while retaining the 1.8 MiB subpackage limit.
 - [ ] 7.5 Run all deterministic generators, focused wellness tests, the full Node suite, strict OpenSpec validation, static/release verification, package-budget checks, and `git diff --check`.
-- [ ] 7.6 Compile with the WeChat Developer Tools and verify routes, default dates, 7/30 tabs, missing values, kg/斤 conversion, Canvas behavior, and denied-calendar handling in the simulator.
+- [ ] 7.6 Compile with the WeChat Developer Tools and verify routes, default dates, 7/30 tabs, missing values, kg/斤 conversion, Canvas behavior, denied-calendar handling, neutral share payloads, and every record/trends/reminders combination in the `standard`/`large`/`extra-large` × regular/narrow layout matrix for wrapping, no clipping/overlap/horizontal overflow, and reachable actions.
 - [ ] 7.7 Complete iOS device verification for native pickers, wake-date grouping, multi-segment aggregation, same-day weight update, chart/text agreement at all font sizes, privacy-safe repeated calendar results, and once-per-category/date pet growth.
 - [ ] 7.8 Update the release checklist and OpenSpec checkboxes, commit the Task 8 files, obtain independent review, resolve every critical or important finding through a failing regression test, re-run delivery verification, and use the finishing workflow without merging or uploading automatically.
