@@ -1,4 +1,4 @@
-.companion { position: relative; min-height: 100vh; box-sizing: border-box; padding: 44rpx 30rpx 174rpx; overflow: hidden; background: linear-gradient(180deg, #f8f2e7 0%, #f3edf6 48%, #f8f3ea 100%); }
+.companion { position: relative; min-height: 100vh; box-sizing: border-box; padding: 44rpx 30rpx 174rpx; padding-bottom: calc(174rpx + constant(safe-area-inset-bottom)); padding-bottom: calc(174rpx + env(safe-area-inset-bottom)); overflow: hidden; background: linear-gradient(180deg, #f8f2e7 0%, #f3edf6 48%, #f8f3ea 100%); }
 .companion > bottom-nav { position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; }
 .companion__botanical { position: absolute; top: -72rpx; right: -88rpx; width: 272rpx; height: 272rpx; opacity: .24; pointer-events: none; }
 .companion__eyebrow, .companion__title, .companion__growth-title, .companion__growth-copy, .companion__section-title, .companion__section-copy, .companion__task-state, .companion__task-title, .companion__task-time, .companion__prepare-copy, .companion__care-title, .companion__identity, .companion__state-title, .companion__state-copy, .companion__sync-notice { display: block; }

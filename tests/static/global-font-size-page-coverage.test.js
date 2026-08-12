@@ -2,6 +2,10 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const {
+  FONT_SIZE_LEVELS,
+  fontSizeClassFor
+} = require('../../miniprogram/services/font-size-preference')
 
 const MINIPROGRAM_ROOT = path.resolve(__dirname, '../../miniprogram')
 
@@ -66,4 +70,18 @@ test('font coverage audit rejects a registered page that omits the wrapper or ro
   } finally {
     fs.rmSync(fixtureRoot, { recursive: true, force: true })
   }
+})
+
+test('integrated awareness pages share the exact three global root font classes', () => {
+  assert.deepEqual(FONT_SIZE_LEVELS, ['standard', 'large', 'extra-large'])
+  assert.deepEqual(FONT_SIZE_LEVELS.map(fontSizeClassFor), [
+    'font-size--standard', 'font-size--large', 'font-size--extra-large'
+  ])
+  assert.deepEqual(fontCoverageFailures(MINIPROGRAM_ROOT, [
+    'subpackages/breast-awareness/pages/home/home',
+    'subpackages/breast-awareness/pages/article/article',
+    'subpackages/wellness/pages/center/center',
+    'pages/companion/companion',
+    'pages/profile/profile'
+  ]), [])
 })

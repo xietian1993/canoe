@@ -2,6 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const { LEVELS } = require('../../miniprogram/components/font-size-control/font-size-control')
 
 const ROOT = path.resolve(__dirname, '../../miniprogram')
 const PAGE_BASES = [
@@ -28,4 +29,14 @@ test('awareness surfaces, record center, profile and every science article page 
     assert.equal(config.usingComponents['font-size-control'], '/components/font-size-control/font-size-control', base)
     assert.match(template, /<font-size-control[^>]*value="\{\{fontSizeLevel\}\}"[^>]*bind:change="onGlobalFontSizeChange"/, base)
   })
+})
+
+test('the shared control exposes all three awareness layout levels with 88rpx wrapping options', () => {
+  const styles = fs.readFileSync(path.join(ROOT, 'components/font-size-control/font-size-control.wxss'), 'utf8')
+
+  assert.deepEqual(LEVELS.map(({ level, label }) => [level, label]), [
+    ['standard', '标准'], ['large', '大字'], ['extra-large', '特大字']
+  ])
+  assert.match(styles, /\.font-size-control__option\s*\{[^}]*min-width:\s*0/s)
+  assert.match(styles, /\.font-size-control__option\s*\{[^}]*min-height:\s*88rpx/s)
 })

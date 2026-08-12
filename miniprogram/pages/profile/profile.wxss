@@ -2,6 +2,8 @@
   box-sizing: border-box;
   min-height: 100vh;
   padding: 52rpx 30rpx 190rpx;
+  padding-bottom: calc(190rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(190rpx + env(safe-area-inset-bottom));
   padding-top: calc(constant(safe-area-inset-top) + 36rpx);
   padding-top: calc(env(safe-area-inset-top) + 36rpx);
   overflow-x: hidden;
@@ -188,17 +190,19 @@
 .profile__row {
   display: flex;
   width: 100%;
-  min-height: 76rpx;
+  min-height: var(--touch-target);
   margin: 20rpx 0 0;
-  padding: 0 20rpx;
+  padding: 16rpx 20rpx;
   align-items: center;
   justify-content: space-between;
   border-radius: 22rpx;
   background: #f1f5ed;
   color: #5f745d;
   font-size: var(--font-24);
-  line-height: 76rpx;
+  line-height: 1.5;
   text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .profile__danger {
@@ -220,3 +224,8 @@
 .profile__action-notice { color: #5d785c; }
 .profile__version { margin: 34rpx 0 10rpx; color: #9a9087; font-size: var(--font-20); text-align: center; }
 .profile > bottom-nav { position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; }
+
+@media (max-width: 340px) {
+  .profile { padding-right: 22rpx; padding-left: 22rpx; }
+  .profile__summary-grid { grid-template-columns: 1fr; }
+}

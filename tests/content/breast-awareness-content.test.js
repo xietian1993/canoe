@@ -8,6 +8,7 @@ const {
   getAwarenessArticles,
   getAwarenessArticleById
 } = require('../../miniprogram/subpackages/breast-awareness/content')
+const { getAwarenessSource } = require('../../miniprogram/subpackages/breast-awareness/sources')
 
 const projectRoot = path.resolve(__dirname, '../..')
 const illustrationRoot = path.join(
@@ -50,6 +51,41 @@ function assertNonEmptyTextArray(value, label) {
   assert.ok(Array.isArray(value), `${label} must be an array`)
   assert.ok(value.length > 0, `${label} must not be empty`)
   assert.ok(value.every(nonEmptyText), `${label} must only contain non-empty text`)
+}
+
+function readJpegDimensions(filePath) {
+  const bytes = fs.readFileSync(filePath)
+  assert.ok(bytes.length >= 4, `${filePath} must contain a complete JPEG`)
+  assert.equal(bytes[0], 0xff, `${filePath} must start with a JPEG marker`)
+  assert.equal(bytes[1], 0xd8, `${filePath} must start with a JPEG marker`)
+
+  const startOfFrameMarkers = new Set([
+    0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7,
+    0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf
+  ])
+  let offset = 2
+  while (offset + 3 < bytes.length) {
+    assert.equal(bytes[offset], 0xff, `${filePath} has an invalid JPEG segment`)
+    while (offset < bytes.length && bytes[offset] === 0xff) offset += 1
+    const marker = bytes[offset]
+    offset += 1
+    if (marker === 0xd9 || marker === 0xda) break
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue
+
+    assert.ok(offset + 2 <= bytes.length, `${filePath} has a truncated JPEG segment`)
+    const segmentLength = bytes.readUInt16BE(offset)
+    assert.ok(segmentLength >= 2 && offset + segmentLength <= bytes.length, `${filePath} has an invalid JPEG segment length`)
+    if (startOfFrameMarkers.has(marker)) {
+      assert.ok(segmentLength >= 7, `${filePath} has a truncated JPEG frame`)
+      return {
+        width: bytes.readUInt16BE(offset + 5),
+        height: bytes.readUInt16BE(offset + 3)
+      }
+    }
+    offset += segmentLength
+  }
+
+  assert.fail(`${filePath} has no supported JPEG frame marker`)
 }
 
 test('awareness library publishes the sixteen stable, uniquely titled topics', () => {
@@ -102,9 +138,15 @@ test('every article resolves complete traceable authoritative sources', () => {
       assert.ok(nonEmptyText(source.title), `${article.id}.source.title`)
       assert.ok(Number.isInteger(source.year), `${article.id}.source.year`)
       assert.match(source.url, /^https:\/\//, `${article.id}.source.url`)
+      assert.match(source.accessedAt, /^\d{4}-\d{2}-\d{2}$/, `${article.id}.source.accessedAt`)
+      assert.ok(nonEmptyText(source.sourceType), `${article.id}.source.sourceType`)
       assert.ok(officialHosts.has(new URL(source.url).hostname), `${article.id}: ${source.url}`)
     }
   }
+})
+
+test('NCI diagnosis source keeps the exact official page title', () => {
+  assert.equal(getAwarenessSource('nci-breast-diagnosis').title, 'How Is Breast Cancer Diagnosed?')
 })
 
 test('every article ships a bounded local jpg with a traceable authorization record', () => {
@@ -126,6 +168,7 @@ test('every article ships a bounded local jpg with a traceable authorization rec
     const bytes = fs.statSync(assetPath).size
     assert.ok(bytes >= 10 * 1024, `${filename} is too small to be a readable illustration`)
     assert.ok(bytes < 300 * 1024, `${filename} exceeds the per-image package budget`)
+    assert.deepEqual(readJpegDimensions(assetPath), { width: 640, height: 480 }, filename)
 
     const attributionLine = attributionLines.find((line) => line.includes(`\`${filename}\``))
     assert.ok(attributionLine, `${filename} missing from ATTRIBUTION.md`)

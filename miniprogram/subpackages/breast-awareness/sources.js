@@ -11,7 +11,7 @@ const DEFINITIONS = [
   ['nhc-breast-cancer-2022', '国家卫生健康委员会', '乳腺癌诊疗指南（2022年版）', 2022, 'https://www.nhc.gov.cn/yzygj/c100068/202204/0c1f7d3aca0545abbeb02030ce255930/files/1732863054702_65919.pdf', 'government-guideline'],
   ['nci-understanding-breast-changes', '美国国家癌症研究所', 'Understanding Breast Changes and Conditions: A Health Guide', 2024, 'https://www.cancer.gov/types/breast/breast-changes/understanding-breast-changes.pdf', 'national-cancer-institute'],
   ['nci-dense-breasts', '美国国家癌症研究所', 'Dense Breasts: Answers to Commonly Asked Questions', 2025, 'https://www.cancer.gov/types/breast/screening/dense-breasts', 'national-cancer-institute'],
-  ['nci-breast-diagnosis', '美国国家癌症研究所', 'How Breast Cancer Is Diagnosed', 2025, 'https://www.cancer.gov/types/breast/diagnosis', 'national-cancer-institute'],
+  ['nci-breast-diagnosis', '美国国家癌症研究所', 'How Is Breast Cancer Diagnosed?', 2025, 'https://www.cancer.gov/types/breast/diagnosis', 'national-cancer-institute'],
   ['nci-mammograms', '美国国家癌症研究所', 'Mammograms', 2025, 'https://www.cancer.gov/types/breast/screening/mammograms', 'national-cancer-institute'],
   ['nci-breast-prevention', '美国国家癌症研究所', 'Breast Cancer Prevention', 2025, 'https://www.cancer.gov/types/breast/causes-risk-factors/prevention', 'national-cancer-institute'],
   ['nci-physical-activity', '美国国家癌症研究所', 'Physical Activity and Cancer Fact Sheet', 2020, 'https://www.cancer.gov/about-cancer/causes-prevention/risk/obesity/physical-activity-fact-sheet', 'national-cancer-institute'],
