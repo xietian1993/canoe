@@ -1285,7 +1285,17 @@ function createCompanionPageDefinition(options = {}) {
           : EXPERIENCE_MODES.includes(this.data.experienceMode)
             ? this.data.experienceMode
             : "care-journey",
-        keepInteraction = activePetInteraction(this);
+        modeChanged = experienceMode !== this.data.experienceMode;
+      if (modeChanged) {
+        cancelReplySession(this);
+        this._modeRevision = (this._modeRevision || 0) + 1;
+        this._feelingRevision = (this._feelingRevision || 0) + 1;
+        this._petSessionHistoryBarrier = null;
+        this._successfulPetInteractions = 0;
+        this._negativeEncouragementShown = !1;
+      }
+      const keepInteraction =
+        !modeChanged && activePetInteraction(this);
       const patch = {
         ...home,
         experienceMode: experienceMode,
@@ -1312,9 +1322,25 @@ function createCompanionPageDefinition(options = {}) {
               : "breathe",
         expression: keepInteraction
           ? this.data.expression
-          : this.data.baseExpression || "neutral",
+          : modeChanged
+            ? "neutral"
+            : this.data.baseExpression || "neutral",
+        baseExpression: modeChanged
+          ? "neutral"
+          : this.data.baseExpression,
+        selectedFeelingId: modeChanged
+          ? ""
+          : this.data.selectedFeelingId,
+        care: modeChanged ? initial : this.data.care,
+        showFeelings: modeChanged ? !1 : this.data.showFeelings,
+        expandedTaskId: modeChanged ? "" : this.data.expandedTaskId,
+        saveNotice: modeChanged ? "" : this.data.saveNotice,
         syncNotice: [
-          home.syncPending ? "成长记录稍后会自动补齐。" : "",
+          home.syncPending
+            ? "care-journey" === experienceMode
+              ? "成长记录稍后会自动补齐。"
+              : "小屋资料稍后会自动补齐。"
+            : "",
           home.taskWarning || "",
         ]
           .filter(Boolean)
@@ -1329,6 +1355,8 @@ function createCompanionPageDefinition(options = {}) {
     },
     async loadSavedFeeling() {
       const revision = this._feelingRevision || 0,
+        modeRevision = this._modeRevision || 0,
+        experienceMode = this.data.experienceMode,
         result = await invoke(
           getJourney(),
           "getCompanionFeeling",
@@ -1337,6 +1365,8 @@ function createCompanionPageDefinition(options = {}) {
         );
       if (
         revision !== (this._feelingRevision || 0) ||
+        modeRevision !== (this._modeRevision || 0) ||
+        experienceMode !== this.data.experienceMode ||
         !result.ok ||
         !result.data
       )
@@ -1352,6 +1382,9 @@ function createCompanionPageDefinition(options = {}) {
         result = selectFeeling(feelingId);
       if (!result.ok) return;
       this._feelingRevision = (this._feelingRevision || 0) + 1;
+      const feelingRevision = this._feelingRevision,
+        modeRevision = this._modeRevision || 0,
+        experienceMode = this.data.experienceMode;
       const presentation = applyFeelingPresentation(
         this,
         result.data.id,
@@ -1367,14 +1400,19 @@ function createCompanionPageDefinition(options = {}) {
               ? "curl"
               : "look-up",
       });
-      ((
-        await invoke(
-          getJourney(),
-          "saveCompanionFeeling",
-          [result.data.id],
-          "这次感受暂时没有留在本机。",
-        )
-      ).ok ||
+      const save = await invoke(
+        getJourney(),
+        "saveCompanionFeeling",
+        [result.data.id],
+        "这次感受暂时没有留在本机。",
+      );
+      if (
+        feelingRevision !== (this._feelingRevision || 0) ||
+        modeRevision !== (this._modeRevision || 0) ||
+        experienceMode !== this.data.experienceMode
+      )
+        return;
+      (save.ok ||
         this.setData({
           saveNotice: "这次感受暂时没有留在本机，但我仍然陪着你。",
         }),
@@ -1439,12 +1477,19 @@ function createCompanionPageDefinition(options = {}) {
         )
       )
         return;
+      const modeRevision = this._modeRevision || 0,
+        experienceMode = this.data.experienceMode;
       const result = await invoke(
         getPet(),
         "snoozeReminder",
         [taskId, nextLocalDate(now())],
         "暂时无法隐藏这项安排。",
       );
+      if (
+        modeRevision !== (this._modeRevision || 0) ||
+        experienceMode !== this.data.experienceMode
+      )
+        return;
       if (!result.ok)
         return void this.setData({
           saveNotice: result.error.message,

@@ -335,6 +335,51 @@ test('awareness pet home opens without a treatment stage and never touches treat
   assert.equal(progressReads, 1)
 })
 
+test('awareness progress fallback exposes only a neutral room sync notice', async () => {
+  const deps = petDependencies({
+    journeyRepository: {
+      getProfile: async () => ({
+        ok: true,
+        data: { stageId: null, consent: { accepted: true, version: 'v1', updatedAt: 1 } }
+      }),
+      getExperienceMode: async () => ({ ok: true, data: 'awareness' })
+    },
+    petRepository: {
+      getProfile: async () => ({
+        ok: true,
+        data: { schemaVersion: 1, nickname: '小舟', reducedMotion: false, createdAt: 1, updatedAt: 1 }
+      }),
+      syncPetProgress: async () => ({
+        ok: false,
+        error: { code: 'STORAGE_WRITE_FAILED', message: 'private fallback detail' }
+      }),
+      getProgress: async () => ({
+        ok: true,
+        data: { schemaVersion: 1, processedEventIds: [], level: 1, createdAt: 1, updatedAt: 1 }
+      }),
+      getAwarenessSummary: async () => ({
+        ok: true,
+        data: {
+          observationCount: 0,
+          latestObservationDate: null,
+          hasPrepareConsultation: false,
+          hasRecentSleep: false,
+          hasRecentWeight: false
+        }
+      })
+    }
+  })
+  const result = await createPetHomeController(deps).load({ includeWelcome: false })
+  assert.equal(result.ok, true)
+  assert.equal(result.data.syncPending, true)
+
+  const { page } = interactionPage()
+  page.applyPetHomeView(result.data)
+
+  assert.equal(page.data.syncNotice, '小屋资料稍后会自动补齐。')
+  assert.doesNotMatch(JSON.stringify(page.data), /成长|解锁|治疗/)
+})
+
 test('pet home rejects a malformed authoritative mode before reading pet or treatment data', async () => {
   let downstreamReads = 0
   const read = async () => { downstreamReads += 1; return { ok: true, data: {} } }
@@ -1126,6 +1171,287 @@ test('pet home reload preserves every transient reply field while an interaction
   assert.equal(page.data.replyVisible, transient.replyVisible)
   assert.equal(page.data.motion, transient.motion)
   assert.equal(page.data.expression, transient.expression)
+})
+
+test('care to awareness mode switch cancels a reacting pending reply and clears care transients', async () => {
+  let resolveHistory
+  const history = new Promise((resolve) => { resolveHistory = resolve })
+  let selectorCalls = 0
+  const writes = []
+  const { page } = interactionPage({
+    selectInteractionReply: () => {
+      selectorCalls += 1
+      return { ok: true, data: { replyId: 'stale-care-reply', fragmentIds: [], text: 'stale care' } }
+    },
+    getPetRepository: () => ({
+      getDialogueHistory: async () => history,
+      getPetReplySequence: async () => ({ ok: true, data: {} }),
+      recordReply: async (replyId) => { writes.push(replyId); return { ok: true, data: {} } }
+    })
+  })
+  Object.assign(page.data, {
+    experienceMode: 'care-journey',
+    reply: { replyId: 'old-care-visible', fragmentIds: [], text: 'old care' },
+    replyVisible: true,
+    motion: 'look-task',
+    selectedFeelingId: 'sad',
+    baseExpression: 'concerned',
+    expression: 'concerned',
+    showFeelings: true,
+    expandedTaskId: 'rmd_old_care_task1234',
+    saveNotice: 'old care notice'
+  })
+
+  const pending = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'head', itemId: null, direction: null
+  })
+  assert.equal(page._petInteractionState.phase, 'reacting')
+  page.applyPetHomeView({
+    experienceMode: 'awareness',
+    profile: { nickname: '小舟', reducedMotion: false },
+    rewards: [],
+    roomItems: derivePetRoomItems(0, 1),
+    tasks: [],
+    reply: null,
+    syncPending: false,
+    taskWarning: '',
+    awarenessSummary: {
+      observationCount: 0,
+      latestObservationDate: null,
+      hasPrepareConsultation: false,
+      hasRecentSleep: false,
+      hasRecentWeight: false
+    }
+  })
+  resolveHistory({ ok: true, data: { entries: [], snoozedReminders: [] } })
+  await pending
+
+  assert.equal(page.data.experienceMode, 'awareness')
+  assert.equal(page._petInteractionState.phase, 'idle')
+  assert.equal(page.data.reply, null)
+  assert.equal(page.data.replyVisible, false)
+  assert.equal(page.data.motion, 'breathe')
+  assert.equal(page.data.baseExpression, 'neutral')
+  assert.equal(page.data.expression, 'neutral')
+  assert.equal(page.data.selectedFeelingId, '')
+  assert.equal(page.data.care.id, 'quiet')
+  assert.equal(page.data.showFeelings, false)
+  assert.equal(page.data.expandedTaskId, '')
+  assert.equal(page.data.saveNotice, '')
+  assert.equal(selectorCalls, 0)
+  assert.deepEqual(writes, [])
+})
+
+test('care to awareness mode switch dismisses an already quiet interaction', async () => {
+  const { page } = interactionPage({
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async () => ({ ok: true, data: {} })
+    })
+  })
+  await page.handlePetInteraction({
+    interactionType: 'long-press', hitZone: 'body', itemId: null, direction: null
+  })
+  await page.onPetMotionEnd({ detail: { motionRun: page.data.motionRun } })
+  assert.equal(page._petInteractionState.phase, 'quiet')
+
+  page.applyPetHomeView({
+    experienceMode: 'awareness',
+    profile: { nickname: '小舟', reducedMotion: false },
+    rewards: [],
+    tasks: [],
+    reply: null,
+    syncPending: false,
+    awarenessSummary: {
+      observationCount: 0,
+      latestObservationDate: null,
+      hasPrepareConsultation: false,
+      hasRecentSleep: false,
+      hasRecentWeight: false
+    }
+  })
+
+  assert.equal(page._petInteractionState.phase, 'idle')
+  assert.equal(page.data.reply, null)
+  assert.equal(page.data.replyVisible, false)
+  assert.equal(page.data.motion, 'breathe')
+  assert.equal(page.data.expression, 'neutral')
+})
+
+test('awareness to care mode switch cancels a pending awareness reply symmetrically', async () => {
+  let resolveHistory
+  const history = new Promise((resolve) => { resolveHistory = resolve })
+  let selectorCalls = 0
+  const writes = []
+  const { page } = interactionPage({
+    selectAwarenessReply: () => {
+      selectorCalls += 1
+      return { ok: true, data: { replyId: 'stale-awareness-reply', fragmentIds: [], text: 'stale awareness' } }
+    },
+    getPetRepository: () => ({
+      getDialogueHistory: async () => history,
+      recordReply: async (replyId) => { writes.push(replyId); return { ok: true, data: {} } }
+    })
+  })
+  Object.assign(page.data, {
+    experienceMode: 'awareness',
+    awarenessSummary: {
+      observationCount: 1,
+      latestObservationDate: '2026-08-03',
+      hasPrepareConsultation: false,
+      hasRecentSleep: true,
+      hasRecentWeight: false
+    },
+    reply: { replyId: 'old-awareness-visible', fragmentIds: [], text: 'old awareness' },
+    replyVisible: true,
+    motion: 'listen',
+    expression: 'happy',
+    showFeelings: true,
+    saveNotice: 'old awareness notice'
+  })
+
+  const pending = page.handlePetInteraction({
+    interactionType: 'tap', hitZone: 'body', itemId: null, direction: null
+  })
+  page.applyPetHomeView({
+    experienceMode: 'care-journey',
+    profile: { nickname: '小舟', reducedMotion: false },
+    rewards: [],
+    tasks: [],
+    reply: null,
+    syncPending: false,
+    taskWarning: ''
+  })
+  resolveHistory({ ok: true, data: { entries: [], snoozedReminders: [] } })
+  await pending
+
+  assert.equal(page.data.experienceMode, 'care-journey')
+  assert.equal(page._petInteractionState.phase, 'idle')
+  assert.equal(page.data.reply, null)
+  assert.equal(page.data.replyVisible, false)
+  assert.equal(page.data.motion, 'breathe')
+  assert.equal(page.data.expression, 'neutral')
+  assert.equal(page.data.showFeelings, false)
+  assert.equal(page.data.saveNotice, '')
+  assert.equal(selectorCalls, 0)
+  assert.deepEqual(writes, [])
+})
+
+test('care to awareness mode switch invalidates a delayed saved feeling restore', async () => {
+  let resolveFeeling
+  const feeling = new Promise((resolve) => { resolveFeeling = resolve })
+  const { page } = interactionPage({
+    getRepository: () => ({
+      getCompanionFeeling: async () => feeling
+    })
+  })
+
+  const pending = page.loadSavedFeeling()
+  page.applyPetHomeView({
+    experienceMode: 'awareness',
+    profile: { nickname: '小舟', reducedMotion: false },
+    rewards: [],
+    tasks: [],
+    reply: null,
+    syncPending: false,
+    awarenessSummary: {
+      observationCount: 0,
+      latestObservationDate: null,
+      hasPrepareConsultation: false,
+      hasRecentSleep: false,
+      hasRecentWeight: false
+    }
+  })
+  resolveFeeling({ ok: true, data: { feelingId: 'sad', updatedAt: NOW } })
+  await pending
+
+  assert.equal(page.data.experienceMode, 'awareness')
+  assert.equal(page.data.selectedFeelingId, '')
+  assert.equal(page.data.baseExpression, 'neutral')
+  assert.equal(page.data.expression, 'neutral')
+  assert.equal(page.data.care.id, 'quiet')
+})
+
+test('awareness to care mode switch invalidates a delayed feeling save before reply work', async () => {
+  let resolveSave
+  const save = new Promise((resolve) => { resolveSave = resolve })
+  const writes = []
+  const { page } = interactionPage({
+    getRepository: () => ({
+      saveCompanionFeeling: async () => save
+    }),
+    getPetRepository: () => ({
+      getDialogueHistory: async () => ({ ok: true, data: { entries: [], snoozedReminders: [] } }),
+      recordReply: async (replyId) => { writes.push(replyId); return { ok: true, data: {} } }
+    })
+  })
+  Object.assign(page.data, {
+    experienceMode: 'awareness',
+    awarenessSummary: {
+      observationCount: 0,
+      latestObservationDate: null,
+      hasPrepareConsultation: false,
+      hasRecentSleep: false,
+      hasRecentWeight: false
+    }
+  })
+
+  const pending = page.onFeelingSelect({ currentTarget: { dataset: { feelingId: 'sad' } } })
+  page.applyPetHomeView({
+    experienceMode: 'care-journey',
+    profile: { nickname: '小舟', reducedMotion: false },
+    rewards: [],
+    tasks: [],
+    reply: null,
+    syncPending: false,
+    taskWarning: ''
+  })
+  resolveSave({ ok: true, data: { feelingId: 'sad', updatedAt: NOW } })
+  await pending
+
+  assert.equal(page.data.experienceMode, 'care-journey')
+  assert.equal(page.data.selectedFeelingId, '')
+  assert.equal(page.data.baseExpression, 'neutral')
+  assert.equal(page.data.expression, 'neutral')
+  assert.equal(page.data.reply, null)
+  assert.equal(page.data.replyVisible, false)
+  assert.deepEqual(writes, [])
+})
+
+test('care to awareness mode switch prevents a delayed snooze result from restoring care notice', async () => {
+  let resolveSnooze
+  const snooze = new Promise((resolve) => { resolveSnooze = resolve })
+  const { page } = interactionPage({
+    getPetRepository: () => ({
+      snoozeReminder: async () => snooze
+    })
+  })
+  const taskId = page.data.tasks[0].reminderId
+
+  const pending = page.onSnoozeTask({ currentTarget: { dataset: { taskId } } })
+  page.applyPetHomeView({
+    experienceMode: 'awareness',
+    profile: { nickname: '小舟', reducedMotion: false },
+    rewards: [],
+    tasks: [],
+    reply: null,
+    syncPending: false,
+    awarenessSummary: {
+      observationCount: 0,
+      latestObservationDate: null,
+      hasPrepareConsultation: false,
+      hasRecentSleep: false,
+      hasRecentWeight: false
+    }
+  })
+  resolveSnooze({ ok: true, data: {} })
+  await pending
+
+  assert.equal(page.data.experienceMode, 'awareness')
+  assert.deepEqual(page.data.tasks, [])
+  assert.equal(page.data.saveNotice, '')
+  assert.equal(page.data.motion, 'breathe')
+  assert.equal(page.data.expression, 'neutral')
 })
 
 test('hide cancels a reacting page interaction and restores the selected base', async () => {
