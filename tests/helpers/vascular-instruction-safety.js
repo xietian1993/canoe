@@ -111,7 +111,9 @@ function isExplicitSafetyBoundary(text, occurrence) {
   const prefix = text.slice(Math.max(0, occurrence.start - 40), occurrence.start)
   const boundary = /(?:不提供|没有|不存在|不采用).{0,32}(?:统一|通用|固定|剂量|浓度|步骤|频率|时间表|冲\s*洗|冲\s*管|封\s*管)/.exec(prefix)
   if (!boundary) return false
-  return !SCOPE_BREAKER.test(prefix.slice(boundary.index + boundary[0].length))
+  const tail = prefix.slice(boundary.index + boundary[0].length)
+  if (/[,，]/.test(tail)) return false
+  return !SCOPE_BREAKER.test(tail)
 }
 
 function isObservedSelfAction(actionText) {

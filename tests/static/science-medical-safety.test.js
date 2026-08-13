@@ -50,6 +50,8 @@ test('vascular safety validator rejects flush or lock dose and concentration ins
     '用 10 毫升生理盐水冲洗。',
     '用0.9%生理盐水封管。',
     '按规定浓度的肝素液封管。',
+    '这里不提供统一冲洗剂量，使用 10 mL 生理盐水冲管。',
+    '这里不提供统一冲洗剂量，仅说明可用 10 mL 生理盐水冲管。',
     'Flush the line with 10 mL normal saline.'
   ]
 
