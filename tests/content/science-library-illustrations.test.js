@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const test = require('node:test')
+const jpeg = require('jpeg-js')
 
 const { getScienceLibraryArticles } = require('../../miniprogram/subpackages/science-library/content')
 
@@ -33,78 +34,42 @@ function runtimePath(src) {
   return path.join(projectRoot, 'miniprogram', src.replace(/^\//, ''))
 }
 
+function findStartOfScan(bytes) {
+  let offset = 2
+  while (offset + 3 < bytes.length) {
+    assert.equal(bytes[offset], 0xff, 'fixture source must contain valid JPEG segments before SOS')
+    const markerStart = offset
+    while (offset < bytes.length && bytes[offset] === 0xff) offset += 1
+    const marker = bytes[offset]
+    offset += 1
+    if (marker === 0xda) return markerStart
+    if (marker === 0xd9) break
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue
+    const segmentLength = bytes.readUInt16BE(offset)
+    offset += segmentLength
+  }
+  assert.fail('fixture source must contain a JPEG start-of-scan marker')
+}
+
 function readJpegMetadata(filePath) {
   const bytes = fs.readFileSync(filePath)
   assert.ok(bytes.length >= 4, `${filePath} must contain a complete JPEG`)
   assert.equal(bytes[0], 0xff, `${filePath} must start with a JPEG marker`)
   assert.equal(bytes[1], 0xd8, `${filePath} must start with a JPEG marker`)
+  let decoded
+  assert.doesNotThrow(() => {
+    decoded = jpeg.decode(bytes, { tolerantDecoding: false, useTArray: true })
+  }, `${filePath} must decode pixel data`)
+  assert.ok(decoded, `${filePath} decoder returned no image`)
+  assert.ok(decoded.data instanceof Uint8Array, `${filePath} decoder returned no pixel data`)
+  assert.equal(decoded.data.length, decoded.width * decoded.height * 4, `${filePath} decoder returned incomplete pixel data`)
 
-  const startOfFrameMarkers = new Set([
-    0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7,
-    0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf
-  ])
-  let offset = 2
-  let dimensions = null
-  let sawScan = false
-  let scanning = false
-
-  while (offset + 3 < bytes.length) {
-    if (scanning) {
-      while (offset + 1 < bytes.length) {
-        if (bytes[offset] !== 0xff) {
-          offset += 1
-          continue
-        }
-
-        let markerOffset = offset + 1
-        while (markerOffset < bytes.length && bytes[markerOffset] === 0xff) markerOffset += 1
-        assert.ok(markerOffset < bytes.length, `${filePath} has a truncated JPEG scan marker`)
-        const marker = bytes[markerOffset]
-        if (marker === 0x00 || (marker >= 0xd0 && marker <= 0xd7)) {
-          offset = markerOffset + 1
-          continue
-        }
-        if (marker === 0xd9) {
-          assert.ok(dimensions, `${filePath} has no supported JPEG frame marker`)
-          return { ...dimensions, bytes: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex') }
-        }
-
-        offset = markerOffset - 1
-        scanning = false
-        break
-      }
-      if (scanning) break
-    }
-
-    assert.equal(bytes[offset], 0xff, `${filePath} has an invalid JPEG segment`)
-    while (offset < bytes.length && bytes[offset] === 0xff) offset += 1
-    const marker = bytes[offset]
-    offset += 1
-    if (marker === 0xd9) {
-      assert.ok(sawScan, `${filePath} has no JPEG scan data`)
-      assert.ok(dimensions, `${filePath} has no supported JPEG frame marker`)
-      return { ...dimensions, bytes: bytes.length, sha256: crypto.createHash('sha256').update(bytes).digest('hex') }
-    }
-    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue
-
-    assert.ok(offset + 2 <= bytes.length, `${filePath} has a truncated JPEG segment`)
-    const segmentLength = bytes.readUInt16BE(offset)
-    assert.ok(segmentLength >= 2 && offset + segmentLength <= bytes.length, `${filePath} has an invalid JPEG segment length`)
-    if (startOfFrameMarkers.has(marker)) {
-      assert.ok(segmentLength >= 7, `${filePath} has a truncated JPEG frame`)
-      dimensions = {
-        width: bytes.readUInt16BE(offset + 5),
-        height: bytes.readUInt16BE(offset + 3)
-      }
-    }
-    offset += segmentLength
-    if (marker === 0xda) {
-      sawScan = true
-      scanning = true
-    }
+  return {
+    width: decoded.width,
+    height: decoded.height,
+    bytes: bytes.length,
+    sha256: crypto.createHash('sha256').update(bytes).digest('hex')
   }
-
-  assert.fail(`${filePath} has a truncated JPEG scan or missing EOI marker`)
 }
 
 test('every library article ships one bounded original JPEG', () => {
@@ -142,7 +107,30 @@ test('JPEG metadata rejects a file truncated before scan completion and EOI', ()
   try {
     assert.throws(
       () => readJpegMetadata(truncatedPath),
-      /JPEG scan|EOI|truncated/i
+      /decode|pixel data|JPEG/i
+    )
+  } finally {
+    fs.rmSync(temporaryDirectory, { recursive: true, force: true })
+  }
+})
+
+test('JPEG metadata rejects an SOS followed immediately by EOI without decoded pixels', () => {
+  const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'science-library-illustration-'))
+  const emptyScanPath = path.join(temporaryDirectory, 'empty-scan.jpg')
+  const completeBytes = fs.readFileSync(path.join(illustrationRoot, EXPECTED_ILLUSTRATION_FILENAMES[0]))
+  const startOfScan = findStartOfScan(completeBytes)
+  const scanHeaderLength = completeBytes.readUInt16BE(startOfScan + 2)
+  const scanDataStart = startOfScan + 2 + scanHeaderLength
+  const emptyScanBytes = Buffer.concat([
+    completeBytes.subarray(0, scanDataStart),
+    Buffer.from([0xff, 0xd9, 0x00, 0x00])
+  ])
+  fs.writeFileSync(emptyScanPath, emptyScanBytes)
+
+  try {
+    assert.throws(
+      () => readJpegMetadata(emptyScanPath),
+      /decode|pixel|invalid JPEG/i
     )
   } finally {
     fs.rmSync(temporaryDirectory, { recursive: true, force: true })
