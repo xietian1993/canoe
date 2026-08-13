@@ -51,11 +51,11 @@ Fixed integer weights order title/core topic, common question, alias/controlled 
 
 `subpackages/science-library` contains the new articles, original illustrations, local search domain, generated index, and its search/article pages. The generated runtime library package can depend on main-package pure functions, but the main package MUST NOT import the library or any subpackage, and no subpackage may import another subpackage. Outer pages navigate by registered route only and do not import index data.
 
-The generator runs twice with byte-identical output. Release verification checks article/source/index inventory, valid routes and anchors, absence of private index fields, dependency direction, the 1.8 MiB per-package ceiling (with the main-package headroom requirement), total upload budget, and DevTools compilation.
+The generator runs twice with byte-identical output. Release verification checks article/source/index inventory, valid routes and anchors, absence of private index fields, dependency direction, that the main package remains at least 8 KiB below the 1.8 MiB ceiling, that every subpackage remains below 1.8 MiB, that total upload remains below 20 MiB, and DevTools compilation.
 
 ### Content and presentation keep explicit safety boundaries
 
-Each new/expanded article has complete HTTPS public sources, a short source label, and a general-medical-education disclaimer. Vascular-access content describes observable signals and care-team questions, never universal flush/maintenance values or self-treatment steps. Search result cards show public metadata, matched section, summary, and a safe target; target highlighters use both text weight and a non-color cue. Standard, large, extra-large, and narrow layouts must wrap without horizontal overflow, fixed result-card heights, obscured tags, inaccessible controls, or overlap with bottom navigation.
+Each new/expanded article has complete HTTPS public sources, a short source label, and a general-medical-education disclaimer. Vascular-access content describes observable signals and care-team questions, never universal flush/maintenance values, dressing steps, or self-treatment steps; medical-safety validation scans for each prohibited instruction class. Search result cards show public metadata, matched section, summary, and a safe target; target highlighters use both text weight and a non-color cue. Standard, large, extra-large, and narrow layouts must wrap without horizontal overflow, fixed result-card heights, obscured tags, inaccessible controls, or overlap with bottom navigation.
 
 ## Risks / Trade-offs
 

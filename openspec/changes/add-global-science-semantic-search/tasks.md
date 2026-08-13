@@ -8,7 +8,7 @@
 
 ## 2. Task 3 — Thirteen New Articles and Seven Reviewed Expansions
 
-- [ ] 2.1 Add failing inventory/source/safety tests for exactly 13 immutable library articles, their stable IDs/sections, and seven reviewed existing-article expansions.
+- [ ] 2.1 Add failing inventory/source/safety tests for exactly 13 immutable library articles, their stable IDs/sections, seven reviewed existing-article expansions, and rejection of universal maintenance frequency, flush dose/concentration, dressing steps, and self-treatment instructions in vascular-access text.
 - [ ] 2.2 Run `node --test tests/content/science-library-content.test.js tests/content/science-diagnosis-understanding.test.js tests/content/science-treatment-planning.test.js tests/content/science-long-term-recovery.test.js tests/content/science-follow-up-life.test.js tests/static/science-medical-safety.test.js` and confirm RED.
 - [ ] 2.3 Implement the strict article schema, public source registry, 13 reviewed articles, and four subtype plus three treatment-life expansions with source/disclaimer boundaries.
 - [ ] 2.4 Re-run `node --test tests/content/science-library-content.test.js tests/content/science-diagnosis-understanding.test.js tests/content/science-treatment-planning.test.js tests/content/science-long-term-recovery.test.js tests/content/science-follow-up-life.test.js tests/static/science-medical-safety.test.js` and confirm GREEN.
@@ -48,7 +48,7 @@
 - [ ] 7.1 Add failing registration, sharing, package-boundary, release, profile, inventory, and version tests for the two science-library pages and package order.
 - [ ] 7.2 Run `node --test tests/static/project-structure.test.js tests/static/page-sharing-coverage.test.js tests/static/package-dependency-boundaries.test.js tests/static/quick-release-boundaries.test.js tests/pages/profile-page.test.js` and confirm RED.
 - [ ] 7.3 Register the isolated science-library package in the approved position, update only affected inventories, set release version `1.5.0`, and add derived article/index/package metrics.
-- [ ] 7.4 Run `node --test tests/static/project-structure.test.js tests/static/page-sharing-coverage.test.js tests/static/package-dependency-boundaries.test.js tests/static/quick-release-boundaries.test.js tests/pages/profile-page.test.js && npm run verify` and confirm package budgets, dependency direction, and GREEN verification.
+- [ ] 7.4 Run `node --test tests/static/project-structure.test.js tests/static/page-sharing-coverage.test.js tests/static/package-dependency-boundaries.test.js tests/static/quick-release-boundaries.test.js tests/pages/profile-page.test.js && npm run verify` and confirm the main package is at least 8 KiB below 1.8 MiB, every subpackage is below 1.8 MiB, total upload is below 20 MiB, dependency direction is valid, and verification is GREEN.
 
 ## 8. Task 9 — Full Verification, Review, and WeChat DevTools Acceptance
 

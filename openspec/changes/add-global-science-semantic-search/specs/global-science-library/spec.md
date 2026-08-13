@@ -2,11 +2,15 @@
 
 ### Requirement: Reviewed public science-library content
 
-The system SHALL publish exactly 13 new science-library articles: four subtype/pathology, three vascular-access, three reaction-management, and three treatment-life articles. It SHALL expand exactly four existing subtype articles and three existing treatment-life articles. Each published article SHALL have stable public identity, public topic/category metadata, complete HTTPS source references with institution and title, a short source label, and a general-medical-education disclaimer. Content SHALL remain educational and SHALL NOT diagnose, grade risk, predict outcomes, choose a device, select treatment, state a universal line-maintenance frequency/dose/concentration, or provide self-treatment instructions.
+The system SHALL publish exactly 13 new science-library articles: four subtype/pathology, three vascular-access, three reaction-management, and three treatment-life articles. It SHALL expand exactly four existing subtype articles and three existing treatment-life articles. Each published article SHALL have stable public identity, public topic/category metadata, complete HTTPS source references with institution and title, a short source label, and a general-medical-education disclaimer. Content SHALL remain educational and SHALL NOT diagnose, grade risk, predict outcomes, choose a device, select treatment, state a universal line-maintenance frequency/dose/concentration, publish dressing steps, or provide self-treatment instructions.
 
 #### Scenario: Reviewed article inventory and public-source boundary
 - **WHEN** the published science content is validated
 - **THEN** it contains 13 new articles, seven reviewed existing-article expansions, complete public sources, and no prohibited medical conclusion or vascular-access self-care instruction.
+
+#### Scenario: Vascular-access safety validation rejects dressing steps
+- **WHEN** published vascular-access text is scanned for medical-safety boundaries
+- **THEN** validation rejects universal maintenance frequency, flush dose/concentration, dressing steps, and self-treatment instructions while permitting only observable signals and care-team communication context.
 
 ### Requirement: Deterministic local semantic search
 
@@ -58,7 +62,7 @@ The build SHALL project every published stage-science, breast-awareness, and sci
 
 ### Requirement: Library delivery, layout, and release gates
 
-The science-library SHALL be an isolated registered subpackage containing its local search and article pages, new content, original concept illustrations, and generated index. The search page SHALL provide a search control, examples, eight fixed topic categories, default recommendations or results, matched-section/source labels, no-result/retry states, medical boundary, safe sharing, and font-size support. Standard, large, extra-large, regular-width, and narrow-width layouts SHALL allow wrapping without horizontal overflow, fixed result-card heights, hidden controls, obscured topic tags, or bottom-navigation overlap. Delivery SHALL validate package budgets, full Node tests, static privacy/medical safety scans, strict OpenSpec validation, deterministic generation, whitespace checks, and WeChat DevTools compilation.
+The science-library SHALL be an isolated registered subpackage containing its local search and article pages, new content, original concept illustrations, and generated index. The search page SHALL provide a search control, examples, eight fixed topic categories, default recommendations or results, matched-section/source labels, no-result/retry states, medical boundary, safe sharing, and font-size support. Standard, large, extra-large, regular-width, and narrow-width layouts SHALL allow wrapping without horizontal overflow, fixed result-card heights, hidden controls, obscured topic tags, or bottom-navigation overlap. Delivery SHALL validate that the main package remains at least 8 KiB below the 1.8 MiB ceiling, every subpackage remains below 1.8 MiB, and total upload remains below 20 MiB, as well as full Node tests, static privacy/medical safety scans, strict OpenSpec validation, deterministic generation, whitespace checks, and WeChat DevTools compilation.
 
 #### Scenario: Responsive local library remains usable
 - **WHEN** the library is rendered at standard, large, or extra-large text on regular or narrow screens
@@ -66,4 +70,4 @@ The science-library SHALL be an isolated registered subpackage containing its lo
 
 #### Scenario: Delivery gates protect package and compile boundaries
 - **WHEN** release verification runs
-- **THEN** the isolated package and total upload remain within their budgets, deterministic/index/privacy checks pass, and WeChat DevTools compiles the registered project.
+- **THEN** the main package is at least 8 KiB below 1.8 MiB, every subpackage is below 1.8 MiB, total upload is below 20 MiB, deterministic/index/privacy checks pass, and WeChat DevTools compiles the registered project.
