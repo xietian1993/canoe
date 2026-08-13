@@ -5,6 +5,7 @@ const path = require('node:path')
 
 const {
   createWellnessRecordController,
+  createInlineWeightTrendController,
   createWellnessRecordPageDefinition: createRecordPageDefinition
 } = require('../../miniprogram/subpackages/wellness/pages/record/record')
 const { withFontSizePreference } = require('../../miniprogram/services/with-font-size-preference')
@@ -24,6 +25,20 @@ function createWellnessRecordPageDefinition(options = {}) {
 
 function successful(data) {
   return { ok: true, data }
+}
+
+function storedWeight(localDate, valueKg) {
+  const measuredAt = new Date(`${localDate}T09:00:00`).getTime()
+  return {
+    schemaVersion: 1,
+    recordId: `wgt_${localDate.replaceAll('-', '')}`,
+    localDate,
+    measuredAt,
+    valueKg,
+    inputUnit: 'kg',
+    createdAt: measuredAt,
+    updatedAt: measuredAt
+  }
 }
 
 function fakeRepository(overrides = {}) {
@@ -47,6 +62,68 @@ function pageFor(definition) {
     setData(patch) { Object.assign(this.data, patch) }
   }
 }
+
+test('inline trend controller builds a selected-date seven-day jin series with missing entries', async () => {
+  const controller = createInlineWeightTrendController({
+    wellnessRepository: {
+      listWeightRecords: async () => successful([storedWeight('2026-08-05', 60)])
+    }
+  })
+  const result = await controller.load({ endDate: '2026-08-05', unit: 'jin' })
+  assert.deepEqual(result.data.details.map((item) => item.localDate), [
+    '2026-07-30', '2026-07-31', '2026-08-01', '2026-08-02',
+    '2026-08-03', '2026-08-04', '2026-08-05'
+  ])
+  assert.equal(result.data.details.at(-1).label, '120.0 斤')
+  assert.equal(result.data.details[0].label, '未记录')
+})
+
+test('inline trend controller retains a repository read failure without rewriting it', async () => {
+  const repositoryFailure = {
+    ok: false,
+    error: { code: 'STORAGE_READ_FAILED', message: '原始读取失败信息。' }
+  }
+  const controller = createInlineWeightTrendController({
+    wellnessRepository: { listWeightRecords: async () => repositoryFailure }
+  })
+
+  const result = await controller.load({ endDate: '2026-08-05', unit: 'kg' })
+
+  assert.deepEqual(result, repositoryFailure)
+})
+
+test('inline trend refresh keeps the newest selected-date load when an older request finishes late', async () => {
+  const pending = []
+  const draws = []
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => fakeRepository({
+      listWeightRecords: () => new Promise((resolve) => { pending.push(resolve) })
+    }),
+    drawInlineWeightTrend: async ({ endDate }) => { draws.push(endDate) }
+  })
+  const patches = []
+  const page = pageFor(definition)
+  page.setData = function setData(patch) {
+    patches.push(patch)
+    Object.assign(this.data, patch)
+  }
+
+  page.data.selectedDate = '2026-08-12'
+  const older = definition.refreshInlineWeightTrend.call(page)
+  page.data.selectedDate = '2026-08-13'
+  const newer = definition.refreshInlineWeightTrend.call(page)
+  assert.equal(pending.length, 2)
+
+  pending[1](successful([storedWeight('2026-08-13', 60)]))
+  await newer
+  pending[0](successful([storedWeight('2026-08-12', 59)]))
+  const stale = await older
+
+  assert.equal(page.data.weightTrendEndDate, '2026-08-13')
+  assert.deepEqual(draws, ['2026-08-13'])
+  assert.equal(stale.stale, true)
+  assert.equal(patches.some((patch) => patch.weightTrendEndDate === '2026-08-12'), false)
+})
 
 test('weight save updates the same date and registers one stable growth id', async () => {
   const registered = []

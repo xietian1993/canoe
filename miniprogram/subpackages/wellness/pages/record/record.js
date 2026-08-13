@@ -6,6 +6,7 @@ const {
   sleepGrowthEventId,
   weightGrowthEventId
 } = require('../../domain/wellness-record')
+const { buildLocalDateWindow, buildWeightTrend } = require('../../domain/wellness-trend')
 const { createWellnessConsentGuard } = require('../../services/wellness-consent-guard')
 
 const RECORD_TYPES = new Set(['sleep', 'weight'])
@@ -131,6 +132,37 @@ function normalizeType(type) {
   return RECORD_TYPES.has(type) ? type : 'sleep'
 }
 
+function createInlineWeightTrendController(options = {}) {
+  const wellnessRepository = options.wellnessRepository
+
+  return {
+    async load({ endDate, unit } = {}) {
+      let records
+      try {
+        if (!wellnessRepository || typeof wellnessRepository.listWeightRecords !== 'function') {
+          return failure('暂时没能读取体重记录，请重新加载。')
+        }
+        records = await wellnessRepository.listWeightRecords()
+      } catch {
+        return failure('暂时没能读取体重记录，请重新加载。')
+      }
+      if (!records || typeof records.ok !== 'boolean') return failure('暂时没能读取体重记录，请重新加载。')
+      if (!records.ok) return records
+
+      const dates = buildLocalDateWindow(endDate, 7)
+      const displayUnit = unit === 'jin' ? 'jin' : 'kg'
+      const series = buildWeightTrend(records.data, dates, displayUnit)
+      return success({
+        endDate,
+        unit: displayUnit,
+        series,
+        details: series.map((entry) => ({ localDate: entry.localDate, label: entry.label })),
+        isEmpty: series.every((entry) => entry.state === 'missing')
+      })
+    }
+  }
+}
+
 function createWellnessRecordController(options = {}) {
   const wellnessRepository = options.wellnessRepository
   const petRepository = options.petRepository
@@ -228,11 +260,16 @@ function createWellnessRecordPageDefinition(options = {}) {
   const getPet = typeof options.getPetRepository === 'function' ? options.getPetRepository : getPetRepository
   const now = typeof options.now === 'function' ? options.now : Date.now
   const navigateTo = typeof options.navigateTo === 'function' ? options.navigateTo : (navigation) => callWx('navigateTo', navigation)
+  const drawInlineWeightTrend = typeof options.drawInlineWeightTrend === 'function' ? options.drawInlineWeightTrend : async () => success(null)
   const initial = localDateTime(now())
   const requireConsent = createWellnessConsentGuard(options)
 
   function controller() {
     return createWellnessRecordController({ wellnessRepository: getWellness(), petRepository: getPet(), now })
+  }
+
+  function inlineWeightTrendController() {
+    return createInlineWeightTrendController({ wellnessRepository: getWellness() })
   }
 
   function refreshSleepView(page, wakeDate = page.data.wakeDate) {
@@ -338,6 +375,28 @@ function createWellnessRecordPageDefinition(options = {}) {
     },
 
     onRetry() { return this.loadRecord() },
+    async refreshInlineWeightTrend({ highlightedDate = '' } = {}) {
+      const requestId = (this._weightTrendRequestId || 0) + 1
+      this._weightTrendRequestId = requestId
+      const result = await inlineWeightTrendController().load({
+        endDate: this.data.selectedDate,
+        unit: this.data.weightUnit
+      })
+      if (requestId !== this._weightTrendRequestId) return { ok: true, data: null, stale: true }
+      if (!result.ok) return result
+
+      this.setData({
+        weightTrendEndDate: result.data.endDate,
+        weightTrendUnit: result.data.unit,
+        weightTrendSeries: result.data.series,
+        weightTrendDetails: result.data.details,
+        weightTrendIsEmpty: result.data.isEmpty,
+        weightTrendHighlightedDate: highlightedDate
+      })
+      if (requestId !== this._weightTrendRequestId) return { ok: true, data: null, stale: true }
+      await drawInlineWeightTrend({ ...result.data, highlightedDate })
+      return result
+    },
     onSleepDateChange(event) { const value = event?.detail?.value; if (DATE_PATTERN.test(value)) this.setData({ sleepDate: value, inlineError: '' }) },
     onSleepTimeChange(event) { const value = event?.detail?.value; if (TIME_PATTERN.test(value)) this.setData({ sleepTime: value, inlineError: '' }) },
     async onWakeDateChange(event) {
@@ -574,4 +633,10 @@ function createWellnessRecordPageDefinition(options = {}) {
 
 if (typeof Page === 'function') Page(withFontSizePreference(createWellnessRecordPageDefinition()))
 
-module.exports = { createWellnessRecordController, createWellnessRecordPageDefinition, convertedWeightCopy, localDateTime }
+module.exports = {
+  createInlineWeightTrendController,
+  createWellnessRecordController,
+  createWellnessRecordPageDefinition,
+  convertedWeightCopy,
+  localDateTime
+}

@@ -6,9 +6,9 @@
 
 ## 2. Inline trend data and concurrency
 
-- [ ] 2.1 Add failing controller tests for exactly seven dates ending on the selected local date, kg/斤 labels, missing entries, and repository failures.
-- [ ] 2.2 Implement the record-page inline trend loader using existing wellness trend domain functions and complete text details.
-- [ ] 2.3 Add failing page tests and implement request-token ordering so stale date/unit loads cannot overwrite the latest selection.
+- [x] 2.1 Add failing controller tests for exactly seven dates ending on the selected local date, kg/斤 labels, missing entries, and repository failures.
+- [x] 2.2 Implement the record-page inline trend loader using existing wellness trend domain functions and complete text details.
+- [x] 2.3 Add failing page tests and implement request-token ordering so stale date/unit loads cannot overwrite the latest selection.
 
 ## 3. Weight record page integration
 
