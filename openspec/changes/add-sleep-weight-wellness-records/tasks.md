@@ -71,3 +71,9 @@
 - [x] 9.2 Add failing LA/Shanghai no-op, cross-date rejection, and same-date identity tests; preserve persisted `wakeDate` on edits, reject moving a stored session to another wake date before update or growth, and keep stable session/growth IDs.
 - [x] 9.3 Add failing same-page preferred-unit regressions; cache `preferredWeightUnit` separately from a historical record's `inputUnit`, restore it on empty dates and trends, and retain reminder metadata through fresh preference merges.
 - [x] 9.4 Re-run focused and full tests, deterministic generators, strict OpenSpec validation, static/release/package verification, diff checks, and WeChat Developer Tools compile; preserve release `1.4.0` and leave the Canvas minor, iOS device work, and regular/narrow manual matrix out of this wave.
+
+## 10. Weight Save Device Compatibility Fix
+
+- [x] 10.1 Add failing domain and real local-repository regressions that save the reported 30 kg input with the runtime `BigInt` global unavailable.
+- [x] 10.2 Replace the weight decimal conversion with an exact string-based implementation that uses no BigInt global or literal while preserving kg/斤 half-up normalization and the 1–500 kg boundary.
+- [x] 10.3 Re-run focused and full automated verification, strict OpenSpec validation, package-budget checks, diff checks, and WeChat Developer Tools compile without claiming the outstanding full iOS manual matrix.

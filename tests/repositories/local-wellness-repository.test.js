@@ -142,6 +142,28 @@ test('same-date weight upsert preserves stable identity and createdAt', async ()
   })
 })
 
+test('weight upsert saves on a device runtime without BigInt support', async () => {
+  const deviceNow = new Date(2026, 7, 13, 12, 0).getTime()
+  const repo = createRepository(createMemoryStorage(), () => deviceNow)
+  const originalBigInt = global.BigInt
+  try {
+    global.BigInt = undefined
+    const saved = await repo.upsertWeightRecord({
+      localDate: '2026-08-13',
+      measuredAt: new Date(2026, 7, 13, 8, 0).getTime(),
+      value: '30',
+      unit: 'kg'
+    })
+
+    assert.equal(saved.ok, true)
+    assert.equal(saved.data.recordId, 'wgt_20260813')
+    assert.equal(saved.data.valueKg, 30)
+    assert.deepEqual((await repo.getWeightRecord('2026-08-13')).data, saved.data)
+  } finally {
+    global.BigInt = originalBigInt
+  }
+})
+
 test('preferences have strict defaults and verified versioned persistence', async () => {
   const storage = createMemoryStorage()
   const repo = createRepository(storage)

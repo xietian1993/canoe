@@ -101,12 +101,25 @@ function decimalTenths(value, unit) {
   if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(source)) return null
   const [whole, fraction = ''] = source.split('.')
   if (whole.length + fraction.length > 30) return null
-  const numerator = BigInt(`${whole}${fraction}`)
-  const denominator = 10n ** BigInt(fraction.length)
-  const multiplier = unit === 'jin' ? 1n : 2n
-  const scaledNumerator = numerator * multiplier * 10n
-  const scaledDenominator = denominator * 2n
-  return (scaledNumerator * 2n + scaledDenominator) / (scaledDenominator * 2n)
+  if (whole.length > 4) return Number.POSITIVE_INFINITY
+
+  const scale = unit === 'jin' ? 5 : 10
+  let carry = 0
+  let product = ''
+  for (let index = fraction.length - 1; index >= 0; index -= 1) {
+    const next = Number(fraction[index]) * scale + carry
+    product = `${next % 10}${product}`
+    carry = Math.floor(next / 10)
+  }
+  if (carry > 0) product = `${carry}${product}`
+
+  let fractionalTenths = 0
+  if (fraction.length > 0) {
+    const padded = product.padStart(fraction.length + 1, '0')
+    fractionalTenths = Number(padded.slice(0, -fraction.length))
+    if (padded.slice(-fraction.length)[0] >= '5') fractionalTenths += 1
+  }
+  return Number(whole) * scale + fractionalTenths
 }
 
 function normalizeWeightRecord(input, options = {}) {
@@ -125,7 +138,7 @@ function normalizeWeightRecord(input, options = {}) {
 
   const tenths = decimalTenths(input.value, input.unit)
   if (tenths === null) return failure('INVALID_WEIGHT_VALUE')
-  if (tenths < 10n || tenths > 5000n) return failure('WEIGHT_OUT_OF_RANGE')
+  if (tenths < 10 || tenths > 5000) return failure('WEIGHT_OUT_OF_RANGE')
 
   return success({
     schemaVersion: 1,

@@ -90,6 +90,28 @@ test('weight normalizes jin to one-decimal kg and derives one stable date identi
   assert.equal(weightGrowthEventId('2026-08-12'), 'evt_wellness_weight_20260812')
 })
 
+test('weight normalization remains available when the device runtime has no BigInt global', () => {
+  const originalBigInt = global.BigInt
+  try {
+    global.BigInt = undefined
+    const kg = normalizeWeightRecord(
+      { localDate: '2026-08-13', measuredAt: 1786579200000, value: '30', unit: 'kg' },
+      { recordId: 'wgt_20260813', now: () => 1786579201000, today: '2026-08-13' }
+    )
+    const jin = normalizeWeightRecord(
+      { localDate: '2026-08-13', measuredAt: 1786579200000, value: '61.1', unit: 'jin' },
+      { recordId: 'wgt_20260813', now: () => 1786579201000, today: '2026-08-13' }
+    )
+
+    assert.equal(kg.ok, true)
+    assert.equal(kg.data.valueKg, 30)
+    assert.equal(jin.ok, true)
+    assert.equal(jin.data.valueKg, 30.6)
+  } finally {
+    global.BigInt = originalBigInt
+  }
+})
+
 test('weight uses decimal parsing and rejects invalid dates, unsafe timestamps, and values outside 1–500 kg', () => {
   const options = { recordId: 'wgt_20260812', now: () => 1786492801000, today: '2026-08-12' }
 

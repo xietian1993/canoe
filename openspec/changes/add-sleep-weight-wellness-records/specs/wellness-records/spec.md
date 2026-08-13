@@ -42,6 +42,10 @@ The system SHALL keep at most one weight record per valid device-local date, SHA
 - **WHEN** reminder metadata changes before a preferred-unit update is persisted
 - **THEN** the unit update fresh-reads and merges preferences, preserving the latest complete sleep and weight reminder objects
 
+#### Scenario: Device runtime has no BigInt support
+- **WHEN** a user saves a valid kg or 斤 weight on a supported Mini Program device whose JavaScript runtime does not provide `BigInt`
+- **THEN** the system normalizes the decimal value to one-decimal canonical kilograms and completes the verified local save without throwing a runtime compatibility error
+
 ### Requirement: Wellness writes are verified and recoverable
 The system SHALL persist sleep sessions, weight records, and reminder preferences under `canoe:v1:wellness-sleep-sessions`, `canoe:v1:wellness-weight-records`, and `canoe:v1:wellness-preferences`. Every mutation MUST validate before writing and MUST re-read and verify the intended version and identity before reporting success. Read failures and malformed caches MUST return controlled recoverable errors and MUST NOT overwrite the affected cache with an empty value.
 
