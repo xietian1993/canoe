@@ -52,10 +52,10 @@
 
 ## 8. Task 9 — Full Verification, Review, and WeChat DevTools Acceptance
 
-- [ ] 8.1 Run every deterministic generator twice and verify byte identity: `npm run build:sharing && npm run build:companion && npm run build:journey && npm run build:record && npm run build:science-search && git diff --check`.
-- [ ] 8.2 Run `npm test && npm run verify && openspec validate add-global-science-semantic-search --strict && git diff --check` and record fresh full-suite, release-verifier, strict-contract, and whitespace evidence.
-- [ ] 8.3 Audit the literal privacy/medical probes `HER-2 2+`, `胸口的港和手臂上的管`, `三阴是不是没药了`, `发烧了能不能继续化疗`, and `手麻脚麻`; confirm reviewed targets only and query absence from route/share/storage/logs/pet context.
+- [x] 8.1 Run every deterministic generator twice and verify byte identity: `npm run build:sharing && npm run build:companion && npm run build:journey && npm run build:record && npm run build:science-search && git diff --check`.
+- [x] 8.2 Run `npm test && npm run verify && openspec validate add-global-science-semantic-search --strict && git diff --check` and record fresh full-suite, release-verifier, strict-contract, and whitespace evidence.
+- [x] 8.3 Audit the literal privacy/medical probes `HER-2 2+`, `胸口的港和手臂上的管`, `三阴是不是没药了`, `发烧了能不能继续化疗`, and `手麻脚麻`; confirm reviewed targets only and query absence from route/share/storage/logs/pet context.
 - [ ] 8.4 Obtain independent code/spec review for content safety, package direction, deterministic index, query privacy, section routing, and test evidence; add a failing regression test before each critical or important fix.
 - [ ] 8.5 Compile and inspect the project with WeChat DevTools, recording actual routes, eight categories, literal probes, no-result recovery, three article-family anchors, invalid-anchor fallback, neutral sharing, and the standard/large/extra-large regular/narrow matrix.
-- [ ] 8.6 Keep iOS manual checks unchecked until actually executed and record all unexecuted checks in the verification evidence.
-- [ ] 8.7 Update the quick-release checklist, evidence report, and only evidence-backed OpenSpec checkboxes; do not merge, push, upload, submit, or release without later explicit direction.
+- [x] 8.6 Keep iOS manual checks unchecked until actually executed and record all unexecuted checks in the verification evidence.
+- [x] 8.7 Update the quick-release checklist, evidence report, and only evidence-backed OpenSpec checkboxes; do not merge, push, upload, submit, or release without later explicit direction.
