@@ -23,7 +23,7 @@ test('primary navigation retains stable destinations in the care journey', () =>
 
   assert.equal(result.ok, true)
   assert.deepEqual(result.data.items.map(({ id, label }) => [id, label]), [
-    ['journey', '旅程'], ['record', '记录'], ['companion', '小舟'], ['profile', '我的']
+    ['journey', '阶段'], ['record', '记录'], ['companion', '小舟'], ['profile', '我的']
   ])
   assert.deepEqual(resolvePrimaryDestination('care-journey', 'companion').data, {
     id: 'companion',

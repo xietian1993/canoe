@@ -21,7 +21,7 @@ const NAVIGATION_ITEMS = Object.freeze({
     Object.freeze({ id: 'profile', label: '我的', iconType: 'profile' })
   ]),
   'care-journey': Object.freeze([
-    Object.freeze({ id: 'journey', label: '旅程', iconType: 'journey' }),
+    Object.freeze({ id: 'journey', label: '阶段', iconType: 'journey' }),
     Object.freeze({ id: 'record', label: '记录', iconType: 'calendar' }),
     Object.freeze({ id: 'companion', label: '小舟', iconType: 'companion' }),
     Object.freeze({ id: 'profile', label: '我的', iconType: 'profile' })

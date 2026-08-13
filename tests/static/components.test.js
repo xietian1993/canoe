@@ -92,7 +92,7 @@ test('bottom navigation resolves both four-item modes and rejects invalid mode c
   }
 
   assert.deepEqual(NAV_ITEMS, [
-    { id: 'journey', label: '旅程', iconType: 'journey' },
+    { id: 'journey', label: '阶段', iconType: 'journey' },
     { id: 'record', label: '记录', iconType: 'calendar' },
     { id: 'companion', label: '小舟', iconType: 'companion' },
     { id: 'profile', label: '我的', iconType: 'profile' }
@@ -105,7 +105,7 @@ test('bottom navigation resolves both four-item modes and rejects invalid mode c
 
   definition.properties.mode.observer.call(component, 'care-journey')
   assert.deepEqual(component.data.items.map(({ id, label }) => [id, label]), [
-    ['journey', '旅程'], ['record', '记录'], ['companion', '小舟'], ['profile', '我的']
+    ['journey', '阶段'], ['record', '记录'], ['companion', '小舟'], ['profile', '我的']
   ])
 
   definition.properties.mode.observer.call(component, 'unexpected-mode')

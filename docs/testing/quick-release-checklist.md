@@ -15,9 +15,9 @@
 - [x] `npm run build:sharing`、`npm run build:companion`、`npm run build:journey`、`npm run build:record` 均退出 0，连续两次 `build:record` 字节完全一致。
 - [x] wellness 聚焦测试、companion 隐私回归和 `npm test` 全部通过。
 - [x] `openspec validate add-sleep-weight-wellness-records --strict` 与 `git diff --check` 均退出 0。
-- [x] `npm run verify` 输出 `pages=30`、`science_articles=61`、逐分包字节数和 `RESULT=PASS`；主包相对 1.8 MiB 至少保留 8192 字节，每个分包不超过 1.8 MiB。
-- [x] `app.json` 保持既有主包与九个既有分包的精确顺序，并在最后注册 `subpackages/wellness`：`record`、`trends`、`reminders`。
-- [x] 三个 wellness 页面均通过中性分享、全局字号根节点和普通操作按钮完整扫描；医疗 `EVENT_TYPES` 与阶段 1–8 静态快照不变。
+- [x] `npm run verify` 输出 `pages=33`、`science_articles=61`、逐分包字节数和 `RESULT=PASS`；主包相对 1.8 MiB 至少保留 8192 字节，每个分包不超过 1.8 MiB。
+- [x] `app.json` 保持既有主包与九个科学科普分包的精确顺序，并注册 `subpackages/breast-awareness` 的 `home`、`article`、`profile` 与 `subpackages/wellness` 的 `record`、`trends`、`reminders`、`center`。
+- [x] 三个日常乳腺关注页面和四个 wellness 页面均通过中性分享、全局字号根节点和普通操作按钮完整扫描；医疗 `EVENT_TYPES` 与阶段 1–8 静态快照不变。
 - [x] 本版本不声明运行时私密权限，不初始化、部署或调用云环境；云服务不可用不影响核心功能。
 - [ ] 微信开发者工具“代码质量”无阻断级问题，上传包不超限。
 
