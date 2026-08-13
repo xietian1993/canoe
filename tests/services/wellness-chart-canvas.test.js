@@ -12,12 +12,15 @@ function recordingCanvas({ width = 300, height = 160, pixelRatio = 2 } = {}) {
   const operations = []
   let fillStyle = ''
   let strokeStyle = ''
+  let textAlign = 'start'
   const context = {
     operations,
     get fillStyle() { return fillStyle },
     set fillStyle(value) { fillStyle = value },
     get strokeStyle() { return strokeStyle },
     set strokeStyle(value) { strokeStyle = value },
+    get textAlign() { return textAlign },
+    set textAlign(value) { textAlign = value },
     clearRect(...args) { operations.push(['clearRect', ...args]) },
     fillRect(...args) { operations.push(['fillRect', ...args]) },
     beginPath() { operations.push(['beginPath']) },
@@ -27,7 +30,7 @@ function recordingCanvas({ width = 300, height = 160, pixelRatio = 2 } = {}) {
     closePath() { operations.push(['closePath']) },
     stroke() { operations.push(['stroke', strokeStyle]) },
     fill() { operations.push(['fill', fillStyle]) },
-    fillText(...args) { operations.push(['fillText', ...args, fillStyle]) },
+    fillText(...args) { operations.push(['fillText', ...args, fillStyle, textAlign]) },
     scale(...args) { operations.push(['scale', ...args]) }
   }
   const node = { getContext: () => context }
@@ -116,6 +119,28 @@ test('draws three guides, watercolor layers, leaf buds, a static selected value 
   assert.ok(haloIndex < valueLabelIndex)
   assert.ok(valueLabelIndex < firstDateLabelIndex)
   assert.deepEqual(dateLabels, ['08-07', '08-10', '08-13'])
+})
+
+test('keeps first-date and last-date selected value labels inside the Canvas edges', () => {
+  const series = Array.from({ length: 7 }, (_, index) => ({
+    localDate: `2026-08-${String(index + 7).padStart(2, '0')}`,
+    state: 'recorded',
+    value: 60 + index / 10,
+    label: index === 0 ? '60.0 kg' : index === 6 ? '120.0 斤' : `${(60 + index / 10).toFixed(1)} kg`
+  }))
+  const cases = [
+    { highlightedDate: '2026-08-07', label: '60.0 kg', x: 16, alignment: 'left' },
+    { highlightedDate: '2026-08-13', label: '120.0 斤', x: 284, alignment: 'right' }
+  ]
+
+  for (const expected of cases) {
+    const canvas = recordingCanvas()
+    drawWeightTrendCanvas(canvas.result, series, { highlightedDate: expected.highlightedDate })
+    const labelCall = canvas.context.operations.find((call) => call[0] === 'fillText' && call[1] === expected.label)
+
+    assert.equal(labelCall[2], expected.x)
+    assert.equal(labelCall.at(-1), expected.alignment)
+  }
 })
 
 test('draws sleep bars with logical geometry on a pixel-ratio Canvas surface', () => {

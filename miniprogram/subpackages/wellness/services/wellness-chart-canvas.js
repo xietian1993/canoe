@@ -91,7 +91,7 @@ function drawWeightPoints(context, points) {
   }
 }
 
-function drawWeightHighlight(context, points) {
+function drawWeightHighlight(context, points, width) {
   const point = points.find((entry) => entry.highlighted)
   if (!point) return
   context.beginPath()
@@ -101,7 +101,7 @@ function drawWeightHighlight(context, points) {
   context.stroke()
   context.fillStyle = LABEL_COLOR
   context.font = '12px sans-serif'
-  context.textAlign = 'center'
+  context.textAlign = point.x <= 16 ? 'left' : point.x >= width - 16 ? 'right' : 'center'
   context.textBaseline = 'bottom'
   context.fillText(point.label || String(point.value), point.x, Math.max(14, point.y - 11))
 }
@@ -152,7 +152,7 @@ function drawWeightTrendCanvas(result, series, { highlightedDate } = {}) {
   }
 
   drawWeightPoints(context, geometry.points)
-  drawWeightHighlight(context, geometry.points)
+  drawWeightHighlight(context, geometry.points, geometry.width)
   drawSparseDateLabels(context, series, geometry)
   return geometry
 }
