@@ -14,6 +14,12 @@ const MAX_SINGLE_PACKAGE_BYTES = Math.floor(1.8 * 1024 * 1024)
 const MIN_MAIN_PACKAGE_HEADROOM_BYTES = 8 * 1024
 const MAX_MAIN_PACKAGE_BYTES = MAX_SINGLE_PACKAGE_BYTES - MIN_MAIN_PACKAGE_HEADROOM_BYTES
 const MAX_TOTAL_PACKAGE_BYTES = 20 * 1024 * 1024
+const EXPECTED_NEW_SCIENCE_TOPIC_COUNTS = Object.freeze({
+  'life-during-treatment': 2,
+  'reaction-management': 4,
+  'subtype-pathology': 4,
+  'vascular-access': 3
+})
 const WXML_INTERACTION_ATTRIBUTE = /(?:^|\s)(?:(?:capture-)?(?:bind|catch)(?::?[A-Za-z][\w-]*)?|mut-bind(?::[A-Za-z][\w-]*))(?=\s*=|\s|$)/i
 const WXML_INTERACTIVE_TAGS = new Set(['button', 'navigator', 'input', 'textarea', 'switch', 'form', 'checkbox', 'radio', 'picker', 'slider'])
 const PET_LAYER_BINDING_KEYS = new Set([
@@ -1049,6 +1055,7 @@ function scanMiniProgram(rootDir, options = {}) {
     scienceSources: scienceResult.sourceCount,
     scienceArticlesExisting: scienceResult.existingArticleCount,
     scienceArticlesNew: scienceResult.newArticleCount,
+    scienceArticleTopicsNew: scienceResult.newArticleTopicCounts,
     scienceSearchDocuments: scienceResult.searchDocumentCount,
     scienceSearchSections: scienceResult.searchSectionCount
   }
@@ -1061,6 +1068,7 @@ function verifyScienceLibrary(rootDir) {
   let sourceCount = 0
   let existingArticleCount = 0
   let newArticleCount = 0
+  let newArticleTopicCounts = {}
   let searchDocumentCount = 0
   let searchSectionCount = 0
   let sourceSectionCount = 0
@@ -1083,6 +1091,11 @@ function verifyScienceLibrary(rootDir) {
     sourceCount = Object.keys(SCIENCE_SOURCES).length
     existingArticleCount = articles.length + awarenessArticles.length
     newArticleCount = newArticles.length
+    newArticleTopicCounts = Object.fromEntries(
+      [...new Set(newArticles.map((article) => article.topicId))]
+        .sort()
+        .map((topicId) => [topicId, newArticles.filter((article) => article.topicId === topicId).length])
+    )
     searchDocumentCount = Array.isArray(SEARCH_INDEX) ? SEARCH_INDEX.length : 0
     const sourceArticles = [...articles, ...awarenessArticles, ...newArticles]
     sourceSectionCount = sourceArticles.reduce((count, article) => (
@@ -1101,6 +1114,9 @@ function verifyScienceLibrary(rootDir) {
     if (articles.some((article) => article.reviewStatus !== 'published')) errors.push('Runtime science packs must expose published articles only')
     if (existingArticleCount !== 77) errors.push(`Existing public science inventory must contain exactly 77 articles: ${existingArticleCount}`)
     if (newArticleCount !== 13) errors.push(`New science library must contain exactly 13 articles: ${newArticleCount}`)
+    if (JSON.stringify(newArticleTopicCounts) !== JSON.stringify(EXPECTED_NEW_SCIENCE_TOPIC_COUNTS)) {
+      errors.push(`New science library topic counts must match approved inventory: ${JSON.stringify(newArticleTopicCounts)}`)
+    }
     if (searchDocumentCount !== 90) errors.push(`Generated science search index must contain exactly 90 documents: ${searchDocumentCount}`)
     if (searchSectionCount !== sourceSectionCount) {
       errors.push(`Generated science search sections must match source authority: ${searchSectionCount} !== ${sourceSectionCount}`)
@@ -1116,6 +1132,7 @@ function verifyScienceLibrary(rootDir) {
     sourceCount,
     existingArticleCount,
     newArticleCount,
+    newArticleTopicCounts,
     searchDocumentCount,
     searchSectionCount,
     sourceSectionCount
@@ -1393,6 +1410,7 @@ if (require.main === module) {
   console.log(`science_sources=${result.scienceSources}`)
   console.log(`science_articles_existing=${result.scienceArticlesExisting}`)
   console.log(`science_articles_new=${result.scienceArticlesNew}`)
+  console.log(`science_article_topics_new=${Object.entries(result.scienceArticleTopicsNew || {}).map(([topicId, count]) => `${topicId}:${count}`).join(',')}`)
   console.log(`science_search_documents=${result.scienceSearchDocuments}`)
   console.log(`science_search_sections=${result.scienceSearchSections}`)
   console.log(`prototype_assets=${result.prototypeAssets.length}`)

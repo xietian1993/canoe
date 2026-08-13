@@ -32,6 +32,12 @@ test('quick release reports the exact public science and generated index invento
   assert.equal(result.ok, true, result.errors.join('\n'))
   assert.equal(result.existingArticleCount, 77)
   assert.equal(result.newArticleCount, 13)
+  assert.deepEqual(result.newArticleTopicCounts, {
+    'life-during-treatment': 2,
+    'reaction-management': 4,
+    'subtype-pathology': 4,
+    'vascular-access': 3
+  })
   assert.equal(result.searchDocumentCount, 90)
   assert.ok(result.searchSectionCount > 0)
   assert.equal(result.searchSectionCount, result.sourceSectionCount)

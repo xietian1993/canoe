@@ -2,7 +2,7 @@
 
 ### Requirement: Reviewed public science-library content
 
-The system SHALL publish exactly 13 new science-library articles: four subtype/pathology, three vascular-access, three reaction-management, and three treatment-life articles. It SHALL expand exactly four existing subtype articles and three existing treatment-life articles. Each published article SHALL have stable public identity, public topic/category metadata, complete HTTPS source references with institution and title, a short source label, and a general-medical-education disclaimer. Content SHALL remain educational and SHALL NOT diagnose, grade risk, predict outcomes, choose a device, select treatment, state a universal line-maintenance frequency/dose/concentration, publish dressing steps, or provide self-treatment instructions.
+The system SHALL publish exactly 13 new science-library articles: four subtype/pathology, three vascular-access, four reaction-management, and two treatment-life articles. It SHALL expand exactly four existing subtype articles and three existing treatment-life articles. Each published article SHALL have stable public identity, public topic/category metadata, complete HTTPS source references with institution and title, a short source label, and a general-medical-education disclaimer. Content SHALL remain educational and SHALL NOT diagnose, grade risk, predict outcomes, choose a device, select treatment, state a universal line-maintenance frequency/dose/concentration, publish dressing steps, or provide self-treatment instructions.
 
 #### Scenario: Reviewed article inventory and public-source boundary
 - **WHEN** the published science content is validated
