@@ -1,7 +1,7 @@
 .science-library-search { min-height: 100vh; box-sizing: border-box; overflow-x: hidden; padding: 42rpx 32rpx calc(56rpx + env(safe-area-inset-bottom)); background: linear-gradient(180deg, #f8f3e9 0%, #fffaf4 48%, #f2eee8 100%); color: var(--ink); }
 .science-library-search__toolbar, .science-library-search__hero, .science-library-search__search-card, .science-library-search__search-row, .science-library-search__topics-card, .science-library-search__topics, .science-library-search__results, .science-library-search__result, .science-library-search__result-meta, .science-library-search__boundary { min-width: 0; }
 .science-library-search__toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16rpx; }
-.science-library-search__toolbar-label, .science-library-search__eyebrow, .science-library-search__title, .science-library-search__lead, .science-library-search__section-title, .science-library-search__validation, .science-library-search__state-title, .science-library-search__state-copy, .science-library-search__result-title, .science-library-search__matched-section, .science-library-search__summary, .science-library-search__open-hint, .science-library-search__boundary-title, .science-library-search__boundary-copy { display: block; white-space: normal; overflow-wrap: anywhere; }
+.science-library-search__toolbar-label, .science-library-search__eyebrow, .science-library-search__title, .science-library-search__lead, .science-library-search__section-title, .science-library-search__validation, .science-library-search__state-title, .science-library-search__state-copy, .science-library-search__result-title, .science-library-search__matched-section, .science-library-search__match-reason, .science-library-search__summary, .science-library-search__open-hint, .science-library-search__boundary-title, .science-library-search__boundary-copy { display: block; white-space: normal; overflow-wrap: anywhere; }
 .science-library-search__toolbar-label, .science-library-search__eyebrow { color: #887b70; font-size: var(--font-22); letter-spacing: 2rpx; }
 .science-library-search__hero { margin-top: 32rpx; }
 .science-library-search__title { margin-top: 10rpx; font-family: Georgia, "Songti SC", serif; font-size: var(--font-50); font-weight: 600; line-height: 1.3; }
@@ -33,6 +33,8 @@
 .science-library-search__source-kind { color: #887b70; }
 .science-library-search__result-title { margin-top: 18rpx; font-size: var(--font-31); font-weight: 600; line-height: 1.45; }
 .science-library-search__matched-section { margin-top: 12rpx; color: #6e5f7d; font-size: var(--font-24); font-weight: 600; line-height: 1.55; }
+.science-library-search__match-reason { margin-top: 10rpx; color: #716657; font-size: var(--font-22); line-height: 1.6; }
+.science-library-search__match-fragment--matched { padding: 0 3rpx; border-radius: 6rpx; background: #f2e5bf; font-weight: 700; }
 .science-library-search__summary { margin-top: 10rpx; color: var(--muted-ink); font-size: var(--font-24); line-height: 1.72; }
 .science-library-search__open-hint { margin-top: 14rpx; color: #6e5f7d; font-size: var(--font-23); font-weight: 600; line-height: 1.5; }
 .science-library-search__boundary { background: #f1f5ed; border-color: #d6dfce; }

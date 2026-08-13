@@ -40,14 +40,65 @@ function resultFromDocument(document) {
     category: document.category,
     sectionId: section.sectionId,
     sectionTitle: section.title,
-    summary: section.summary
+    summary: section.summary,
+    titleSegments: [],
+    sectionTitleSegments: [],
+    summarySegments: [],
+    matchTextSegments: [],
+    showMatchText: false
   }
 }
 
-function presentResults(results) {
+function normalizedNeedles(value) {
+  const normalized = normalizeScienceQuery(value)
+  if (!normalized) return []
+  return [...new Set([normalized, ...normalized.split(' ')])]
+    .filter(Boolean)
+    .sort((left, right) => right.length - left.length)
+}
+
+function matchingRanges(text, needles) {
+  const normalizedText = text.normalize('NFKC').toLocaleLowerCase('en-US')
+  if (normalizedText.length !== text.length) return []
+  const ranges = []
+  for (const needle of needles) {
+    let offset = 0
+    while (offset < normalizedText.length) {
+      const start = normalizedText.indexOf(needle, offset)
+      if (start < 0) break
+      const end = start + needle.length
+      if (!ranges.some((range) => start < range.end && end > range.start)) ranges.push({ start, end })
+      offset = Math.max(end, start + 1)
+    }
+  }
+  return ranges.sort((left, right) => left.start - right.start)
+}
+
+function segmentMatchedText(value, query, matchText = '') {
+  if (typeof value !== 'string' || !value) return []
+  let ranges = matchingRanges(value, normalizedNeedles(query))
+  if (!ranges.length) ranges = matchingRanges(value, normalizedNeedles(matchText))
+  if (!ranges.length) return [{ key: `0-${value.length}`, text: value, matched: false }]
+  const segments = []
+  let offset = 0
+  for (const range of ranges) {
+    if (range.start > offset) segments.push({ key: `${offset}-${range.start}`, text: value.slice(offset, range.start), matched: false })
+    segments.push({ key: `${range.start}-${range.end}`, text: value.slice(range.start, range.end), matched: true })
+    offset = range.end
+  }
+  if (offset < value.length) segments.push({ key: `${offset}-${value.length}`, text: value.slice(offset), matched: false })
+  return segments
+}
+
+function presentResults(results, query) {
   return (Array.isArray(results) ? results : []).map((result) => ({
     ...result,
-    sourceLabel: SOURCE_LABELS[result.sourceKind] || '公开科普'
+    sourceLabel: SOURCE_LABELS[result.sourceKind] || '公开科普',
+    titleSegments: segmentMatchedText(result.title, query, result.matchText),
+    sectionTitleSegments: segmentMatchedText(result.sectionTitle, query, result.matchText),
+    summarySegments: segmentMatchedText(result.summary, query, result.matchText),
+    matchTextSegments: segmentMatchedText(result.matchText, query, result.matchText),
+    showMatchText: typeof result.matchText === 'string' && result.matchText.length > 0
   }))
 }
 
@@ -150,7 +201,7 @@ function createScienceLibrarySearchPageDefinition(dependencies = {}) {
       return false
     }
     try {
-      const matches = presentResults(searchIndex(page._scienceSearchIndex, rawQuery, { limit: 12 }))
+      const matches = presentResults(searchIndex(page._scienceSearchIndex, rawQuery, { limit: 12 }), rawQuery)
       page.setData({
         query: rawQuery,
         viewState: matches.length ? 'results' : 'no-results',
@@ -303,5 +354,6 @@ module.exports = {
   MAX_QUERY_LENGTH,
   SEARCH_ROUTE,
   createScienceLibrarySearchPage,
-  createScienceLibrarySearchPageDefinition
+  createScienceLibrarySearchPageDefinition,
+  segmentMatchedText
 }

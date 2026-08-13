@@ -3,7 +3,8 @@ const assert = require('node:assert/strict')
 const { SEARCH_INDEX } = require('../../miniprogram/subpackages/science-library/generated/search-index')
 const {
   createScienceLibrarySearchPage,
-  createScienceLibrarySearchPageDefinition
+  createScienceLibrarySearchPageDefinition,
+  segmentMatchedText
 } = require('../../miniprogram/subpackages/science-library/pages/search/search')
 
 const TOPIC_LABELS = [
@@ -210,6 +211,27 @@ test('a reviewed no-match keeps all categories and offers rewrite guidance', () 
   assert.deepEqual(page.data.results, [])
   assert.deepEqual(page.data.topics.map((topic) => topic.label), TOPIC_LABELS)
   assert.match(page.data.statusMessage, /换个问法|试试/)
+})
+
+test('search results use safe text segments to expose the reviewed match without copying private query text', () => {
+  assert.deepEqual(segmentMatchedText('HER2 的 IHC、ISH/FISH 结果怎样理解？', 'HER-2 2+', 'HER2 2+'), [
+    { key: '0-4', text: 'HER2', matched: true },
+    { key: '4-27', text: ' 的 IHC、ISH/FISH 结果怎样理解？', matched: false }
+  ])
+  assert.deepEqual(segmentMatchedText('胸口的港和手臂上的管怎么选', '我想知道胸口的港和手臂上的管怎么选', '胸口的港和手臂上的管怎么选'), [
+    { key: '0-13', text: '胸口的港和手臂上的管怎么选', matched: true }
+  ])
+
+  const privatePrefix = '这是我的私人备注'
+  const definition = createScienceLibrarySearchPageDefinition()
+  const page = createPage(definition)
+  definition.onLoad.call(page)
+  definition.onQueryInput.call(page, { detail: { value: `${privatePrefix}胸口的港和手臂上的管怎么选` } })
+  assert.equal(definition.onSearch.call(page), true)
+  const first = page.data.results[0]
+  assert.ok(first.matchTextSegments.some((segment) => segment.matched))
+  assert.equal(first.matchTextSegments.map((segment) => segment.text).join(''), '胸口的港和手臂上的管怎么选')
+  assert.doesNotMatch(JSON.stringify(first), new RegExp(privatePrefix))
 })
 
 test('malformed generated index keeps categories and exposes a working retry', () => {

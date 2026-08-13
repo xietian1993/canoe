@@ -83,6 +83,36 @@ test('literal reviewed questions rank the intended article section first', () =>
   }
 })
 
+test('results expose only the reviewed public wording that explains a match', () => {
+  const cases = [
+    ['病理报告', '病理报告先看哪些栏目？'],
+    ['HER-2 2+', 'HER2 2+'],
+    ['我想知道胸口的港和手臂上的管怎么选', '胸口的港和手臂上的管怎么选']
+  ]
+
+  for (const [query, matchText] of cases) {
+    const first = searchScienceIndex(SEARCH_INDEX, query, { limit: 1 })[0]
+    assert.ok(first, `expected a result for ${query}`)
+    assert.equal(first.matchText, matchText)
+    const document = SEARCH_INDEX.find((item) => item.documentId === first.documentId)
+    const section = document.sections.find((item) => item.sectionId === first.sectionId)
+    assert.ok([
+      document.title,
+      document.category,
+      ...document.aliases,
+      ...document.commonQuestions,
+      section.title,
+      section.summary,
+      ...section.terms
+    ].includes(first.matchText), 'match text must come from reviewed public index data')
+  }
+
+  const privatePrefix = '这是我的私人备注'
+  const first = searchScienceIndex(SEARCH_INDEX, `${privatePrefix}胸口的港和手臂上的管怎么选`, { limit: 1 })[0]
+  assert.ok(first)
+  assert.doesNotMatch(first.matchText, new RegExp(privatePrefix))
+})
+
 test('short queries find longer reviewed public fields across all article families', () => {
   const cases = [
     ['病理报告', 'stage-science', 'pathology-report-first-look', 'overview'],

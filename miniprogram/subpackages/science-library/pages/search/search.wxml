@@ -84,9 +84,10 @@
         <text class="science-library-search__tag">{{item.category}}</text>
         <text class="science-library-search__source-kind">资料来源：{{item.sourceLabel}}</text>
       </view>
-      <text class="science-library-search__result-title">{{item.title}}</text>
-      <text class="science-library-search__matched-section">匹配章节：{{item.sectionTitle}}</text>
-      <text class="science-library-search__summary">{{item.summary}}</text>
+      <text class="science-library-search__result-title"><block wx:if="{{item.titleSegments.length}}"><text wx:for="{{item.titleSegments}}" wx:for-item="fragment" wx:key="key" class="{{fragment.matched ? 'science-library-search__match-fragment--matched' : ''}}">{{fragment.text}}</text></block><block wx:else>{{item.title}}</block></text>
+      <text class="science-library-search__matched-section">匹配章节：<block wx:if="{{item.sectionTitleSegments.length}}"><text wx:for="{{item.sectionTitleSegments}}" wx:for-item="fragment" wx:key="key" class="{{fragment.matched ? 'science-library-search__match-fragment--matched' : ''}}">{{fragment.text}}</text></block><block wx:else>{{item.sectionTitle}}</block></text>
+      <text wx:if="{{item.showMatchText}}" class="science-library-search__match-reason">命中说法：<text wx:for="{{item.matchTextSegments}}" wx:for-item="fragment" wx:key="key" class="{{fragment.matched ? 'science-library-search__match-fragment--matched' : ''}}">{{fragment.text}}</text></text>
+      <text class="science-library-search__summary"><block wx:if="{{item.summarySegments.length}}"><text wx:for="{{item.summarySegments}}" wx:for-item="fragment" wx:key="key" class="{{fragment.matched ? 'science-library-search__match-fragment--matched' : ''}}">{{fragment.text}}</text></block><block wx:else>{{item.summary}}</block></text>
       <text class="science-library-search__open-hint">打开这一节 →</text>
     </button>
   </view>

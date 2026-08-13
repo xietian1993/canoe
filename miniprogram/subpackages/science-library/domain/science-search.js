@@ -373,6 +373,10 @@ function matchCount(query, values) {
   return values.reduce((count, value) => count + (matchesPublicField(query, value) ? 1 : 0), 0)
 }
 
+function firstMatchingValue(query, values, matcher = matchesPublicField) {
+  return values.find((value) => matcher(query, value)) || ''
+}
+
 function searchScienceIndex(index, query, options = {}) {
   try {
     const documents = validatedIndex(index)
@@ -391,23 +395,36 @@ function searchScienceIndex(index, query, options = {}) {
     documents.forEach((document, articleOrder) => {
       const topic = TOPIC_BY_ID.get(document.topicId)
       const titleMatches = matchesPublicField(normalized, document.title) ? 1 : 0
-      const topicMatches = [document.topicId, topic.label, document.category].some((value) => matchesPublicField(normalized, value)) ? 1 : 0
+      const topicMatchText = firstMatchingValue(normalized, [topic.label, document.category, document.topicId])
+      const topicMatches = topicMatchText ? 1 : 0
       const questionMatches = matchCount(normalized, document.commonQuestions)
-      const aliasMatches = document.aliases.some((value) => matchesReviewedTerm(normalized, value)) ? 1 : 0
+      const questionMatchText = firstMatchingValue(normalized, document.commonQuestions)
+      const aliasMatchText = firstMatchingValue(normalized, document.aliases, matchesReviewedTerm)
+      const aliasMatches = aliasMatchText ? 1 : 0
       const documentScore = titleMatches * SCORE.title + topicMatches * SCORE.topic + questionMatches * SCORE.commonQuestion + aliasMatches * SCORE.alias
       const documentReliable = titleMatches + topicMatches + questionMatches + aliasMatches > 0
+      const documentMatchText = titleMatches
+        ? document.title
+        : topicMatchText || questionMatchText || aliasMatchText
       let best = null
 
       document.sections.forEach((section, sectionOrder) => {
         const sectionTitleMatches = matchesPublicField(normalized, section.title) ? 1 : 0
-        const termMatches = longestTermLength > 0 && section.terms.some((term) => {
+        const matchedTerm = longestTermLength > 0 && section.terms.find((term) => {
           const normalizedTerm = normalizeIndexedCandidate(term)
           return matchesReviewedTerm(normalized, term) && Array.from(normalizedTerm).length === longestTermLength
-        }) ? 1 : 0
+        })
+        const termMatches = matchedTerm ? 1 : 0
         const summaryMatches = matchesPublicField(normalized, section.summary) ? 1 : 0
         if (!documentReliable && sectionTitleMatches + termMatches === 0) return
         const score = documentScore + sectionTitleMatches * SCORE.sectionTitle + termMatches * SCORE.term + summaryMatches * SCORE.summary
-        const candidate = { section, sectionOrder, score, termMatches }
+        const candidate = {
+          section,
+          sectionOrder,
+          score,
+          termMatches,
+          matchText: documentMatchText || (sectionTitleMatches ? section.title : '') || matchedTerm || (summaryMatches ? section.summary : '')
+        }
         if (!best ||
           candidate.termMatches > best.termMatches ||
           (candidate.termMatches === best.termMatches && candidate.score > best.score) ||
@@ -425,6 +442,7 @@ function searchScienceIndex(index, query, options = {}) {
         sectionId: best.section.sectionId,
         sectionTitle: best.section.title,
         summary: best.section.summary,
+        matchText: best.matchText,
         route: document.route,
         score: best.score,
         _topicOrder: topic.index,

@@ -54,11 +54,16 @@ test('search markup exposes the complete accessible search and recovery inventor
   assert.match(wxml, /data-section-id="\{\{item\.sectionId\}\}"/)
   assert.match(wxml, /匹配章节/)
   assert.match(wxml, /资料来源/)
+  assert.match(wxml, /wx:for="\{\{item\.matchTextSegments\}\}"/)
+  assert.match(wxml, /science-library-search__match-fragment--matched/)
   assert.match(wxml, /viewState === 'no-results'/)
   assert.match(wxml, /viewState === 'error'/)
   assert.match(wxml, /bindtap="onRetry"/)
   assert.match(wxml, /一般健康科普|不能替代医疗团队/)
   assert.match(wxml, /<font-size-control/)
+  const matched = ruleBody(read(SEARCH_ROOT, 'wxss'), '.science-library-search__match-fragment--matched')
+  assert.match(matched, /font-weight\s*:\s*(?:600|700|bold)/)
+  assert.match(matched, /background\s*:/)
 })
 
 test('article markup delegates reading to the stable shared article view', () => {
