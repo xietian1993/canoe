@@ -32,7 +32,7 @@ function validateScienceArticle(article, context = {}) {
   if (!STAGE_IDS.has(article.stageId)) return { ok: false, error: 'invalid-stage' }
   if (!isNonEmptyText(article.title, 80) || !isNonEmptyText(article.description, 180)) return { ok: false, error: 'invalid-copy' }
   if (!Array.isArray(article.oneMinuteSummary) || article.oneMinuteSummary.length < 3 || article.oneMinuteSummary.length > 5 || article.oneMinuteSummary.some((item) => !isNonEmptyText(item, 180))) return { ok: false, error: 'invalid-summary' }
-  if (!Array.isArray(article.sections) || article.sections.length < 2 || article.sections.some((section) => !isPlainObject(section) || Object.keys(section).sort().join(',') !== 'heading,paragraphs' || !isNonEmptyText(section.heading, 80) || !Array.isArray(section.paragraphs) || section.paragraphs.length === 0 || section.paragraphs.some((item) => !isNonEmptyText(item, 450)))) return { ok: false, error: 'invalid-sections' }
+  if (!Array.isArray(article.sections) || article.sections.length < 2 || article.sections.some((section) => !isPlainObject(section) || Object.keys(section).sort().join(',') !== 'heading,paragraphs,sectionId' || !/^[a-z][a-z0-9-]{2,63}$/.test(section.sectionId || '') || !isNonEmptyText(section.heading, 80) || !Array.isArray(section.paragraphs) || section.paragraphs.length === 0 || section.paragraphs.some((item) => !isNonEmptyText(item, 450)))) return { ok: false, error: 'invalid-sections' }
   if (!Array.isArray(article.questionsForCareTeam) || article.questionsForCareTeam.length < 2 || article.questionsForCareTeam.length > 5 || article.questionsForCareTeam.some((item) => !isNonEmptyText(item, 160))) return { ok: false, error: 'invalid-questions' }
   if (!Array.isArray(article.sourceRefs) || article.sourceRefs.length === 0 || article.sourceRefs.some((sourceId) => !sources[sourceId])) return { ok: false, error: 'invalid-sources' }
   if (!Number.isInteger(article.readingMinutes) || article.readingMinutes < 1 || article.readingMinutes > 20) return { ok: false, error: 'invalid-reading-time' }
@@ -43,6 +43,7 @@ function validateScienceArticle(article, context = {}) {
 
 function freezeArticle(article, sources) {
   const sections = Object.freeze(article.sections.map((section) => Object.freeze({
+    sectionId: section.sectionId,
     heading: section.heading,
     paragraphs: Object.freeze([...section.paragraphs])
   })))

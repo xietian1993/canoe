@@ -13,10 +13,10 @@ module.exports = [
       '检查选择需结合症状、年龄、既往影像、家族史和本次需要回答的问题。'
     ],
     sections: [
-      section('先分清入口', [
+      section('screening-or-symptoms', '先分清入口', [
         '无明显症状时，筛查方案通常依据当地指南和个人背景共同讨论。已经发现肿块、分泌物或其他新变化时，医生可能安排诊断性乳腺 X 线、超声或其他检查，重点是解释具体问题。'
       ], ['无症状咨询筛查与因症评估的目标不同', '新症状应单独说明，不用等待下一次常规筛查', '转到专科或补充检查不代表已经确诊']),
-      section('把检查放回本地和个人语境', [
+      section('local-screening-context', '把检查放回本地和个人语境', [
         '我国公共筛查项目会根据目标人群、资源和流程组合临床检查、超声或乳腺 X 线。项目路径不能直接复制给每一个人，也不表示一种检查可以普遍替代另一种。'
       ], ['先了解本地正规项目的适用人群和流程', '带上旧影像、症状时间线与家族史', '不照搬网络年龄表或族群标签自行安排全部检查'])
     ],
@@ -27,7 +27,7 @@ module.exports = [
     },
     doctorQuestions: ['我现在需要的是筛查，还是针对症状的评估？', '这项检查想回答什么问题，还有哪些局限？'],
     discoverKeywords: [
-      { id: 'screening-or-symptoms', label: '筛查还是因症就医', sectionIndex: 0 }
+      { id: 'screening-or-symptoms', label: '筛查还是因症就医', sectionId: 'screening-or-symptoms' }
     ],
     illustration: illustration('screening-and-symptoms', '筛查与因症咨询两条入口并列的水彩示意图'),
     sources: ['cdc-breast-screening', 'nci-mammograms', 'nci-breast-diagnosis', 'nhc-breast-screening-program']
@@ -44,13 +44,13 @@ module.exports = [
       '乳腺 X 线、超声和 MRI 观察组织的方式不同，不是检查越多越好。'
     ],
     sections: [
-      section('密度意味着什么', [
+      section('breast-density', '密度意味着什么', [
         '乳房由脂肪、纤维和腺体组织组成。报告中的密度描述的是这些组织在乳腺 X 线上的相对表现。密度可能随年龄、绝经状态和激素因素变化，应以自己的影像报告为准。'
       ], ['密度不是手感“很硬”', '密度会影响乳腺 X 线观察难度', '密度是共同决策的一项信息，不是个人结论']),
-      section('三种检查各自回答问题', [
+      section('imaging-questions', '三种检查各自回答问题', [
         '乳腺 X 线可观察整体结构和某些钙化；超声可针对局部问题、帮助区分液性和实性结构；MRI 敏感度较高但并非人人需要。补充检查可能带来更多需要核实的发现。'
       ], ['先明确本次检查要回答的问题', '同一方式在筛查与因症评估中用途可能不同', '比较时尽量带旧影像而不只是报告文字']),
-      section('为什么超声依赖规范操作', [
+      section('ultrasound-standards', '为什么超声依赖规范操作', [
         '乳腺超声由操作者移动探头完成扫查，再结合图像解读。设备设置、覆盖范围、探头角度与压力、操作者经验都会影响信息质量，这说明标准化检查和专业经验很重要。'
       ], ['选择具备规范乳腺影像能力的医疗机构', '主动指出症状的具体位置', '结果与症状不一致时询问是否需复核或补充检查'])
     ],
@@ -61,8 +61,8 @@ module.exports = [
     },
     doctorQuestions: ['报告怎样描述我的乳腺密度，它会怎样影响本次检查？', '为什么建议或不建议补充超声、乳腺 X 线或 MRI？', '旧影像是否可用于比较？'],
     discoverKeywords: [
-      { id: 'breast-density', label: '乳腺密度怎么看', sectionIndex: 0 },
-      { id: 'ultrasound-limitations', label: '超声受哪些因素影响', sectionIndex: 2 }
+      { id: 'breast-density', label: '乳腺密度怎么看', sectionId: 'breast-density' },
+      { id: 'ultrasound-limitations', label: '超声受哪些因素影响', sectionId: 'ultrasound-standards' }
     ],
     illustration: illustration('dense-breasts-and-imaging', '三种影像检查用途并列在报告卡上的水彩示意图'),
     sources: ['nci-dense-breasts', 'nci-mammograms', 'nci-breast-diagnosis', 'nhc-breast-ultrasound-training']
@@ -79,13 +79,13 @@ module.exports = [
       '页面不会根据类别替个人自动解读；应由出具报告的机构或负责医生结合完整信息说明。'
     ],
     sections: [
-      section('一套报告语言，不是一句结论', [
+      section('birads-language', '一套报告语言，不是一句结论', [
         '美国放射学会建立 BI-RADS，用于乳腺 X 线、超声和 MRI 的标准术语、报告结构与评估。评估类别帮助沟通下一步，但不能脱离完整报告、症状和既往资料使用。'
       ], ['先确认本次检查方式和检查目的', '阅读具体发现与旧片比较情况', '区分影像评估、乳腺密度和病理结果']),
-      section('怎样安全地问清报告', [
+      section('report-questions', '怎样安全地问清报告', [
         '不同序号用于不同影像沟通场景，包括尚需补充评估、未见明确异常、良性表述、按建议复查或进一步取样等。这里只说明体系边界，不把某个类别自动映射为你的诊断或固定安排。'
       ], ['请医生用完整句说明本次评估', '确认建议动作、原因和负责机构', '若报告与口头说明不同，及时向出具报告的机构核对']),
-      section('报告之后还可能需要什么', [
+      section('report-next-steps', '报告之后还可能需要什么', [
         '影像可能建议补充视图、超声、MRI 或与旧片比较。当影像仍需确认或排除乳腺癌时，医生可能建议活检；是否需要取样应结合完整影像和临床评估决定。被建议进一步评估并不等于已经得到诊断。'
       ], ['问清下一步是补充评估、随访还是取样', '确认旧片是否已经调取比较', '保留报告、影像和沟通记录'])
     ],
@@ -96,7 +96,7 @@ module.exports = [
     },
     doctorQuestions: ['这份报告的完整评估和建议是什么，依据哪些影像发现？', '是否已经和旧片比较，下一步由哪个机构负责？', '如果建议进一步检查，它要回答什么问题？'],
     discoverKeywords: [
-      { id: 'birads-purpose', label: 'BI-RADS 的用途与边界', sectionIndex: 0 }
+      { id: 'birads-purpose', label: 'BI-RADS 的用途与边界', sectionId: 'birads-language' }
     ],
     illustration: illustration('birads-boundaries', '空白报告标签、抽象影像框和问答气泡组成的水彩示意图'),
     sources: ['acr-birads-2025', 'nci-breast-diagnosis', 'nhc-breast-cancer-2022']

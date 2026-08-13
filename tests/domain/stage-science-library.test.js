@@ -16,8 +16,8 @@ const article = {
   description: '理解乳腺超声、乳腺 X 线与 MRI 的不同作用。',
   oneMinuteSummary: ['乳腺密度会影响部分影像的辨认。', '不同检查各有适用情境。', '检查组合需结合个人情况确认。'],
   sections: [
-    { heading: '为什么会影响影像', paragraphs: ['致密腺体会增加部分影像的辨认难度。'] },
-    { heading: '怎样理解组合检查', paragraphs: ['不同检查不能简单互相替代。'] }
+    { sectionId: 'imaging-impact', heading: '为什么会影响影像', paragraphs: ['致密腺体会增加部分影像的辨认难度。'] },
+    { sectionId: 'combined-exams', heading: '怎样理解组合检查', paragraphs: ['不同检查不能简单互相替代。'] }
   ],
   questionsForCareTeam: ['我的乳腺密度属于哪一类？', '当前检查想解决什么问题？'],
   sourceRefs: ['nci-dense-breasts', 'nhc-breast-cancer-2022'],

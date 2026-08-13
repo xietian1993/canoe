@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { getStageScienceCards } = require('../../miniprogram/content/science')
 const { getScienceIllustrationMetadata } = require('../../miniprogram/content/science/science-illustrations')
+const { resolvePackArticle } = require('../../miniprogram/content/science/create-pack-page')
 
 const STAGE_IDS = [
   'check-waiting',
@@ -41,4 +42,13 @@ test('each science subpackage resolves only articles from its own stage', () => 
     assert.match(wxml, /science-article-view/)
     assert.match(wxml, /重新返回选择/)
   }
+})
+
+test('pack page requests one safe section and invalid ids stay at the article top', () => {
+  assert.equal(resolvePackArticle('treatment-planning', {
+    articleId: 'her2-positive-treatment', sectionId: 'care-team'
+  }).targetSectionId, 'care-team')
+  assert.equal(resolvePackArticle('treatment-planning', {
+    articleId: 'her2-positive-treatment', sectionId: '../private'
+  }).targetSectionId, '')
 })

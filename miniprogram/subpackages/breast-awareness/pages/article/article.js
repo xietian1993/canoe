@@ -3,12 +3,18 @@ const { getAwarenessArticleById } = require('../../content')
 
 const HOME_ROUTE = '/subpackages/breast-awareness/pages/home/home'
 const ARTICLE_ID_PATTERN = /^[a-z0-9-]+$/
+const SAFE_SECTION_ID = /^[a-z][a-z0-9-]{2,63}$/
 const ARTICLE_ERROR = '没有找到这篇日常关注资料，请返回日常关注后重新选择。'
 
 function existingSectionIndex(value, article) {
   if (typeof value !== 'string' || !/^(?:0|[1-9]\d*)$/.test(value)) return null
   const index = Number(value)
   return Number.isSafeInteger(index) && Array.isArray(article.sections) && article.sections[index] ? index : null
+}
+
+function existingSectionId(value, article) {
+  if (typeof value !== 'string' || !SAFE_SECTION_ID.test(value)) return null
+  return Array.isArray(article.sections) && article.sections.some((section) => section && section.sectionId === value) ? value : null
 }
 
 function createAwarenessArticleDefinition(options = {}) {
@@ -28,10 +34,15 @@ function createAwarenessArticleDefinition(options = {}) {
         this.setData({ viewState: 'error', errorMessage: ARTICLE_ERROR, article: null })
         return
       }
-      const sectionIndex = existingSectionIndex(query.section, article)
+      const sectionId = Object.hasOwn(query, 'sectionId')
+        ? existingSectionId(query.sectionId, article)
+        : (() => {
+            const index = existingSectionIndex(query.section, article)
+            return index === null ? null : existingSectionId(article.sections[index].sectionId, article)
+          })()
       this.setData({ viewState: 'ready', errorMessage: '', article }, () => {
-        if (sectionIndex === null || !wxApi || typeof wxApi.pageScrollTo !== 'function') return
-        try { wxApi.pageScrollTo({ selector: `#awareness-section-${sectionIndex}`, duration: 320 }) } catch {}
+        if (sectionId === null || !wxApi || typeof wxApi.pageScrollTo !== 'function') return
+        try { wxApi.pageScrollTo({ selector: `#awareness-section-${sectionId}`, duration: 320 }) } catch {}
       })
     },
     onReturnHome() {

@@ -211,7 +211,7 @@ test('article cards and discovery keywords navigate to the independent reading p
   const routes = []
   const definition = createBreastAwarenessPageDefinition({ navigateTo: ({ url }) => routes.push(url) })
   const context = {
-    data: { articles: [{ id: 'one', sections: [{}], discoverKeywords: [{ id: 'detail', label: '详情', sectionIndex: 0 }] }] }
+    data: { articles: [{ id: 'one', sections: [{ sectionId: 'detail' }], discoverKeywords: [{ id: 'detail', label: '详情', sectionId: 'detail' }] }] }
   }
 
   definition.onOpenArticle.call(context, { currentTarget: { dataset: { articleId: 'one' } } })
@@ -219,7 +219,7 @@ test('article cards and discovery keywords navigate to the independent reading p
 
   assert.deepEqual(routes, [
     '/subpackages/breast-awareness/pages/article/article?id=one',
-    '/subpackages/breast-awareness/pages/article/article?id=one&section=0'
+    '/subpackages/breast-awareness/pages/article/article?id=one&sectionId=detail'
   ])
 })
 
@@ -291,7 +291,7 @@ test('article page validates ids before lookup, rejects unknown ids and scrolls 
   assert.equal(typeof articlePage.createAwarenessArticleDefinition, 'function')
   const lookedUp = []
   const scrolls = []
-  const article = { id: 'one', title: '文章', sections: [{ title: '第一节' }] }
+  const article = { id: 'one', title: '文章', sections: [{ sectionId: 'first-section', title: '第一节' }] }
   const definition = articlePage.createAwarenessArticleDefinition({
     getArticleById(id) { lookedUp.push(id); return id === 'one' ? article : null },
     wxApi: { pageScrollTo(options) { scrolls.push(options) } }
@@ -308,10 +308,10 @@ test('article page validates ids before lookup, rejects unknown ids and scrolls 
   assert.equal(page.data.viewState, 'error')
   assert.equal(page.data.article, null)
 
-  definition.onLoad.call(page, { id: 'one', section: '0' })
+  definition.onLoad.call(page, { id: 'one', sectionId: 'first-section' })
   assert.equal(page.data.viewState, 'ready')
   assert.equal(page.data.article.id, 'one')
-  assert.deepEqual(scrolls, [{ selector: '#awareness-section-0', duration: 320 }])
+  assert.deepEqual(scrolls, [{ selector: '#awareness-section-first-section', duration: 320 }])
 })
 
 test('article page ignores malformed, negative and missing section targets without hiding valid content', () => {

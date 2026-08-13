@@ -1,5 +1,6 @@
 const DEFAULT_BATCH_SIZE = 7
 const ARTICLE_ID_PATTERN = /^[a-z0-9-]+$/
+const SAFE_SECTION_ID = /^[a-z][a-z0-9-]{2,63}$/
 const ARTICLE_ROUTE = '/subpackages/breast-awareness/pages/article/article'
 
 function toArticles(articles) {
@@ -14,11 +15,15 @@ function toKeywordTarget(article, keyword) {
   if (!article || typeof article.id !== 'string' || !ARTICLE_ID_PATTERN.test(article.id)) return null
   if (!keyword || typeof keyword.id !== 'string' || typeof keyword.label !== 'string') return null
   const sections = Array.isArray(article.sections) ? article.sections : []
-  const sectionIndex = Number.isInteger(keyword.sectionIndex) && sections[keyword.sectionIndex]
-    ? keyword.sectionIndex
+  const semanticSectionId = typeof keyword.sectionId === 'string' && SAFE_SECTION_ID.test(keyword.sectionId) && sections.some((section) => section && section.sectionId === keyword.sectionId)
+    ? keyword.sectionId
     : null
-  const route = `${ARTICLE_ROUTE}?id=${encodeURIComponent(article.id)}${sectionIndex === null ? '' : `&section=${sectionIndex}`}`
-  return { id: keyword.id, label: keyword.label, articleId: article.id, sectionIndex, route }
+  const legacySection = !semanticSectionId && Number.isInteger(keyword.sectionIndex) && sections[keyword.sectionIndex]
+    ? sections[keyword.sectionIndex]
+    : null
+  const sectionId = semanticSectionId || (legacySection && SAFE_SECTION_ID.test(legacySection.sectionId) ? legacySection.sectionId : null)
+  const route = `${ARTICLE_ROUTE}?id=${encodeURIComponent(article.id)}${sectionId ? `&sectionId=${sectionId}` : ''}`
+  return { id: keyword.id, label: keyword.label, articleId: article.id, sectionId, route }
 }
 
 function buildAwarenessKeywordBatches(articles, batchSize = DEFAULT_BATCH_SIZE) {

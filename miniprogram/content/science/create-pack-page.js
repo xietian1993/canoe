@@ -3,6 +3,8 @@ const { getScienceArticle } = require('./index')
 const { getScienceIllustration } = require('./science-illustrations')
 const { EXTENDED_READING, FULL_DISCLAIMER } = require('./science-sources')
 
+const SAFE_SECTION_ID = /^[a-z][a-z0-9-]{2,63}$/
+
 function decodeArticleId(value) {
   if (typeof value !== 'string' || value.length === 0) return null
   try {
@@ -25,18 +27,27 @@ function resolvePackArticle(stageId, options = {}) {
     stage: STAGES.find((item) => item.id === stageId) || null,
     illustration: getScienceIllustration(articleId),
     disclaimer: FULL_DISCLAIMER,
-    extendedReading: EXTENDED_READING
+    extendedReading: EXTENDED_READING,
+    targetSectionId: typeof options.sectionId === 'string' && SAFE_SECTION_ID.test(options.sectionId) && article.sections.some((section) => section.sectionId === options.sectionId)
+      ? options.sectionId
+      : ''
   }
 }
 
 function createPackPageDefinition(stageId, dependencies = {}) {
   const navigateBack = dependencies.navigateBack || (() => wx.navigateBack())
   return {
-    data: { viewState: 'loading', article: null, stage: null, illustration: null, disclaimer: FULL_DISCLAIMER, extendedReading: EXTENDED_READING },
+    data: { viewState: 'loading', article: null, stage: null, illustration: null, disclaimer: FULL_DISCLAIMER, extendedReading: EXTENDED_READING, targetSectionId: '' },
     onLoad(options) { this.setData(resolvePackArticle(stageId, options)) },
+    onReady() {
+      const sectionId = this.data.targetSectionId
+      if (!SAFE_SECTION_ID.test(sectionId) || typeof this.selectComponent !== 'function') return
+      const reader = this.selectComponent('.science-article-view')
+      if (reader && typeof reader.scrollToSection === 'function') reader.scrollToSection(sectionId)
+    },
     sharePublicScience: true,
     onBack() { navigateBack() }
   }
 }
 
-module.exports = { decodeArticleId, resolvePackArticle, createPackPageDefinition }
+module.exports = { decodeArticleId, resolvePackArticle, createPackPageDefinition, SAFE_SECTION_ID }
