@@ -288,14 +288,16 @@ test('awareness discovery controls render dynamic keywords without in-home secti
   assert.doesNotMatch(wxml, /awareness-section-/)
 })
 
-test('article page validates ids before lookup, rejects unknown ids and scrolls only to an existing section', () => {
+test('article page validates ids before lookup, rejects unknown ids and scrolls only to an existing section', async () => {
   assert.equal(typeof articlePage.createAwarenessArticleDefinition, 'function')
   const lookedUp = []
   const scrolls = []
   const article = { id: 'one', title: '文章', sections: [{ sectionId: 'first-section', title: '第一节' }] }
   const definition = articlePage.createAwarenessArticleDefinition({
     getArticleById(id) { lookedUp.push(id); return id === 'one' ? article : null },
-    wxApi: { pageScrollTo(options) { scrolls.push(options) } }
+    getPetRepository: () => ({ getProfile: async () => ({ ok: true, data: { reducedMotion: false } }) }),
+    wxApi: { pageScrollTo(options) { scrolls.push(options) } },
+    setTimeout() { return 'finite-highlight' }
   })
   const page = { data: structuredClone(definition.data), setData(patch, done) { Object.assign(this.data, patch); if (done) done() } }
 
@@ -310,21 +312,24 @@ test('article page validates ids before lookup, rejects unknown ids and scrolls 
   assert.equal(page.data.article, null)
 
   definition.onLoad.call(page, { id: 'one', sectionId: 'first-section' })
+  await definition.onReady.call(page)
   assert.equal(page.data.viewState, 'ready')
   assert.equal(page.data.article.id, 'one')
-  assert.deepEqual(scrolls, [{ selector: '#awareness-section-first-section', duration: 320 }])
+  assert.deepEqual(scrolls, [{ selector: '#awareness-section-first-section', duration: 280 }])
 })
 
-test('article page ignores malformed, negative and missing section targets without hiding valid content', () => {
+test('article page ignores malformed, negative and missing section targets without hiding valid content', async () => {
   assert.equal(typeof articlePage.createAwarenessArticleDefinition, 'function')
   const scrolls = []
   const definition = articlePage.createAwarenessArticleDefinition({
     getArticleById: () => ({ id: 'one', sections: [{}] }),
+    getPetRepository: () => ({ getProfile: async () => ({ ok: true, data: { reducedMotion: false } }) }),
     wxApi: { pageScrollTo(options) { scrolls.push(options) } }
   })
   for (const section of ['-1', '1.5', '01', '1']) {
     const page = { data: structuredClone(definition.data), setData(patch, done) { Object.assign(this.data, patch); if (done) done() } }
     definition.onLoad.call(page, { id: 'one', section })
+    await definition.onReady.call(page)
     assert.equal(page.data.viewState, 'ready')
   }
   assert.deepEqual(scrolls, [])

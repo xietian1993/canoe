@@ -1,4 +1,4 @@
-<view class="awareness-article {{fontSizeClass}}">
+<view class="awareness-article {{fontSizeClass}} {{reducedMotion ? 'awareness-article--reduced-motion' : ''}}">
   <view class="awareness-article__toolbar">
     <font-size-control value="{{fontSizeLevel}}" bind:change="onGlobalFontSizeChange" />
   </view>
@@ -22,7 +22,7 @@
 
     <view class="awareness-article__layer">
       <text class="awareness-article__heading">详细说明</text>
-      <view wx:for="{{article.sections}}" wx:for-item="section" wx:key="sectionId" id="awareness-section-{{section.sectionId}}" class="awareness-article__section">
+      <view wx:for="{{article.sections}}" wx:for-item="section" wx:key="sectionId" id="awareness-section-{{section.sectionId}}" class="awareness-article__section {{highlightedSectionId === section.sectionId ? 'awareness-article__section--highlighted' : ''}}" bindanimationend="clearHighlightedSection">
         <text class="awareness-article__section-title">{{section.title}}</text>
         <text wx:for="{{section.paragraphs}}" wx:for-item="paragraph" wx:key="*this" class="awareness-article__paragraph">{{paragraph}}</text>
         <text wx:for="{{section.bullets}}" wx:for-item="bullet" wx:key="*this" class="awareness-article__point">• {{bullet}}</text>

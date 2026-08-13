@@ -3,8 +3,10 @@ const { getScienceArticle } = require('./index')
 const { getScienceIllustration } = require('./science-illustrations')
 const { EXTENDED_READING, FULL_DISCLAIMER } = require('./science-sources')
 const { getPetRepository } = require('../../repositories/pet-repository')
-
-const SAFE_SECTION_ID = /^[a-z][a-z0-9-]{2,63}$/
+const {
+  SAFE_SCIENCE_SECTION_ID: SAFE_SECTION_ID,
+  readScienceReaderReducedMotion
+} = require('../../services/science-section-navigation')
 
 function decodeArticleId(value) {
   if (typeof value !== 'string' || value.length === 0) return null
@@ -35,16 +37,6 @@ function resolvePackArticle(stageId, options = {}) {
   }
 }
 
-async function readReducedMotion(getRepository) {
-  try {
-    const repository = getRepository()
-    const result = repository && typeof repository.getProfile === 'function' ? await repository.getProfile() : null
-    return Boolean(result && result.ok && result.data && result.data.reducedMotion)
-  } catch (error) {
-    return false
-  }
-}
-
 function createPackPageDefinition(stageId, dependencies = {}) {
   const navigateBack = dependencies.navigateBack || (() => wx.navigateBack())
   const getRepository = typeof dependencies.getPetRepository === 'function' ? dependencies.getPetRepository : getPetRepository
@@ -52,11 +44,11 @@ function createPackPageDefinition(stageId, dependencies = {}) {
     data: { viewState: 'loading', article: null, stage: null, illustration: null, disclaimer: FULL_DISCLAIMER, extendedReading: EXTENDED_READING, targetSectionId: '', reducedMotion: false },
     onLoad(options) {
       this._targetScrolled = false
-      this._reducedMotionPromise = readReducedMotion(getRepository)
+      this._reducedMotionPromise = readScienceReaderReducedMotion(getRepository)
       this.setData({ ...resolvePackArticle(stageId, options), reducedMotion: false })
     },
     async onReady() {
-      const reducedMotion = await (this._reducedMotionPromise || readReducedMotion(getRepository))
+      const reducedMotion = await (this._reducedMotionPromise || readScienceReaderReducedMotion(getRepository))
       this.setData({ reducedMotion }, () => {
         if (this._targetScrolled) return
         this._targetScrolled = true

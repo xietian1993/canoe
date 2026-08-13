@@ -15,6 +15,9 @@
 .awareness-article__subheading{margin-top:24rpx;color:#815f58;font-size:var(--font-26);font-weight:600}
 .awareness-article__point,.awareness-article__question{margin-top:14rpx;color:#5e5650;font-size:var(--font-24);line-height:1.75}
 .awareness-article__section{margin-top:20rpx;padding:22rpx;border:1rpx solid #ebe2d9;border-radius:20rpx;background:#fffefa;scroll-margin-top:24rpx}
+.awareness-article__section--highlighted{border-width:3rpx;border-color:#8d769a;box-shadow:0 0 0 5rpx rgba(141,118,154,.14);animation:awareness-section-highlight .72s ease-out both}
+.awareness-article--reduced-motion .awareness-article__section--highlighted{animation:none}
+@keyframes awareness-section-highlight{from{background:#f3eff8}to{background:#fffefa}}
 .awareness-article__section-title{font-size:var(--font-26);font-weight:600;line-height:1.5}
 .awareness-article__paragraph{margin-top:14rpx;color:#5e5650;font-size:var(--font-24);line-height:1.8}
 .awareness-article__question{color:#675d70}

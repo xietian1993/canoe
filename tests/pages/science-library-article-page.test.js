@@ -43,7 +43,38 @@ test('rejects malformed and unknown article ids without calling the accessor', (
   assert.equal(calls, 1)
 })
 
-test('positions one validated section after ready and leaves invalid sections at article top', () => {
+test('reads reduced motion before positioning one validated section in the shared reader', async () => {
+  const definition = createScienceLibraryArticlePageDefinition({
+    getPetRepository: () => ({
+      getProfile: async () => ({ ok: true, data: { reducedMotion: true } })
+    })
+  })
+  const scrolls = []
+  const page = createPage(definition, {
+    selectComponent(selector) {
+      assert.equal(selector, '.science-article-view')
+      return {
+        scrollToSection(value) {
+          scrolls.push({ value, reducedMotion: page.data.reducedMotion })
+        }
+      }
+    }
+  })
+
+  definition.onLoad.call(page, {
+    articleId: 'her2-ihc-ish-results',
+    sectionId: 'testing-path'
+  })
+  await Promise.all([
+    definition.onReady.call(page),
+    definition.onReady.call(page)
+  ])
+
+  assert.equal(page.data.reducedMotion, true)
+  assert.deepEqual(scrolls, [{ value: 'testing-path', reducedMotion: true }])
+})
+
+test('positions one validated section after ready and leaves invalid sections at article top', async () => {
   for (const [sectionId, expected] of [
     ['testing-path', ['testing-path']],
     ['../private', []],
@@ -59,12 +90,33 @@ test('positions one validated section after ready and leaves invalid sections at
     })
 
     definition.onLoad.call(page, { articleId: 'her2-ihc-ish-results', sectionId })
-    definition.onReady.call(page)
-    definition.onReady.call(page)
+    await definition.onReady.call(page)
+    await definition.onReady.call(page)
 
     assert.equal(page.data.viewState, 'ready')
     assert.deepEqual(scrolls, expected)
   }
+})
+
+test('profile read failures fail safe to regular motion before positioning', async () => {
+  const definition = createScienceLibraryArticlePageDefinition({
+    getPetRepository: () => ({ getProfile: async () => { throw new Error('offline') } })
+  })
+  const observed = []
+  const page = createPage(definition, {
+    selectComponent() {
+      return { scrollToSection() { observed.push(page.data.reducedMotion) } }
+    }
+  })
+
+  definition.onLoad.call(page, {
+    articleId: 'her2-ihc-ish-results',
+    sectionId: 'testing-path'
+  })
+  await definition.onReady.call(page)
+
+  assert.equal(page.data.reducedMotion, false)
+  assert.deepEqual(observed, [false])
 })
 
 test('article sharing includes only a validated public articleId', () => {
