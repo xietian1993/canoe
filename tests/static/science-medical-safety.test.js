@@ -30,6 +30,8 @@ test('vascular safety validator rejects fixed maintenance interval variants', ()
     '每１个月更换敷料。',
     '每周维护一次。',
     '每月冲管一次。',
+    '导管每周需要到院维护一次。',
+    '定期维护一次，周期为 30 天。',
     '导管应定期 30 天维护一次。'
   ]
 
@@ -65,7 +67,8 @@ test('vascular safety validator rejects user-operable dressing and sterile proce
     '从中心向外擦拭消毒，等待自然晾干。',
     '消毒后贴胶布固定导管。',
     '按步骤更换针头和接头。',
-    '请更换连接帽。'
+    '请更换连接帽。',
+    '请由内向外消毒。'
   ]
 
   for (const fixture of unsafeFixtures) {
@@ -84,7 +87,10 @@ test('vascular safety validator rejects self-treatment and line manipulation', (
     '居家冲管。',
     '自己处理输液港接口。',
     '自行固定导管。',
-    '自己拉动导管。'
+    '自己拉动导管。',
+    '请自行换药。',
+    '在家给导管换药。',
+    '自行取下连接帽。'
   ]
 
   for (const fixture of unsafeFixtures) {
@@ -106,7 +112,9 @@ test('vascular safety validator permits observation, care-team communication, an
     '维护没有适合所有人的统一时间表。',
     '这里不提供统一的维护频率、冲洗剂量或浓度。',
     '不要自行冲管、消毒、拔管或重新固定导管。',
-    '不提供自行处理步骤，请联系医护团队。'
+    '不提供自行处理步骤，请联系医护团队。',
+    '在家观察导管是否移动，并记录和平时的差别。',
+    '记录消毒后导管周围是否出现发红。'
   ]
 
   for (const fixture of safeFixtures) {
@@ -115,6 +123,30 @@ test('vascular safety validator permits observation, care-team communication, an
       [],
       `expected safe fixture to pass: ${fixture}`
     )
+  }
+})
+
+test('vascular safety validator scopes safety exemptions to their own clause and actor', () => {
+  const unsafeFixtures = [
+    {
+      text: '这里不提供统一频率，但建议每7天维护一次。',
+      expected: ['fixed-maintenance-interval']
+    },
+    {
+      text: '不要自行拔管，可以在家重新固定导管。',
+      expected: ['self-treatment-or-line-manipulation']
+    },
+    {
+      text: '医护团队建议你自己更换敷料。',
+      expected: ['dressing-or-sterile-procedure', 'self-treatment-or-line-manipulation']
+    }
+  ]
+
+  for (const { text, expected } of unsafeFixtures) {
+    const categories = violationCategories(text)
+    for (const category of expected) {
+      assert.ok(categories.includes(category), `expected ${category} violation for: ${text}`)
+    }
   }
 })
 
