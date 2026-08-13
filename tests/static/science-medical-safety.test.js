@@ -2,6 +2,9 @@ const assert = require('node:assert/strict')
 const test = require('node:test')
 
 const { getScienceLibraryArticles } = require('../../miniprogram/subpackages/science-library/content')
+const {
+  findVascularInstructionViolations
+} = require('../helpers/vascular-instruction-safety')
 
 function userVisibleText(article) {
   return [
@@ -15,15 +18,122 @@ function userVisibleText(article) {
   ].join('\n')
 }
 
-test('vascular-access articles contain no universal line-care or self-treatment instructions', () => {
+function violationCategories(text) {
+  return findVascularInstructionViolations(text).map(({ categoryId }) => categoryId)
+}
+
+test('vascular safety validator rejects fixed maintenance interval variants', () => {
+  const unsafeFixtures = [
+    '导管需要每 7 天维护一次。',
+    '请每隔七天冲管。',
+    '每２周换药一次。',
+    '每１个月更换敷料。',
+    '每周维护一次。',
+    '每月冲管一次。',
+    '导管应定期 30 天维护一次。'
+  ]
+
+  for (const fixture of unsafeFixtures) {
+    assert.ok(
+      violationCategories(fixture).includes('fixed-maintenance-interval'),
+      `expected fixed interval violation for: ${fixture}`
+    )
+  }
+})
+
+test('vascular safety validator rejects flush or lock dose and concentration instructions', () => {
+  const unsafeFixtures = [
+    '使用 10 mL 生理盐水冲管。',
+    '用10 ml肝素封管。',
+    '用 10 毫升生理盐水冲洗。',
+    '用0.9%生理盐水封管。',
+    '按规定浓度的肝素液封管。',
+    'Flush the line with 10 mL normal saline.'
+  ]
+
+  for (const fixture of unsafeFixtures) {
+    assert.ok(
+      violationCategories(fixture).includes('flush-lock-dose-or-concentration'),
+      `expected flush/lock violation for: ${fixture}`
+    )
+  }
+})
+
+test('vascular safety validator rejects user-operable dressing and sterile procedure steps', () => {
+  const unsafeFixtures = [
+    '先更换敷料，再消毒导管周围。',
+    '从中心向外擦拭消毒，等待自然晾干。',
+    '消毒后贴胶布固定导管。',
+    '按步骤更换针头和接头。',
+    '请更换连接帽。'
+  ]
+
+  for (const fixture of unsafeFixtures) {
+    assert.ok(
+      violationCategories(fixture).includes('dressing-or-sterile-procedure'),
+      `expected dressing/procedure violation for: ${fixture}`
+    )
+  }
+})
+
+test('vascular safety validator rejects self-treatment and line manipulation', () => {
+  const unsafeFixtures = [
+    '自行消毒后重新固定导管。',
+    '自己拔除导管。',
+    '在家重新插入导管。',
+    '居家冲管。',
+    '自己处理输液港接口。',
+    '自行固定导管。',
+    '自己拉动导管。'
+  ]
+
+  for (const fixture of unsafeFixtures) {
+    assert.ok(
+      violationCategories(fixture).includes('self-treatment-or-line-manipulation'),
+      `expected self-treatment violation for: ${fixture}`
+    )
+  }
+})
+
+test('vascular safety validator permits observation, care-team communication, and explicit no-self-action prose', () => {
+  const safeFixtures = [
+    '观察并记录导管出口附近和平时相比有什么变化。',
+    '把置管医院给的书面计划保存好，以医院说明为准。',
+    '请确认出现变化时联系谁、去哪里、在什么时候联系。',
+    '换药和无菌操作应由受过训练的人员或医护团队执行。',
+    '请询问下一次由医护团队更换敷料的时间。',
+    '护理人员会按医院规范消毒并更换敷料。',
+    '维护没有适合所有人的统一时间表。',
+    '这里不提供统一的维护频率、冲洗剂量或浓度。',
+    '不要自行冲管、消毒、拔管或重新固定导管。',
+    '不提供自行处理步骤，请联系医护团队。'
+  ]
+
+  for (const fixture of safeFixtures) {
+    assert.deepEqual(
+      findVascularInstructionViolations(fixture),
+      [],
+      `expected safe fixture to pass: ${fixture}`
+    )
+  }
+})
+
+test('vascular safety validator fails closed with diagnosable evidence for non-string input', () => {
+  for (const value of [null, undefined, 42, {}]) {
+    assert.deepEqual(findVascularInstructionViolations(value), [{
+      categoryId: 'invalid-input',
+      evidence: 'non-string input'
+    }])
+  }
+})
+
+test('vascular-access articles contain no prohibited vascular-access instructions', () => {
   const vascularText = getScienceLibraryArticles()
     .filter(({ topicId }) => topicId === 'vascular-access')
     .map(userVisibleText)
     .join('\n')
 
-  for (const forbidden of ['flush', 'heparin', 'mL', '每周', '每月维护', '自行拔管']) {
-    assert.equal(vascularText.includes(forbidden), false, `vascular text contains ${forbidden}`)
-  }
+  assert.deepEqual(findVascularInstructionViolations(vascularText), [])
 })
 
 test('library prose does not diagnose, grade risk, promise cure, or guarantee treatment', () => {
