@@ -5,6 +5,11 @@ const { getAwarenessArticles } = require('../../content')
 const { isAcceptedConsent } = require('../../../../domain/consent')
 const { resolvePrimaryNavigation, resolvePrimaryDestination } = require('../../../../domain/primary-navigation')
 const {
+  SCIENCE_LIBRARY_ROUTE,
+  cancelScienceLibraryEntryNavigation,
+  openScienceLibraryFromEntry
+} = require('../../../../utils/science-search-entry')
+const {
   buildAwarenessKeywordBatches,
   nextAwarenessKeywordBatchIndex,
   resolveAwarenessKeywordTarget
@@ -15,23 +20,11 @@ const ARTICLE_ROUTE = '/subpackages/breast-awareness/pages/article/article'
 const PROFILE_ROUTE = '/subpackages/breast-awareness/pages/profile/profile'
 const RECORD_CENTER_ROUTE = '/subpackages/wellness/pages/center/center'
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding?mode=choose-care'
-const SCIENCE_LIBRARY_ROUTE = '/subpackages/science-library/pages/search/search'
-const SCIENCE_QUERY_MAX_LENGTH = 80
 const ARTICLE_ID_PATTERN = /^[a-z0-9-]+$/
 const DEFAULT_PET = Object.freeze({ nickname: '小舟', reducedMotion: false })
 
 function success(data) { return { ok: true, data } }
 function failure(message) { return { ok: false, error: { message } } }
-
-function normalizeScienceEntryQuery(value) {
-  try {
-    if (typeof value !== 'string') return ''
-    const query = value.trim().replace(/\s+/gu, ' ')
-    return query && Array.from(query).length <= SCIENCE_QUERY_MAX_LENGTH ? query : ''
-  } catch {
-    return ''
-  }
-}
 
 async function invoke(repository, method, args, message) {
   try {
@@ -108,6 +101,12 @@ function createBreastAwarenessPageDefinition(options = {}) {
       if (this.data.viewState === 'ready') return this.loadAwareness(this._awarenessOptions || {})
       return undefined
     },
+    onHide() {
+      cancelScienceLibraryEntryNavigation(this)
+    },
+    onUnload() {
+      cancelScienceLibraryEntryNavigation(this)
+    },
     async loadAwareness(pageOptions) {
       this.setData({ viewState: 'loading', errorMessage: '' })
       const result = await createBreastAwarenessController({ repository: getRepository(), petRepository: getPet() }).load(pageOptions || {})
@@ -157,25 +156,7 @@ function createBreastAwarenessPageDefinition(options = {}) {
       this.setData({ scienceQuery: typeof value === 'string' ? value : '' })
     },
     onOpenScienceLibrary() {
-      let value = ''
-      try { value = this && this.data && this.data.scienceQuery } catch {}
-      const query = normalizeScienceEntryQuery(value)
-      let delivered = false
-      try {
-        navigateTo({
-          url: SCIENCE_LIBRARY_ROUTE,
-          success(result) {
-            if (delivered) return
-            delivered = true
-            try {
-              const channel = result && result.eventChannel
-              if (query && channel && typeof channel.emit === 'function') {
-                channel.emit('scienceQuery', { query })
-              }
-            } catch {}
-          }
-        })
-      } catch {}
+      return openScienceLibraryFromEntry(this, navigateTo)
     },
     onNavSelect(event) {
       const destination = resolvePrimaryDestination(this.data.experienceMode, event?.detail?.id)
