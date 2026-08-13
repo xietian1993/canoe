@@ -1,0 +1,27 @@
+<view class="science-library-article {{fontSizeClass}}">
+  <view wx:if="{{viewState === 'loading'}}" class="science-library-article__state" role="status">
+    <text class="science-library-article__state-title">正在打开科学资料…</text>
+  </view>
+
+  <block wx:elif="{{viewState === 'ready'}}">
+    <view class="science-library-article__toolbar">
+      <text class="science-library-article__toolbar-label">文字大小</text>
+      <font-size-control compact value="{{fontSizeLevel}}" bind:change="onGlobalFontSizeChange" />
+    </view>
+    <science-article-view
+      class="science-article-view"
+      article="{{article}}"
+      stage="{{stage}}"
+      illustration="{{illustration}}"
+      disclaimer="{{disclaimer}}"
+      extended-reading="{{extendedReading}}"
+      reduced-motion="{{reducedMotion}}"
+    />
+  </block>
+
+  <view wx:else class="science-library-article__state science-library-article__state--error" role="alert">
+    <text class="science-library-article__state-title">这篇资料暂时无法打开</text>
+    <text class="science-library-article__state-copy">链接可能不完整，请返回资料库重新选择。</text>
+    <button class="science-library-article__back ui-action-button" bindtap="onBack" aria-label="返回科学资料库上一页">返回上一页</button>
+  </view>
+</view>

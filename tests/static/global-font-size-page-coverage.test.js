@@ -10,6 +10,10 @@ const {
 const MINIPROGRAM_ROOT = path.resolve(__dirname, '../../miniprogram')
 const RECORD_WXML = path.join(MINIPROGRAM_ROOT, 'subpackages/wellness/pages/record/record.wxml')
 const RECORD_WXSS = path.join(MINIPROGRAM_ROOT, 'subpackages/wellness/pages/record/record.wxss')
+const SCIENCE_LIBRARY_PAGE_ROUTES = [
+  'subpackages/science-library/pages/search/search',
+  'subpackages/science-library/pages/article/article'
+]
 
 function registeredPageRoutes(appConfig) {
   return appConfig.pages.concat(
@@ -86,6 +90,14 @@ test('integrated awareness pages share the exact three global root font classes'
     'pages/companion/companion',
     'pages/profile/profile'
   ]), [])
+})
+
+test('the exact two pending science library pages inherit all global font sizes before registration', () => {
+  assert.deepEqual(SCIENCE_LIBRARY_PAGE_ROUTES, [
+    'subpackages/science-library/pages/search/search',
+    'subpackages/science-library/pages/article/article'
+  ])
+  assert.deepEqual(fontCoverageFailures(MINIPROGRAM_ROOT, SCIENCE_LIBRARY_PAGE_ROUTES), [])
 })
 
 test('inline weight trend keeps the actual 3×2 font and width layout contract', () => {

@@ -75,6 +75,8 @@ const awarenessAndScienceFiles = [
   'miniprogram/subpackages/breast-awareness/pages/home/home.wxml',
   'miniprogram/subpackages/breast-awareness/pages/article/article.wxml',
   'miniprogram/subpackages/breast-awareness/pages/profile/profile.wxml',
+  'miniprogram/subpackages/science-library/pages/search/search.wxml',
+  'miniprogram/subpackages/science-library/pages/article/article.wxml',
   'miniprogram/subpackages/science-check-waiting/pages/article/article.wxml',
   'miniprogram/subpackages/science-diagnosis-understanding/pages/article/article.wxml',
   'miniprogram/subpackages/science-treatment-planning/pages/article/article.wxml',
@@ -203,7 +205,10 @@ test('treatment calendar icon controls remain specialized exceptions without the
 })
 
 test('awareness and science packages classify every native button', () => {
-  assertButtonsClassified(awarenessAndScienceFiles, new Set(['awareness__article']))
+  assertButtonsClassified(awarenessAndScienceFiles, new Set([
+    'awareness__article',
+    'science-library-search__result'
+  ]))
 })
 
 test('record center observation actions use a wrapping flow row', () => {

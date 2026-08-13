@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "科学资料库",
+  "navigationBarBackgroundColor": "#f8f3e9",
+  "navigationBarTextStyle": "black",
+  "usingComponents": {
+    "font-size-control": "/components/font-size-control/font-size-control"
+  }
+}

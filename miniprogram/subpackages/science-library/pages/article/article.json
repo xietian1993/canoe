@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "科学资料",
+  "navigationBarBackgroundColor": "#f8f3e9",
+  "navigationBarTextStyle": "black",
+  "usingComponents": {
+    "science-article-view": "/components/science-article-view/science-article-view",
+    "font-size-control": "/components/font-size-control/font-size-control"
+  }
+}
