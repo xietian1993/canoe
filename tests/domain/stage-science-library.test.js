@@ -16,8 +16,8 @@ const article = {
   description: '理解乳腺超声、乳腺 X 线与 MRI 的不同作用。',
   oneMinuteSummary: ['乳腺密度会影响部分影像的辨认。', '不同检查各有适用情境。', '检查组合需结合个人情况确认。'],
   sections: [
-    { sectionId: 'imaging-impact', heading: '为什么会影响影像', paragraphs: ['致密腺体会增加部分影像的辨认难度。'] },
-    { sectionId: 'combined-exams', heading: '怎样理解组合检查', paragraphs: ['不同检查不能简单互相替代。'] }
+    { sectionId: 'overview', heading: '为什么会影响影像', paragraphs: ['致密腺体会增加部分影像的辨认难度。'] },
+    { sectionId: 'care-team', heading: '怎样理解组合检查', paragraphs: ['不同检查不能简单互相替代。'] }
   ],
   questionsForCareTeam: ['我的乳腺密度属于哪一类？', '当前检查想解决什么问题？'],
   sourceRefs: ['nci-dense-breasts', 'nhc-breast-cancer-2022'],
@@ -49,4 +49,16 @@ test('strict validation rejects malformed shape and unknown stages', () => {
   assert.equal(validateScienceArticle({ ...article, oneMinuteSummary: ['too short'] }, { sources: SCIENCE_SOURCES }).ok, false)
   assert.equal(validateScienceArticle({ ...article, readingMinutes: 21 }, { sources: SCIENCE_SOURCES }).ok, false)
   assert.equal(validateScienceArticle({ ...article, extra: true }, { sources: SCIENCE_SOURCES }).ok, false)
+})
+
+test('strict validation rejects alternative safe stage section identities', () => {
+  const alternativeSections = {
+    ...article,
+    sections: [
+      { ...article.sections[0], sectionId: 'imaging-impact' },
+      { ...article.sections[1], sectionId: 'combined-exams' }
+    ]
+  }
+
+  assert.equal(validateScienceArticle(alternativeSections, { sources: SCIENCE_SOURCES }).ok, false)
 })
