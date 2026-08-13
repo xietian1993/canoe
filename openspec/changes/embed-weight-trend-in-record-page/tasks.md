@@ -1,8 +1,8 @@
 ## 1. Shared trend renderer
 
-- [ ] 1.1 Add failing renderer tests for segmented watercolor fills, leaf points, selected-date highlight, pixel-ratio sizing, and Canvas failures.
-- [ ] 1.2 Extract the wellness Canvas selector/surface and sleep/weight drawing functions into a focused wellness-subpackage renderer.
-- [ ] 1.3 Move the full trends page to the shared renderer and prove its existing 7/30-day behavior and fallback remain unchanged.
+- [x] 1.1 Add failing renderer tests for segmented watercolor fills, leaf points, selected-date highlight, pixel-ratio sizing, and Canvas failures.
+- [x] 1.2 Extract the wellness Canvas selector/surface and sleep/weight drawing functions into a focused wellness-subpackage renderer.
+- [x] 1.3 Move the full trends page to the shared renderer and prove its existing 7/30-day behavior and fallback remain unchanged.
 
 ## 2. Inline trend data and concurrency
 

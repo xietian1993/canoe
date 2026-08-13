@@ -4,10 +4,13 @@ const { createWellnessConsentGuard } = require('../../services/wellness-consent-
 const {
   buildLocalDateWindow,
   buildSleepTrend,
-  buildWeightTrend,
-  buildSleepBarGeometry,
-  buildWeightLineGeometry
+  buildWeightTrend
 } = require('../../domain/wellness-trend')
+const {
+  drawSleepTrendCanvas,
+  drawWeightTrendCanvas,
+  selectWellnessCanvas
+} = require('../../services/wellness-chart-canvas')
 
 const CHART_FAILURE_NOTICE = '图形暂时没有显示，下面的记录明细仍可查看。'
 const WINDOW_DAYS = new Set([7, 30])
@@ -84,59 +87,10 @@ function createWellnessTrendsController(options = {}) {
   }
 }
 
-function defaultSelectCanvas(canvasId) {
-  return new Promise((resolve, reject) => {
-    try {
-      if (typeof wx === 'undefined' || typeof wx.createSelectorQuery !== 'function') throw new Error('Canvas unavailable')
-      const query = wx.createSelectorQuery()
-      query.select(`#${canvasId}`).fields({ node: true, size: true }, (result) => {
-        result?.node ? resolve(result) : reject(new Error('Canvas unavailable'))
-      }).exec()
-    } catch (error) { reject(error) }
-  })
-}
-
-function drawSleepChart(context, geometry) {
-  context.clearRect(0, 0, geometry.width, geometry.height)
-  context.fillStyle = '#8fa184'
-  for (const bar of geometry.bars) context.fillRect(bar.x, bar.y, bar.width, bar.height)
-}
-
-function drawWeightChart(context, geometry) {
-  context.clearRect(0, 0, geometry.width, geometry.height)
-  context.strokeStyle = '#8879a4'
-  context.lineWidth = 2
-  for (const segment of geometry.lineSegments) {
-    context.beginPath()
-    context.moveTo(segment.from.x, segment.from.y)
-    context.lineTo(segment.to.x, segment.to.y)
-    context.stroke()
-  }
-  context.fillStyle = '#8879a4'
-  for (const point of geometry.points) {
-    context.beginPath()
-    context.arc(point.x, point.y, 3, 0, Math.PI * 2)
-    context.fill()
-  }
-}
-
-function drawCanvas(result, draw, geometry) {
-  const node = result.node
-  const context = node?.getContext?.('2d')
-  if (!context) throw new Error('Canvas unavailable')
-  const width = Number(result.width) || 300
-  const height = Number(result.height) || 160
-  const ratio = Number(result.pixelRatio) || 1
-  node.width = Math.round(width * ratio)
-  node.height = Math.round(height * ratio)
-  if (typeof context.scale === 'function') context.scale(ratio, ratio)
-  draw(context, geometry(width, height))
-}
-
 function createWellnessTrendsPageDefinition(options = {}) {
   const getWellness = typeof options.getWellnessRepository === 'function' ? options.getWellnessRepository : getWellnessRepository
   const now = typeof options.now === 'function' ? options.now : Date.now
-  const selectCanvas = typeof options.selectCanvas === 'function' ? options.selectCanvas : defaultSelectCanvas
+  const selectCanvas = typeof options.selectCanvas === 'function' ? options.selectCanvas : selectWellnessCanvas
   const requireConsent = createWellnessConsentGuard(options)
 
   function controller() { return createWellnessTrendsController({ wellnessRepository: getWellness(), now }) }
@@ -182,8 +136,8 @@ function createWellnessTrendsPageDefinition(options = {}) {
         const series = this._trendSeries
         if (!series) throw new Error('Trend data unavailable')
         const [sleepCanvas, weightCanvas] = await Promise.all([selectCanvas('sleepTrendCanvas'), selectCanvas('weightTrendCanvas')])
-        drawCanvas(sleepCanvas, drawSleepChart, (width, height) => buildSleepBarGeometry(series.sleep, width, height))
-        drawCanvas(weightCanvas, drawWeightChart, (width, height) => buildWeightLineGeometry(series.weight, width, height))
+        drawSleepTrendCanvas(sleepCanvas, series.sleep)
+        drawWeightTrendCanvas(weightCanvas, series.weight)
         this.setData({ chartNotice: '', canRetryCharts: false })
         return success(null)
       } catch {
