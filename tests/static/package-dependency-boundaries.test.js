@@ -29,6 +29,20 @@ function localRequires(filename) {
 }
 
 test('runtime JavaScript respects native Mini Program package dependency direction', () => {
+  const app = JSON.parse(fs.readFileSync(path.join(MINIPROGRAM_ROOT, 'app.json'), 'utf8'))
+  assert.deepEqual(app.subPackages.map((subpackage) => subpackage.root), [
+    'subpackages/science-check-waiting',
+    'subpackages/science-diagnosis-understanding',
+    'subpackages/science-treatment-planning',
+    'subpackages/science-preoperative-treatment',
+    'subpackages/science-surgery-recovery',
+    'subpackages/science-radio-chemo-adjuvant',
+    'subpackages/science-long-term-recovery',
+    'subpackages/science-follow-up-life',
+    'subpackages/breast-awareness',
+    'subpackages/science-library',
+    'subpackages/wellness'
+  ])
   const violations = []
 
   for (const filename of javascriptFiles(MINIPROGRAM_ROOT)) {

@@ -3,7 +3,7 @@ const { getScienceLibraryArticle } = require('../../content')
 const { getScienceLibrarySource } = require('../../content/sources')
 
 const ARTICLE_ROUTE = '/subpackages/science-library/pages/article/article'
-const SHARE_IMAGE = '/assets/companion/companion-neutral.png'
+const SHARE_IMAGE = '/assets/botanicals/corner-sage.png'
 const SAFE_ARTICLE_ID = /^[a-z][a-z0-9-]{2,63}$/
 const SAFE_SECTION_ID = /^[a-z][a-z0-9-]{2,63}$/
 const LIBRARY_STAGE = Object.freeze({ id: 'science-library', label: '科学资料库' })

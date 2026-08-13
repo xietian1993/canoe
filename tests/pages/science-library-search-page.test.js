@@ -237,11 +237,11 @@ test('search sharing uses a neutral library identity and never includes the quer
   assert.deepEqual(definition.onShareAppMessage.call(page), {
     title: '轻舟陪伴｜科学资料库',
     path: '/subpackages/science-library/pages/search/search',
-    imageUrl: '/assets/companion/companion-neutral.png'
+    imageUrl: '/assets/botanicals/corner-sage.png'
   })
   assert.deepEqual(definition.onShareTimeline.call(page), {
     title: '轻舟陪伴｜科学资料库',
     query: '',
-    imageUrl: '/assets/companion/companion-neutral.png'
+    imageUrl: '/assets/botanicals/corner-sage.png'
   })
 })

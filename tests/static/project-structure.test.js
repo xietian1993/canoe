@@ -18,8 +18,7 @@ test('native shell declares onboarding and valid miniprogramRoot', () => {
 
 test('science, awareness, and wellness subpackages keep their exact release order', () => {
   const app = JSON.parse(fs.readFileSync(path.join(__dirname, '../../miniprogram/app.json'), 'utf8'))
-  assert.equal(app.subPackages.length, 10)
-  assert.deepEqual(app.subPackages.slice(0, 8).map((pack) => pack.root), [
+  assert.deepEqual(app.subPackages.map((pack) => pack.root), [
     'subpackages/science-check-waiting',
     'subpackages/science-diagnosis-understanding',
     'subpackages/science-treatment-planning',
@@ -27,7 +26,10 @@ test('science, awareness, and wellness subpackages keep their exact release orde
     'subpackages/science-surgery-recovery',
     'subpackages/science-radio-chemo-adjuvant',
     'subpackages/science-long-term-recovery',
-    'subpackages/science-follow-up-life'
+    'subpackages/science-follow-up-life',
+    'subpackages/breast-awareness',
+    'subpackages/science-library',
+    'subpackages/wellness'
   ])
   for (const pack of app.subPackages.slice(0, 8)) {
     assert.deepEqual(pack.pages, ['pages/article/article'])
@@ -38,6 +40,10 @@ test('science, awareness, and wellness subpackages keep their exact release orde
     pages: ['pages/home/home', 'pages/article/article', 'pages/profile/profile']
   })
   assert.deepEqual(app.subPackages[9], {
+    root: 'subpackages/science-library',
+    pages: ['pages/search/search', 'pages/article/article']
+  })
+  assert.deepEqual(app.subPackages[10], {
     root: 'subpackages/wellness',
     pages: ['pages/record/record', 'pages/trends/trends', 'pages/reminders/reminders', 'pages/center/center']
   })

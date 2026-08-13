@@ -9,7 +9,7 @@ const {
 } = require('../../domain/science-search')
 
 const SEARCH_ROUTE = '/subpackages/science-library/pages/search/search'
-const SHARE_IMAGE = '/assets/companion/companion-neutral.png'
+const SHARE_IMAGE = '/assets/botanicals/corner-sage.png'
 const SHARE_TITLE = '轻舟陪伴｜科学资料库'
 const MAX_QUERY_LENGTH = 80
 const EXAMPLES = Object.freeze([

@@ -51,6 +51,7 @@ const EXPECTED_SUBPACKAGES = [
   { root: 'subpackages/science-long-term-recovery', pages: ['pages/article/article'] },
   { root: 'subpackages/science-follow-up-life', pages: ['pages/article/article'] },
   { root: 'subpackages/breast-awareness', pages: ['pages/home/home', 'pages/article/article', 'pages/profile/profile'] },
+  { root: 'subpackages/science-library', pages: ['pages/search/search', 'pages/article/article'] },
   {
     root: 'subpackages/wellness',
     pages: ['pages/record/record', 'pages/trends/trends', 'pages/reminders/reminders', 'pages/center/center']
@@ -870,8 +871,25 @@ function verifyPrototypeIntegrity(rootDir, prototypeManifest = ACCEPTED_PROTOTYP
 function verifyPackageSize(rootDir) {
   const miniprogramDir = path.join(rootDir, 'miniprogram')
   const errors = []
-  const files = listFiles(miniprogramDir, errors, 'mini-program package')
   const appConfig = readJson(path.join(miniprogramDir, 'app.json'), errors)
+  let ignoreUploadUnusedFiles = false
+  try {
+    const projectConfig = JSON.parse(fs.readFileSync(path.join(rootDir, 'project.config.json'), 'utf8'))
+    ignoreUploadUnusedFiles = projectConfig && projectConfig.setting && projectConfig.setting.ignoreUploadUnusedFiles === true
+  } catch (error) {}
+  const registeredMainPageDirectories = new Set(
+    (appConfig && Array.isArray(appConfig.pages) ? appConfig.pages : [])
+      .filter((page) => typeof page === 'string' && page.startsWith('pages/'))
+      .map((page) => path.posix.dirname(page))
+  )
+  const files = listFiles(miniprogramDir, errors, 'mini-program package').filter((filePath) => {
+    if (!ignoreUploadUnusedFiles) return true
+    const relative = path.relative(miniprogramDir, filePath).split(path.sep).join('/')
+    if (!relative.startsWith('pages/')) return true
+    const segments = relative.split('/')
+    if (segments.length < 3) return true
+    return registeredMainPageDirectories.has(segments.slice(0, 2).join('/'))
+  })
   const subpackageRoots = (appConfig && Array.isArray(appConfig.subPackages) ? appConfig.subPackages : [])
     .map((subpackage) => subpackage && subpackage.root)
     .filter((root) => typeof root === 'string' && root.length > 0)
@@ -1028,7 +1046,11 @@ function scanMiniProgram(rootDir, options = {}) {
     totalPackageBytes: packageResult.totalBytes,
     scienceStages: scienceResult.stageCount,
     scienceArticles: scienceResult.articleCount,
-    scienceSources: scienceResult.sourceCount
+    scienceSources: scienceResult.sourceCount,
+    scienceArticlesExisting: scienceResult.existingArticleCount,
+    scienceArticlesNew: scienceResult.newArticleCount,
+    scienceSearchDocuments: scienceResult.searchDocumentCount,
+    scienceSearchSections: scienceResult.searchSectionCount
   }
 }
 
@@ -1037,25 +1059,67 @@ function verifyScienceLibrary(rootDir) {
   let stageCount = 0
   let articleCount = 0
   let sourceCount = 0
+  let existingArticleCount = 0
+  let newArticleCount = 0
+  let searchDocumentCount = 0
+  let searchSectionCount = 0
+  let sourceSectionCount = 0
   try {
     const indexPath = path.join(rootDir, 'miniprogram/content/science/index.js')
     const sourcesPath = path.join(rootDir, 'miniprogram/content/science/science-sources.js')
+    const awarenessPath = path.join(rootDir, 'miniprogram/subpackages/breast-awareness/content.js')
+    const libraryPath = path.join(rootDir, 'miniprogram/subpackages/science-library/content/index.js')
+    const searchIndexPath = path.join(rootDir, 'miniprogram/subpackages/science-library/generated/search-index.js')
     const library = require(indexPath)
     const { SCIENCE_SOURCES } = require(sourcesPath)
+    const { getAwarenessArticles } = require(awarenessPath)
+    const { getScienceLibraryArticles } = require(libraryPath)
+    const { SEARCH_INDEX } = require(searchIndexPath)
     stageCount = library.STAGE_SCIENCE_PACKS.length
     const articles = library.STAGE_SCIENCE_PACKS.flatMap((pack) => pack.articles)
+    const awarenessArticles = getAwarenessArticles()
+    const newArticles = getScienceLibraryArticles()
     articleCount = articles.length
     sourceCount = Object.keys(SCIENCE_SOURCES).length
+    existingArticleCount = articles.length + awarenessArticles.length
+    newArticleCount = newArticles.length
+    searchDocumentCount = Array.isArray(SEARCH_INDEX) ? SEARCH_INDEX.length : 0
+    const sourceArticles = [...articles, ...awarenessArticles, ...newArticles]
+    sourceSectionCount = sourceArticles.reduce((count, article) => (
+      count + (Array.isArray(article && article.sections) ? article.sections.length : 0)
+    ), 0)
+    searchSectionCount = Array.isArray(SEARCH_INDEX)
+      ? SEARCH_INDEX.reduce((count, document) => (
+          count + (Array.isArray(document && document.sections) ? document.sections.length : 0)
+        ), 0)
+      : 0
     if (stageCount !== 8) errors.push(`Science library must contain exactly 8 stage packs: ${stageCount}`)
     if (articleCount !== 61) errors.push(`Science library must contain exactly 61 articles: ${articleCount}`)
     if (new Set(articles.map((article) => article.articleId)).size !== 61) errors.push('Science article IDs must be unique')
     if (sourceCount !== 30) errors.push(`Science source registry must contain exactly 30 sources: ${sourceCount}`)
     if (Object.values(SCIENCE_SOURCES).some((source) => !/^https:\/\//.test(source.url))) errors.push('Science source URLs must all use HTTPS')
     if (articles.some((article) => article.reviewStatus !== 'published')) errors.push('Runtime science packs must expose published articles only')
+    if (existingArticleCount !== 77) errors.push(`Existing public science inventory must contain exactly 77 articles: ${existingArticleCount}`)
+    if (newArticleCount !== 13) errors.push(`New science library must contain exactly 13 articles: ${newArticleCount}`)
+    if (searchDocumentCount !== 90) errors.push(`Generated science search index must contain exactly 90 documents: ${searchDocumentCount}`)
+    if (searchSectionCount !== sourceSectionCount) {
+      errors.push(`Generated science search sections must match source authority: ${searchSectionCount} !== ${sourceSectionCount}`)
+    }
   } catch (error) {
     errors.push(`Unable to verify science library: ${error.message}`)
   }
-  return { ok: errors.length === 0, errors, stageCount, articleCount, sourceCount }
+  return {
+    ok: errors.length === 0,
+    errors,
+    stageCount,
+    articleCount,
+    sourceCount,
+    existingArticleCount,
+    newArticleCount,
+    searchDocumentCount,
+    searchSectionCount,
+    sourceSectionCount
+  }
 }
 
 function verifyJourneyPages(rootDir) {
@@ -1327,6 +1391,10 @@ if (require.main === module) {
   console.log(`science_stages=${result.scienceStages}`)
   console.log(`science_articles=${result.scienceArticles}`)
   console.log(`science_sources=${result.scienceSources}`)
+  console.log(`science_articles_existing=${result.scienceArticlesExisting}`)
+  console.log(`science_articles_new=${result.scienceArticlesNew}`)
+  console.log(`science_search_documents=${result.scienceSearchDocuments}`)
+  console.log(`science_search_sections=${result.scienceSearchSections}`)
   console.log(`prototype_assets=${result.prototypeAssets.length}`)
   for (const asset of result.assets) {
     console.log(`asset=${asset.file} bytes=${asset.bytes} dimensions=${asset.width}x${asset.height}`)

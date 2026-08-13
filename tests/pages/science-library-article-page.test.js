@@ -78,11 +78,11 @@ test('article sharing includes only a validated public articleId', () => {
 
   assert.equal(friend.title, ready.data.article.title)
   assert.equal(friend.path, '/subpackages/science-library/pages/article/article?articleId=her2-ihc-ish-results')
-  assert.equal(friend.imageUrl, '/assets/companion/companion-neutral.png')
+  assert.equal(friend.imageUrl, '/assets/botanicals/corner-sage.png')
   assert.deepEqual(timeline, {
     title: ready.data.article.title,
     query: 'articleId=her2-ihc-ish-results',
-    imageUrl: '/assets/companion/companion-neutral.png'
+    imageUrl: '/assets/botanicals/corner-sage.png'
   })
   assert.doesNotMatch(JSON.stringify({ friend, timeline }), /sectionId|testing-path/)
 
@@ -90,6 +90,6 @@ test('article sharing includes only a validated public articleId', () => {
   assert.deepEqual(definition.onShareTimeline.call(invalid), {
     title: '轻舟陪伴｜乳腺健康科普',
     query: '',
-    imageUrl: '/assets/companion/companion-neutral.png'
+    imageUrl: '/assets/botanicals/corner-sage.png'
   })
 })
