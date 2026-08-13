@@ -6,6 +6,7 @@
     "build:companion": "node scripts/build-companion-page.js",
     "build:journey": "node scripts/build-journey-page.js",
     "build:record": "node scripts/build-treatment-record-page.js",
+    "build:science-search": "node scripts/build-science-search-index.js",
     "test": "node --test",
     "verify": "node scripts/verify-miniprogram.js"
   },
