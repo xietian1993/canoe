@@ -10,7 +10,8 @@ const {
   validateScienceLibraryArticle
 } = require('../../miniprogram/subpackages/science-library/content/article-schema')
 const {
-  SCIENCE_LIBRARY_SOURCES
+  SCIENCE_LIBRARY_SOURCES,
+  getScienceLibrarySource
 } = require('../../miniprogram/subpackages/science-library/content/sources')
 
 const EXPECTED_ARTICLES = [
@@ -161,6 +162,46 @@ test('article creation rejects unknown public and nested fields', () => {
     }, { sources: SCIENCE_LIBRARY_SOURCES }),
     /unknown field/i
   )
+})
+
+test('source validation and lookup reject inherited object keys', () => {
+  const article = getScienceLibraryArticles()[0]
+
+  for (const sourceId of ['constructor', 'toString', '__proto__']) {
+    const result = validateScienceLibraryArticle(
+      { ...article, sourceRefs: [sourceId] },
+      { sources: SCIENCE_LIBRARY_SOURCES }
+    )
+    assert.equal(result.ok, false, `${sourceId} must not resolve through Object.prototype`)
+    assert.match(result.errors.join('\n'), /unknown source/)
+    assert.equal(getScienceLibrarySource(sourceId), null)
+  }
+})
+
+test('article validation returns structured errors for malformed section and paragraph shapes', () => {
+  const article = getScienceLibraryArticles()[0]
+  const malformedSections = [
+    [null, article.sections[1]],
+    [42, article.sections[1]],
+    [{ ...article.sections[0], sectionId: Symbol('unsafe') }, article.sections[1]],
+    [{ ...article.sections[0], paragraphs: null }, article.sections[1]],
+    [{ ...article.sections[0], paragraphs: {} }, article.sections[1]],
+    [{ ...article.sections[0], paragraphs: [null] }, article.sections[1]],
+    [{ ...article.sections[0], paragraphs: [Symbol('unsafe')] }, article.sections[1]]
+  ]
+
+  for (const sections of malformedSections) {
+    let result
+    assert.doesNotThrow(() => {
+      result = validateScienceLibraryArticle(
+        { ...article, sections },
+        { sources: SCIENCE_LIBRARY_SOURCES }
+      )
+    })
+    assert.equal(result.ok, false)
+    assert.ok(result.errors.length > 0)
+    assert.equal(result.errors.every((error) => typeof error === 'string' && error.length > 0), true)
+  }
 })
 
 test('article readers return deeply immutable defensive copies', () => {

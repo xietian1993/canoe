@@ -28,7 +28,9 @@ const SCIENCE_LIBRARY_SOURCES = Object.freeze(Object.fromEntries(SOURCE_DEFINITI
 })))
 
 function getScienceLibrarySource(sourceId) {
-  const source = typeof sourceId === 'string' ? SCIENCE_LIBRARY_SOURCES[sourceId] : null
+  const source = typeof sourceId === 'string' && Object.prototype.hasOwnProperty.call(SCIENCE_LIBRARY_SOURCES, sourceId)
+    ? SCIENCE_LIBRARY_SOURCES[sourceId]
+    : null
   return source ? Object.freeze({ ...source }) : null
 }
 

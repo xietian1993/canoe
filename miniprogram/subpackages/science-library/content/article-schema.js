@@ -60,9 +60,9 @@ function validateScienceLibraryArticle(article, options = {}) {
 
   hasExactFields(article, ARTICLE_FIELDS, 'article', errors)
   if (article.schemaVersion !== 1) errors.push('article.schemaVersion must be 1')
-  if (!SAFE_ID.test(article.articleId || '')) errors.push('article.articleId is invalid')
+  if (typeof article.articleId !== 'string' || !SAFE_ID.test(article.articleId)) errors.push('article.articleId is invalid')
   if (!isNonEmptyText(article.title)) errors.push('article.title must be non-empty text')
-  if (!SAFE_ID.test(article.topicId || '')) errors.push('article.topicId is invalid')
+  if (typeof article.topicId !== 'string' || !SAFE_ID.test(article.topicId)) errors.push('article.topicId is invalid')
   if (article.stageId !== null) errors.push('article.stageId must be null')
   if (!isNonEmptyText(article.description)) errors.push('article.description must be non-empty text')
   validateTextList(article.oneMinuteSummary, 'article.oneMinuteSummary', errors, { min: 2, max: 4 })
@@ -72,7 +72,9 @@ function validateScienceLibraryArticle(article, options = {}) {
   if (Array.isArray(article.sourceRefs)) {
     if (new Set(article.sourceRefs).size !== article.sourceRefs.length) errors.push('article.sourceRefs must be unique')
     for (const sourceId of article.sourceRefs) {
-      if (!sources[sourceId]) errors.push(`article.sourceRefs contains unknown source: ${sourceId}`)
+      if (!Object.prototype.hasOwnProperty.call(sources, sourceId)) {
+        errors.push(`article.sourceRefs contains unknown source: ${String(sourceId)}`)
+      }
     }
   }
 
@@ -83,15 +85,20 @@ function validateScienceLibraryArticle(article, options = {}) {
     article.sections.forEach((section, index) => {
       const path = `article.sections[${index}]`
       hasExactFields(section, SECTION_FIELDS, path, errors)
-      if (!SAFE_ID.test(section && section.sectionId ? section.sectionId : '')) errors.push(`${path}.sectionId is invalid`)
+      const sectionId = section && typeof section === 'object' ? section.sectionId : null
+      if (typeof sectionId !== 'string' || !SAFE_ID.test(sectionId)) errors.push(`${path}.sectionId is invalid`)
       if (!isNonEmptyText(section && section.heading)) errors.push(`${path}.heading must be non-empty text`)
       validateTextList(section && section.paragraphs, `${path}.paragraphs`, errors, { min: 1 })
-      if (section && section.sectionId) sectionIds.push(section.sectionId)
+      if (typeof sectionId === 'string') sectionIds.push(sectionId)
     })
     if (new Set(sectionIds).size !== sectionIds.length) errors.push('article.sections sectionId values must be unique')
 
     const bodyLength = article.sections
-      .flatMap((section) => Array.isArray(section.paragraphs) ? section.paragraphs : [])
+      .flatMap((section) => (
+        section && typeof section === 'object' && Array.isArray(section.paragraphs)
+          ? section.paragraphs.filter((paragraph) => typeof paragraph === 'string')
+          : []
+      ))
       .join('')
       .length
     if (bodyLength < 400 || bodyLength > 1200) errors.push('article body length must be 400-1200 characters')
