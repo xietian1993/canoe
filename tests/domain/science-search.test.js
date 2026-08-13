@@ -86,12 +86,12 @@ test('literal reviewed questions rank the intended article section first', () =>
 test('short queries find longer reviewed public fields across all article families', () => {
   const cases = [
     ['病理报告', 'stage-science', 'pathology-report-first-look', 'overview'],
-    ['筛查', 'breast-awareness', 'screening-and-symptoms', 'local-screening-context'],
+    ['筛查', 'breast-awareness', 'screening-and-symptoms', 'screening-or-symptoms'],
     ['手术', 'stage-science', 'preparing-for-surgery', 'overview'],
     ['放疗', 'stage-science', 'radiation-types-and-fractions', 'overview'],
     ['化疗', 'stage-science', 'chemotherapy-drug-groups', 'overview'],
     ['内分泌治疗', 'science-library', 'er-pr-positive-basics', 'treatment-conversation'],
-    ['营养', 'stage-science', 'recovery-is-not-linear', 'overview'],
+    ['营养', 'stage-science', 'balanced-diet-and-supplements', 'overview'],
     ['活检', 'stage-science', 'sentinel-vs-axillary', 'overview'],
     ['穿刺或取样', 'breast-awareness', 'cysts-and-common-wording', 'sampling-context'],
     ['检测路径', 'science-library', 'her2-ihc-ish-results', 'testing-path'],
@@ -153,6 +153,68 @@ test('a longest reviewed term keeps its explicit section ahead of an incidental 
 
   const first = searchScienceIndex([collision], '中性粒细胞', { limit: 1 })[0]
   assert.equal(first.sectionId, 'reviewed-target')
+})
+
+test('fixed score stays ahead of a reviewed-term flag across documents', () => {
+  const termMatch = document({
+    documentId: 'stage-science-term-match',
+    articleId: 'term-match',
+    title: '其他标题',
+    sections: [
+      { sectionId: 'reviewed-target', title: '其他小节', summary: '公开摘要', terms: ['needle'] }
+    ],
+    route: '/subpackages/science-check-waiting/pages/article/article?articleId=term-match'
+  })
+  const titleMatch = document({
+    documentId: 'stage-science-title-match',
+    articleId: 'title-match',
+    title: 'needle 指南',
+    route: '/subpackages/science-check-waiting/pages/article/article?articleId=title-match'
+  })
+
+  const results = searchScienceIndex([termMatch, titleMatch], 'needle')
+  assert.deepEqual(results.map((result) => [result.documentId, result.score]), [
+    ['stage-science-title-match', SCORE.title],
+    ['stage-science-term-match', SCORE.term]
+  ])
+})
+
+test('reviewed candidate text uses its projection bound while raw queries remain limited to 80 code points', () => {
+  const summaryAtBound = `${'甲'.repeat(178)}医生`
+  const summaryOverBound = `${'甲'.repeat(179)}医生`
+  assert.equal(Array.from(summaryAtBound).length, 180)
+  assert.equal(Array.from(summaryOverBound).length, 181)
+
+  const withSummary = (summary) => document({
+    title: '医生指南',
+    sections: [
+      { sectionId: 'first', title: '第一节', summary: '公开摘要', terms: [] },
+      { sectionId: 'candidate', title: '第二节', summary, terms: [] }
+    ]
+  })
+
+  const bounded = searchScienceIndex([withSummary(summaryAtBound)], '医生', { limit: 1 })[0]
+  assert.equal(bounded.sectionId, 'candidate')
+  assert.equal(bounded.score, SCORE.title + SCORE.summary)
+
+  for (const invalidCandidate of [summaryOverBound, `医生\uD800`]) {
+    const result = searchScienceIndex([withSummary(invalidCandidate)], '医生', { limit: 1 })[0]
+    assert.equal(result.sectionId, 'first')
+    assert.equal(result.score, SCORE.title)
+  }
+
+  assert.equal(normalizeScienceQuery('医'.repeat(80)), '医'.repeat(80))
+  assert.equal(normalizeScienceQuery('医'.repeat(81)), null)
+})
+
+test('real long summaries can contribute only after a reliable public-field match', () => {
+  const riskResult = searchScienceIndex(SEARCH_INDEX, '医生', { limit: 50 })
+    .find((result) => result.articleId === 'risk-factors-not-causes')
+
+  assert.ok(riskResult)
+  assert.equal(riskResult.sectionId, 'care-team')
+  assert.equal(riskResult.score, SCORE.commonQuestion + SCORE.summary)
+  assert.deepEqual(searchScienceIndex(SEARCH_INDEX, '归因清单'), [])
 })
 
 test('uses only the fixed integer field weights and excludes summary-only coincidences', () => {
@@ -315,32 +377,26 @@ test('reviewed concepts are deeply immutable and have explicit safe targets', ()
   }
 })
 
-test('every reviewed concept term ranks one of its explicit targets first without reverse-substring drift', () => {
+test('every reviewed concept term includes its explicit target without reverse-substring drift', () => {
   for (const concept of SEARCH_CONCEPTS) {
     for (const term of concept.terms) {
       const results = searchScienceIndex(SEARCH_INDEX, term, { limit: 50 })
       const first = results[0]
       assert.ok(first, `${concept.conceptId}/${term} must have a result`)
-      if (concept.targets.length === 1) {
-        assert.deepEqual(
-          [first.articleId, first.sectionId],
-          [concept.targets[0].articleId, concept.targets[0].sectionId],
-          `${concept.conceptId}/${term} must rank its explicit target first`
+      for (const target of concept.targets) {
+        assert.ok(
+          results.some((result) => result.articleId === target.articleId && result.sectionId === target.sectionId),
+          `${concept.conceptId}/${term} must include ${target.articleId}/${target.sectionId}`
         )
-      } else {
-        for (const target of concept.targets) {
-          assert.ok(
-            results.some((result) => result.articleId === target.articleId && result.sectionId === target.sectionId),
-            `${concept.conceptId}/${term} must include ${target.articleId}/${target.sectionId}`
-          )
-        }
       }
     }
   }
   assert.equal(searchScienceIndex(SEARCH_INDEX, '三阴')[0].sectionId, 'what-triple-negative-means')
   assert.equal(searchScienceIndex(SEARCH_INDEX, '胸口的港')[0].sectionId, 'placement-and-use')
   assert.equal(searchScienceIndex(SEARCH_INDEX, 'ER 阴性 PR 阴性 HER2 阴性')[0].articleId, 'triple-negative-common-questions')
-  assert.equal(searchScienceIndex(SEARCH_INDEX, '中性粒细胞')[0].articleId, 'pre-treatment-blood-tests')
+  assert.ok(searchScienceIndex(SEARCH_INDEX, '中性粒细胞').some((result) => (
+    result.articleId === 'pre-treatment-blood-tests' && result.sectionId === 'why-these-tests'
+  )))
 })
 
 test('malformed indexes and options fail closed without prototype-chain lookup', () => {

@@ -30,6 +30,8 @@ const DOCUMENT_KEYS = Object.freeze([
   'sections', 'route'
 ])
 const SECTION_KEYS = Object.freeze(['sectionId', 'title', 'summary', 'terms'])
+const MAX_QUERY_CODE_POINTS = 80
+const MAX_INDEXED_TEXT_CODE_POINTS = 180
 const TOPIC_BY_ID = new Map(TOPICS.map((topic, index) => [topic.topicId, { ...topic, index }]))
 const STAGE_TOPIC = new Map([
   ['check-waiting', 'testing-imaging'],
@@ -99,7 +101,7 @@ function uniqueTexts(values) {
   const output = []
   for (const value of Array.isArray(values) ? values : []) {
     if (!isText(value)) continue
-    const normalized = normalizeScienceQuery(value)
+    const normalized = normalizeIndexedCandidate(value)
     if (!normalized || seen.has(normalized)) continue
     seen.add(normalized)
     output.push(value.trim())
@@ -107,7 +109,7 @@ function uniqueTexts(values) {
   return output
 }
 
-function isValidRawQuery(value) {
+function isValidRawText(value, maximum) {
   let codePoints = 0
   for (let index = 0; index < value.length; index += 1) {
     const codeUnit = value.charCodeAt(index)
@@ -119,18 +121,26 @@ function isValidRawQuery(value) {
       return false
     }
     codePoints += 1
-    if (codePoints > 80) return false
+    if (codePoints > maximum) return false
   }
   return true
 }
 
-function normalizeScienceQuery(value) {
-  if (typeof value !== 'string' || !isValidRawQuery(value)) return null
+function normalizeSearchText(value, maximum) {
+  if (typeof value !== 'string' || !isValidRawText(value, maximum)) return null
   let normalized = value.normalize('NFKC').toLocaleLowerCase('en-US')
   normalized = normalized.replace(/([\p{L}\p{N}])[-‐‑‒–—―]+(?=[\p{L}\p{N}])/gu, '$1')
   normalized = normalized.replace(/[^\p{L}\p{N}+]+/gu, ' ').trim().replace(/\s+/g, ' ')
-  if (!/[\p{L}\p{N}]/u.test(normalized) || Array.from(normalized).length > 80) return null
+  if (!/[\p{L}\p{N}]/u.test(normalized) || Array.from(normalized).length > maximum) return null
   return normalized
+}
+
+function normalizeScienceQuery(value) {
+  return normalizeSearchText(value, MAX_QUERY_CODE_POINTS)
+}
+
+function normalizeIndexedCandidate(value) {
+  return normalizeSearchText(value, MAX_INDEXED_TEXT_CODE_POINTS)
 }
 
 function routeFor(sourceKind, articleId, stageId) {
@@ -350,12 +360,12 @@ function containsWithEnglishBoundary(haystack, needle) {
 }
 
 function matchesPublicField(query, candidate) {
-  const normalizedCandidate = normalizeScienceQuery(candidate)
+  const normalizedCandidate = normalizeIndexedCandidate(candidate)
   return normalizedCandidate ? containsWithEnglishBoundary(normalizedCandidate, query) : false
 }
 
 function matchesReviewedTerm(query, candidate) {
-  const normalized = normalizeScienceQuery(candidate)
+  const normalized = normalizeIndexedCandidate(candidate)
   return normalized ? containsWithEnglishBoundary(query, normalized) : false
 }
 
@@ -374,7 +384,7 @@ function searchScienceIndex(index, query, options = {}) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) return []
     const matchedTermLengths = documents.flatMap((document) => document.sections.flatMap((section) => section.terms
       .filter((term) => matchesReviewedTerm(normalized, term))
-      .map((term) => Array.from(normalizeScienceQuery(term)).length)))
+      .map((term) => Array.from(normalizeIndexedCandidate(term)).length)))
     const longestTermLength = matchedTermLengths.length ? Math.max(...matchedTermLengths) : 0
 
     const results = []
@@ -391,7 +401,7 @@ function searchScienceIndex(index, query, options = {}) {
       document.sections.forEach((section, sectionOrder) => {
         const sectionTitleMatches = matchesPublicField(normalized, section.title) ? 1 : 0
         const termMatches = longestTermLength > 0 && section.terms.some((term) => {
-          const normalizedTerm = normalizeScienceQuery(term)
+          const normalizedTerm = normalizeIndexedCandidate(term)
           return matchesReviewedTerm(normalized, term) && Array.from(normalizedTerm).length === longestTermLength
         }) ? 1 : 0
         const summaryMatches = matchesPublicField(normalized, section.summary) ? 1 : 0
@@ -417,7 +427,6 @@ function searchScienceIndex(index, query, options = {}) {
         summary: best.section.summary,
         route: document.route,
         score: best.score,
-        _termMatches: best.termMatches,
         _topicOrder: topic.index,
         _articleOrder: articleOrder,
         _sectionOrder: best.sectionOrder
@@ -425,7 +434,6 @@ function searchScienceIndex(index, query, options = {}) {
     })
 
     results.sort((left, right) => (
-      right._termMatches - left._termMatches ||
       right.score - left.score ||
       left._topicOrder - right._topicOrder ||
       left._articleOrder - right._articleOrder ||
@@ -433,7 +441,7 @@ function searchScienceIndex(index, query, options = {}) {
       (left.documentId < right.documentId ? -1 : left.documentId > right.documentId ? 1 : 0)
     ))
     return results.slice(0, limit).map((result) => {
-      const { _termMatches, _topicOrder, _articleOrder, _sectionOrder, ...copy } = result
+      const { _topicOrder, _articleOrder, _sectionOrder, ...copy } = result
       return copy
     })
   } catch {
