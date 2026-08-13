@@ -2,8 +2,6 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const { FONT_SIZE_LEVELS, fontSizeClassFor } = require('../../miniprogram/services/font-size-preference')
-
 const ROOT = path.resolve(__dirname, '../..')
 const MINI = path.join(ROOT, 'miniprogram')
 const APP_STYLES = fs.readFileSync(path.join(MINI, 'app.wxss'), 'utf8')
@@ -72,36 +70,141 @@ test('article markup delegates reading to the stable shared article view', () =>
   assert.doesNotMatch(wxml, /wx:for="\{\{article\.sections\}\}"/)
 })
 
-function assertResponsiveContract(root, rootClass, fontLevel, viewport) {
-  const js = read(root, 'js')
-  const wxml = read(root, 'wxml')
-  const wxss = read(root, 'wxss')
-  assert.match(js, /withFontSizePreference/)
-  assert.match(wxml, new RegExp(`<view\\s+class="${rootClass} \\{\\{fontSizeClass\\}\\}"`))
-  if (fontLevel !== 'standard') {
-    assert.match(APP_STYLES, new RegExp(`\\.${fontSizeClassFor(fontLevel)}\\s*\\{`))
+function escaped(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function ruleBody(styles, selector) {
+  return styles.match(new RegExp(`${escaped(selector)}\\s*\\{([^}]*)\\}`, 's'))?.[1] || ''
+}
+
+function mediaBody(styles) {
+  const start = styles.search(/@media\s*\(max-width\s*:\s*500px\)\s*\{/)
+  return start < 0 ? '' : styles.slice(start)
+}
+
+function assertDeclarations(body, declarations, label) {
+  for (const [property, value] of declarations) {
+    assert.match(body, new RegExp(`${escaped(property)}\\s*:\\s*${escaped(value)}`), `${label}: ${property}`)
   }
+}
+
+function assertFontTokens(selector, declarations, label) {
+  assertDeclarations(ruleBody(APP_STYLES, selector), declarations, label)
+}
+
+function assertSearchFlowContract() {
+  const wxml = read(SEARCH_ROOT, 'wxml')
+  const wxss = read(SEARCH_ROOT, 'wxss')
+  const result = ruleBody(wxss, '.science-library-search__result')
+  const buttonGroup = wxss.match(/\.science-library-search__submit[^\{]*\{([^}]*)\}/s)?.[1] || ''
+  const tagGroup = wxss.match(/\.science-library-search__tag[^\{]*\{([^}]*)\}/s)?.[1] || ''
+
+  assert.match(read(SEARCH_ROOT, 'js'), /withFontSizePreference/)
+  assert.match(wxml, /<view\s+class="science-library-search \{\{fontSizeClass\}\}"/)
   assert.doesNotMatch(wxml, /\bscroll-x=/)
   assert.doesNotMatch(wxss, /overflow-x\s*:\s*(?:auto|scroll)/)
   assert.doesNotMatch(wxss, /white-space\s*:\s*nowrap/)
-  assert.match(wxss, new RegExp(`\\.${rootClass}\\s*\\{[^}]*box-sizing\\s*:\\s*border-box[^}]*overflow-x\\s*:\\s*hidden`, 's'))
-  assert.match(wxss, /min-height\s*:\s*(?:88rpx|var\(--touch-target\))/)
-  if (viewport === 'narrow') assert.match(wxss, /@media\s*\(max-width\s*:\s*500px\)/)
+  assertDeclarations(ruleBody(wxss, '.science-library-search'), [
+    ['box-sizing', 'border-box'], ['overflow-x', 'hidden']
+  ], 'root flow')
+  assert.match(wxss, /\.science-library-search__[^\{]*\.science-library-search__result[^\{]*\{[^}]*min-width\s*:\s*0/s)
+  assertDeclarations(result, [
+    ['display', 'block'],
+    ['box-sizing', 'border-box'],
+    ['width', '100%'],
+    ['height', 'auto'],
+    ['min-height', '88rpx'],
+    ['white-space', 'normal'],
+    ['overflow-wrap', 'anywhere']
+  ], 'result card flow')
+  assertDeclarations(ruleBody(wxss, '.science-library-search__search-row'), [
+    ['display', 'flex'], ['flex-wrap', 'wrap']
+  ], 'search action row')
+  assert.match(wxss, /\.science-library-search__examples,\s*\.science-library-search__topics\s*\{[^}]*display\s*:\s*flex[^}]*flex-wrap\s*:\s*wrap/s)
+  assert.match(wxss, /\.science-library-search__result-meta\s*\{[^}]*display\s*:\s*flex[^}]*flex-wrap\s*:\s*wrap/s)
+  assertDeclarations(buttonGroup, [
+    ['min-height', '88rpx'], ['white-space', 'normal'], ['overflow-wrap', 'anywhere']
+  ], 'search buttons wrap')
+  assertDeclarations(tagGroup, [
+    ['max-width', '100%'], ['white-space', 'normal'], ['overflow-wrap', 'anywhere']
+  ], 'result tags wrap')
 }
 
-for (const fontLevel of FONT_SIZE_LEVELS) {
-  for (const viewport of ['regular', 'narrow']) {
-    test(`science library search supports ${fontLevel} text on a ${viewport} viewport`, () => {
-      assertResponsiveContract(SEARCH_ROOT, 'science-library-search', fontLevel, viewport)
-      const wxss = read(SEARCH_ROOT, 'wxss')
-      assert.match(wxss, /\.science-library-search__topics\s*\{[^}]*flex-wrap\s*:\s*wrap/s)
-      assert.match(wxss, /\.science-library-search__result\s*\{[^}]*min-height\s*:\s*(?:88rpx|var\(--touch-target\))[^}]*white-space\s*:\s*normal[^}]*overflow-wrap\s*:\s*anywhere/s)
-      const resultRule = wxss.match(/\.science-library-search__result\s*\{([^}]*)\}/s)?.[1] || ''
-      assert.doesNotMatch(resultRule, /(?:^|;)\s*height\s*:/)
-    })
-
-    test(`science library article supports ${fontLevel} text on a ${viewport} viewport`, () => {
-      assertResponsiveContract(ARTICLE_ROOT, 'science-library-article', fontLevel, viewport)
-    })
-  }
+function assertNarrowSearchContract() {
+  const narrow = mediaBody(read(SEARCH_ROOT, 'wxss'))
+  assert.notEqual(narrow, '', 'narrow media block exists')
+  assert.match(narrow, /\.science-library-search__search-row\s*\{[^}]*flex-direction\s*:\s*column/s)
+  assert.match(narrow, /\.science-library-search__results,\s*\.science-library-search__result\s*\{[^}]*width\s*:\s*100%/s)
+  assert.match(narrow, /\.science-library-search__examples,\s*\.science-library-search__topics\s*\{[^}]*flex-direction\s*:\s*column/s)
+  assert.match(narrow, /\.science-library-search__submit,\s*\.science-library-search__example,\s*\.science-library-search__topic\s*\{[^}]*width\s*:\s*100%[^}]*flex-basis\s*:\s*100%/s)
+  assert.match(narrow, /\.science-library-search__result-meta\s*\{[^}]*align-items\s*:\s*flex-start/s)
 }
+
+function assertArticleStaticContract() {
+  const js = read(ARTICLE_ROOT, 'js')
+  const wxml = read(ARTICLE_ROOT, 'wxml')
+  const wxss = read(ARTICLE_ROOT, 'wxss')
+  assert.match(js, /withFontSizePreference/)
+  assert.match(wxml, /<view\s+class="science-library-article \{\{fontSizeClass\}\}"/)
+  assert.doesNotMatch(wxml, /\bscroll-x=/)
+  assert.doesNotMatch(wxss, /overflow-x\s*:\s*(?:auto|scroll)/)
+  assert.doesNotMatch(wxss, /white-space\s*:\s*nowrap/)
+  assertDeclarations(ruleBody(wxss, '.science-library-article'), [
+    ['box-sizing', 'border-box'], ['overflow-x', 'hidden']
+  ], 'article root flow')
+  assert.match(wxss, /\.science-library-article__[^\{]*\.science-article-view\s*\{[^}]*min-width\s*:\s*0/s)
+  assert.match(mediaBody(wxss), /\.science-library-article\s*\{[^}]*padding-right\s*:\s*24rpx[^}]*padding-left\s*:\s*24rpx/s)
+}
+
+test('science library search supports standard text on a regular viewport', () => {
+  assertSearchFlowContract()
+  assertFontTokens('page', [
+    ['--font-24', '24rpx'], ['--font-31', '31rpx'], ['--font-50', '50rpx']
+  ], 'standard regular tokens')
+})
+
+test('science library search supports large text on a regular viewport', () => {
+  assertSearchFlowContract()
+  assertFontTokens('.font-size--large', [
+    ['--font-24', '28rpx'], ['--font-31', '36rpx'], ['--font-50', '58rpx']
+  ], 'large regular tokens')
+})
+
+test('science library search supports extra-large text on a regular viewport', () => {
+  assertSearchFlowContract()
+  assertFontTokens('.font-size--extra-large', [
+    ['--font-24', '31rpx'], ['--font-31', '40rpx'], ['--font-50', '65rpx']
+  ], 'extra-large regular tokens')
+})
+
+test('science library search supports standard text on a narrow viewport', () => {
+  assertSearchFlowContract()
+  assertNarrowSearchContract()
+  assertFontTokens('page', [
+    ['--font-24', '24rpx'], ['--font-31', '31rpx'], ['--font-50', '50rpx']
+  ], 'standard narrow tokens')
+})
+
+test('science library search supports large text on a narrow viewport', () => {
+  assertSearchFlowContract()
+  assertNarrowSearchContract()
+  assertFontTokens('.font-size--large', [
+    ['--font-24', '28rpx'], ['--font-31', '36rpx'], ['--font-50', '58rpx']
+  ], 'large narrow tokens')
+})
+
+test('science library search supports extra-large text on a narrow viewport', () => {
+  assertSearchFlowContract()
+  assertNarrowSearchContract()
+  assertFontTokens('.font-size--extra-large', [
+    ['--font-24', '31rpx'], ['--font-31', '40rpx'], ['--font-50', '65rpx']
+  ], 'extra-large narrow tokens')
+})
+
+test('science library article keeps the shared flow contract at every supported size and width', () => {
+  assertArticleStaticContract()
+  assertFontTokens('page', [['--font-24', '24rpx']], 'article standard token')
+  assertFontTokens('.font-size--large', [['--font-24', '28rpx']], 'article large token')
+  assertFontTokens('.font-size--extra-large', [['--font-24', '31rpx']], 'article extra-large token')
+})

@@ -255,17 +255,19 @@ function createScienceLibrarySearchPageDefinition(dependencies = {}) {
     onRetry() { return definition.loadIndex.call(this) },
     onResultTap(event) {
       const dataset = event && event.currentTarget && event.currentTarget.dataset
+      const documentId = dataset && dataset.documentId
+      const sectionId = dataset && dataset.sectionId
       let target = null
       try {
         target = resolveTarget(
           this._scienceSearchIndex,
-          dataset && dataset.documentId,
-          dataset && dataset.sectionId
+          documentId,
+          sectionId
         )
       } catch (error) {
         return false
       }
-      if (!target || typeof target.route !== 'string') return false
+      if (!target || target.documentId !== documentId || target.sectionId !== sectionId || typeof target.route !== 'string') return false
       try { return navigateTo({ url: target.route }) !== false } catch (error) { return false }
     }
   }

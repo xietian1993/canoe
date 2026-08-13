@@ -218,9 +218,13 @@ test('result taps resolve the untrusted dataset immediately before allowlisted n
   const invalid = definition.onResultTap.call(page, {
     currentTarget: { dataset: { documentId: '../private', sectionId: result.sectionId } }
   })
+  const forgedSection = definition.onResultTap.call(page, {
+    currentTarget: { dataset: { documentId: result.documentId, sectionId: 'stale-section' } }
+  })
 
   assert.equal(valid, true)
   assert.equal(invalid, false)
+  assert.equal(forgedSection, false)
   assert.equal(navigations.length, 1)
   assert.match(navigations[0].url, /^\/subpackages\/(?:science-|breast-awareness|science-library)/)
   assert.doesNotMatch(navigations[0].url, /query=|private/)
