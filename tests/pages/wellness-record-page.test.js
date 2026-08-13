@@ -157,6 +157,84 @@ test('inline trend refresh keeps the newest selected-date load when an older req
   assert.equal(patches.some((patch) => patch.weightTrendEndDate === '2026-08-12'), false)
 })
 
+test('stale inline Canvas completion cannot overwrite the newest failure or success', async (t) => {
+  await t.test('an older Canvas resolve cannot draw or clear the newest read failure', async () => {
+    let canvasResolve
+    let reads = 0
+    const draws = []
+    const definition = createWellnessRecordPageDefinition({
+      getWellnessRepository: () => fakeRepository({
+        listWeightRecords: async () => {
+          reads += 1
+          return reads === 1
+            ? successful([storedWeight('2026-08-12', 59)])
+            : { ok: false, error: { code: 'STORAGE_READ_FAILED', message: '最新趋势读取失败。' } }
+        }
+      }),
+      selectWellnessCanvas: () => new Promise((resolve) => { canvasResolve = resolve }),
+      drawWeightTrendCanvas: (canvas, series) => { draws.push(series.at(-1).label) },
+      now: () => NOW
+    })
+    const page = pageFor(definition)
+    page.data.type = 'weight'
+
+    const older = definition.refreshInlineWeightTrend.call(page)
+    await new Promise((resolve) => setImmediate(resolve))
+    const newest = await definition.refreshInlineWeightTrend.call(page)
+    assert.equal(newest.ok, false)
+    canvasResolve({ node: {} })
+    const stale = await older
+
+    assert.equal(stale.stale, true)
+    assert.equal(page.data.weightTrendState, 'error')
+    assert.equal(page.data.weightTrendNotice, '最新趋势读取失败。')
+    assert.equal(page.data.canRetryWeightTrend, true)
+    assert.deepEqual(draws, [])
+  })
+
+  await t.test('an older Canvas rejection cannot replace the newest successful draw', async () => {
+    let rejectOlderCanvas
+    let selections = 0
+    let reads = 0
+    const draws = []
+    const definition = createWellnessRecordPageDefinition({
+      getWellnessRepository: () => fakeRepository({
+        listWeightRecords: async () => {
+          reads += 1
+          return reads === 1
+            ? successful([storedWeight('2026-08-11', 59)])
+            : successful([storedWeight('2026-08-12', 60)])
+        }
+      }),
+      selectWellnessCanvas: () => {
+        selections += 1
+        if (selections === 1) return new Promise((resolve, reject) => { rejectOlderCanvas = reject })
+        return Promise.resolve({ node: { request: 'newest' } })
+      },
+      drawWeightTrendCanvas: (canvas, series) => { draws.push([canvas.node.request, series.at(-1).label]) },
+      now: () => NOW
+    })
+    const page = pageFor(definition)
+    page.data.type = 'weight'
+    page.data.selectedDate = '2026-08-11'
+
+    const older = definition.refreshInlineWeightTrend.call(page)
+    await new Promise((resolve) => setImmediate(resolve))
+    page.data.selectedDate = '2026-08-12'
+    const newest = await definition.refreshInlineWeightTrend.call(page)
+    assert.equal(newest.ok, true)
+    rejectOlderCanvas(new Error('older Canvas unavailable'))
+    const stale = await older
+
+    assert.equal(stale.stale, true)
+    assert.equal(page.data.weightTrendState, 'ready')
+    assert.equal(page.data.weightTrendEndDate, '2026-08-12')
+    assert.equal(page.data.weightTrendNotice, '')
+    assert.equal(page.data.canRetryWeightTrend, false)
+    assert.deepEqual(draws, [['newest', '60.0 kg']])
+  })
+})
+
 test('weight unit copy and inline trend card expose complete fallback controls', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/record/record.wxml'), 'utf8')
 
@@ -386,6 +464,50 @@ test('successful weight save remains successful when inline trend refresh fails'
   assert.equal(result.trendPending, true)
   assert.match(page.data.inlineError, /体重已保存，趋势暂时没有刷新/)
   assert.equal(repository.persisted.valueKg, 61)
+})
+
+test('superseded save refresh stays pending when the newest trend refresh fails', async () => {
+  const saveNow = new Date(2026, 7, 13, 9, 0).getTime()
+  const repository = mutableWeightRepository()
+  let reads = 0
+  let resolveSaveRefresh
+  repository.listWeightRecords = () => {
+    reads += 1
+    if (reads === 1) return new Promise((resolve) => { resolveSaveRefresh = resolve })
+    return Promise.resolve({
+      ok: false,
+      error: { code: 'STORAGE_READ_FAILED', message: '最新趋势刷新失败。' }
+    })
+  }
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => repository,
+    getPetRepository: () => ({ registerPetRecord: async () => successful({ added: true }) }),
+    now: () => saveNow
+  })
+  const page = pageFor(definition)
+  Object.assign(page.data, {
+    type: 'weight',
+    today: '2026-08-13',
+    selectedDate: '2026-08-13',
+    weightValue: '61',
+    weightUnit: 'kg'
+  })
+
+  const saving = definition.onSaveWeight.call(page)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(typeof resolveSaveRefresh, 'function')
+  const newest = await definition.refreshInlineWeightTrend.call(page)
+  assert.equal(newest.ok, false)
+  resolveSaveRefresh(successful(repository.records.map((record) => ({ ...record }))))
+  const result = await saving
+
+  assert.equal(result.ok, true)
+  assert.equal(result.trendPending, true)
+  assert.match(page.data.inlineError, /体重已保存，趋势暂时没有刷新/)
+  assert.equal(repository.persisted.valueKg, 61)
+  assert.equal(page.data.weightTrendState, 'error')
+  assert.equal(page.data.weightTrendNotice, '最新趋势刷新失败。')
+  assert.equal(page.data.canRetryWeightTrend, true)
 })
 
 test('retrying the inline trend only reads and redraws without any weight write', async () => {

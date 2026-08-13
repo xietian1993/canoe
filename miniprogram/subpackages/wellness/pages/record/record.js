@@ -424,18 +424,27 @@ function createWellnessRecordPageDefinition(options = {}) {
         this.setData({ weightTrendNotice: '', canRetryWeightTrend: false })
         return result
       }
-      const drawn = await definition.drawInlineWeightTrend.call(this)
+      const drawn = await definition.drawInlineWeightTrend.call(this, {
+        requestId,
+        series: result.data.series,
+        highlightedDate
+      })
+      if (drawn.stale) return drawn
       return drawn.ok ? result : drawn
     },
-    async drawInlineWeightTrend() {
+    async drawInlineWeightTrend({
+      requestId = this._weightTrendRequestId,
+      series = this._inlineWeightTrendSeries,
+      highlightedDate = this.data.highlightedWeightDate
+    } = {}) {
       try {
         const canvas = await selectCanvas('inlineWeightTrendCanvas')
-        drawWeightCanvas(canvas, this._inlineWeightTrendSeries, {
-          highlightedDate: this.data.highlightedWeightDate
-        })
+        if (requestId !== this._weightTrendRequestId) return { ok: true, data: null, stale: true }
+        drawWeightCanvas(canvas, series, { highlightedDate })
         this.setData({ weightTrendNotice: '', canRetryWeightTrend: false })
         return success(null)
       } catch {
+        if (requestId !== this._weightTrendRequestId) return { ok: true, data: null, stale: true }
         const message = '图形暂时没有显示，下面的记录明细仍可查看。'
         this.setData({ weightTrendNotice: message, canRetryWeightTrend: true })
         return failure('CHART_UNAVAILABLE', message)
@@ -646,7 +655,7 @@ function createWellnessRecordPageDefinition(options = {}) {
         const trend = await definition.refreshInlineWeightTrend.call(this, {
           highlightedDate: this.data.selectedDate
         })
-        const trendPending = !trend.ok
+        const trendPending = !trend.ok || trend.stale === true
         const notices = [
           result.growthPending ? '体重已保存，宠物成长稍后会自动补齐。' : '',
           preference.ok ? '' : preference.error.message,
