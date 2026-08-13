@@ -150,6 +150,41 @@ test('vascular safety validator scopes safety exemptions to their own clause and
   }
 })
 
+test('vascular safety validator scopes observation and prohibition to the action they modify', () => {
+  const unsafeFixtures = [
+    {
+      text: '观察导管是否移动后自行固定导管。',
+      expected: ['self-treatment-or-line-manipulation']
+    },
+    {
+      text: '不要自行拔管而改为在家重新固定导管。',
+      expected: ['self-treatment-or-line-manipulation']
+    },
+    {
+      text: '不要自行冲管而改为自己用 10 mL 生理盐水封管。',
+      expected: ['flush-lock-dose-or-concentration', 'self-treatment-or-line-manipulation']
+    },
+    {
+      text: '记录导管是否渗液后更换敷料。',
+      expected: ['dressing-or-sterile-procedure']
+    }
+  ]
+
+  for (const { text, expected } of unsafeFixtures) {
+    const categories = violationCategories(text)
+    for (const category of expected) {
+      assert.ok(categories.includes(category), `expected ${category} violation for: ${text}`)
+    }
+  }
+})
+
+test('vascular safety validator permits an explicitly rejected fixed-interval example', () => {
+  assert.deepEqual(
+    findVascularInstructionViolations('医院没有统一时间表，请不要照搬每7天维护一次的说法。'),
+    []
+  )
+})
+
 test('vascular safety validator fails closed with diagnosable evidence for non-string input', () => {
   for (const value of [null, undefined, 42, {}]) {
     assert.deepEqual(findVascularInstructionViolations(value), [{

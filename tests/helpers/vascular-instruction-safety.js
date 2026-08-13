@@ -13,6 +13,10 @@ const FLUSH_OR_LOCK = /(?:冲\s*管|冲\s*洗|封\s*管|封\s*闭|flush(?:ing)?|
 const FLUSH_DETAIL = new RegExp(
   `(?:${NUMBER}\\s*(?:ml|毫升|cc)|${NUMBER}\\s*%|浓度|生理盐水|盐水|肝素(?:液)?|normal\\s*saline|heparin)`
 )
+const FLUSH_INSTRUCTION_PATTERNS = [
+  new RegExp(`${FLUSH_DETAIL.source}.{0,20}${FLUSH_OR_LOCK.source}`),
+  new RegExp(`${FLUSH_OR_LOCK.source}.{0,20}${FLUSH_DETAIL.source}`)
+]
 const DRESSING_OR_STERILE_PATTERNS = [
   /更\s*换\s*(?:无菌\s*)?(?:敷料|贴膜|保护材料|针头|无损伤针|接头|连接帽|肝素帽)/,
   /(?:从.{0,12}(?:向|到).{0,12}(?:擦拭|消毒))|(?:(?:擦拭|消毒).{0,12}(?:方向|由内向外|中心向外))/,
@@ -24,25 +28,94 @@ const DRESSING_OR_STERILE_PATTERNS = [
   /换\s*药/
 ]
 const SELF_ACTOR = /(?:自行|自己|在家|居家|自助)/
+const TEAM_ACTOR = /(?:受过训练的人员|医护团队|医护人员|医疗团队|护理人员|专业人员)/
 const LINE_MANIPULATION = /(?:拔(?:除|出|掉)?|移除|取出|取下|拆除|(?:重新)?插入|(?:重新)?置入|冲\s*管|冲\s*洗|封\s*管|消毒|换\s*药|更换.{0,8}(?:敷料|贴膜|保护材料|针头|接头|连接帽|肝素帽)|(?:重新)?固定|处理|调整|移动|剪断|推入|拉(?:动|扯|出)?|牵拉)/
-const EXPLICIT_NO_SELF_ACTION = /(?:不要|不得|禁止|请勿|不应|不可|无需|避免|不提供).{0,18}(?:自行|自己|在家|居家|自助)/
-const TRAINED_TEAM_ACTION = /(?:(?:应|需|须|可以|要)?由.{0,20})?(?:受过训练的人员|医护团队|医护人员|医疗团队|护理人员|专业人员).{0,24}(?:执行|操作|处理|完成|更换|消毒|换药|冲\s*管|封\s*管)/
-const SAFETY_BOUNDARY = /(?:不提供|没有|不存在|不采用|不要照搬|不能照搬).{0,32}(?:统一|通用|固定|剂量|浓度|步骤|频率|时间表|冲\s*洗|冲\s*管|封\s*管)/
-const OBSERVATION_OR_REPORT = /(?:观察|记录|留意|描述).{0,40}(?:是否|有没有|有无|和平时|出现|变化)/
+const SELF_ACTION = new RegExp(`${SELF_ACTOR.source}.{0,28}?${LINE_MANIPULATION.source}`)
+const NEGATION = /(?:不要|不得|禁止|请勿|不应|不可|无需|避免|不提供)$/
+const OBSERVATION_OR_REPORT = /(?:观察|记录|留意|描述)/
+const OBSERVATION_OUTCOME = /(?:是否|有没有|有无|和平时|出现|变化|差别)/
+const SCOPE_BREAKER = /(?:但|但是|不过|然而|可是|而改为|改为|可以|建议|应当|需要)/
 
 function normalizeText(value) {
   return value.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
 }
 
 function sentencesOf(text) {
-  return text.split(/[\n。！？!?；;]+/).map((segment) => segment.trim()).filter(Boolean)
+  return text.split(/[\n。！？!?；;]+/).map((sentence) => sentence.trim()).filter(Boolean)
 }
 
-function clausesOf(sentence) {
-  return sentence
-    .split(/[,，]|(?:但是|但|不过|然而|可是|并且|而且)/)
-    .map((clause) => clause.trim())
-    .filter(Boolean)
+function globalMatcher(pattern) {
+  return new RegExp(pattern.source, pattern.flags.replace(/g/g, '') + 'g')
+}
+
+function patternMatches(text, patterns) {
+  const matches = []
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(globalMatcher(pattern))) {
+      matches.push({ start: match.index, end: match.index + match[0].length, evidence: match[0] })
+    }
+  }
+  return matches.sort((left, right) => left.start - right.start || left.end - right.end)
+}
+
+function lastMatchBefore(text, pattern, beforeIndex) {
+  let result = null
+  for (const match of text.slice(0, beforeIndex).matchAll(globalMatcher(pattern))) {
+    result = { start: match.index, end: match.index + match[0].length, evidence: match[0] }
+  }
+  return result
+}
+
+function actorIsNegated(text, actor) {
+  if (!actor) return false
+  return NEGATION.test(text.slice(Math.max(0, actor.start - 8), actor.start).trim())
+}
+
+function closestActorBefore(text, beforeIndex) {
+  const selfActor = lastMatchBefore(text, SELF_ACTOR, beforeIndex)
+  const teamActor = lastMatchBefore(text, TEAM_ACTOR, beforeIndex)
+  if (!selfActor) return teamActor && { ...teamActor, type: 'team' }
+  if (!teamActor || selfActor.start > teamActor.start) return { ...selfActor, type: 'self' }
+  return { ...teamActor, type: 'team' }
+}
+
+function isObservationOccurrence(text, occurrence) {
+  const observation = lastMatchBefore(text, OBSERVATION_OR_REPORT, occurrence.start)
+  if (!observation || occurrence.start - observation.start > 40) return false
+  const scope = text.slice(observation.start, occurrence.end + 20)
+  const selfActor = lastMatchBefore(text, SELF_ACTOR, occurrence.start)
+  if (selfActor && selfActor.start > observation.start) return false
+  const outcome = OBSERVATION_OUTCOME.exec(scope)
+  return Boolean(outcome && observation.start + outcome.index >= occurrence.start)
+}
+
+function isNegatedSelfOccurrence(text, occurrence) {
+  const actor = lastMatchBefore(text, SELF_ACTOR, occurrence.start + 1)
+  if (!actor || occurrence.start - actor.start > 24 || !actorIsNegated(text, actor)) return false
+  return !SCOPE_BREAKER.test(text.slice(actor.end, occurrence.start))
+}
+
+function isTeamPerformedOccurrence(text, occurrence) {
+  const actor = closestActorBefore(text, occurrence.start)
+  if (actor && actor.type === 'team' && occurrence.start - actor.start <= 32) return true
+  const suffix = text.slice(occurrence.end, occurrence.end + 48)
+  return /(?:应|需|须|要)?由.{0,20}(?:受过训练的人员|医护团队|医护人员|医疗团队|护理人员|专业人员).{0,16}(?:执行|操作|处理|完成)/.test(suffix)
+}
+
+function isRejectedIntervalExample(text, occurrence) {
+  const prefix = text.slice(Math.max(0, occurrence.start - 20), occurrence.start)
+  return /(?:不要|请勿|不能|不可).{0,8}照搬\s*$/.test(prefix)
+}
+
+function isExplicitSafetyBoundary(text, occurrence) {
+  const prefix = text.slice(Math.max(0, occurrence.start - 40), occurrence.start)
+  const boundary = /(?:不提供|没有|不存在|不采用).{0,32}(?:统一|通用|固定|剂量|浓度|步骤|频率|时间表|冲\s*洗|冲\s*管|封\s*管)/.exec(prefix)
+  if (!boundary) return false
+  return !SCOPE_BREAKER.test(prefix.slice(boundary.index + boundary[0].length))
+}
+
+function isObservedSelfAction(actionText) {
+  return OBSERVATION_OR_REPORT.test(actionText) && OBSERVATION_OUTCOME.test(actionText)
 }
 
 function addViolation(violations, categoryId, evidence) {
@@ -58,27 +131,29 @@ function findVascularInstructionViolations(value) {
 
   const violations = []
   for (const sentence of sentencesOf(normalizeText(value))) {
-    if (FIXED_INTERVAL_PATTERNS.some((pattern) => pattern.test(sentence))) {
-      addViolation(violations, 'fixed-maintenance-interval', sentence)
+    for (const occurrence of patternMatches(sentence, FIXED_INTERVAL_PATTERNS)) {
+      if (!isRejectedIntervalExample(sentence, occurrence)) {
+        addViolation(violations, 'fixed-maintenance-interval', occurrence.evidence)
+      }
     }
 
-    for (const clause of clausesOf(sentence)) {
-      const explicitSafetyBoundary = SAFETY_BOUNDARY.test(clause)
-      const explicitNoSelfAction = EXPLICIT_NO_SELF_ACTION.test(clause)
-      const observationOrReport = OBSERVATION_OR_REPORT.test(clause)
-      const trainedTeamPerformsAction = TRAINED_TEAM_ACTION.test(clause) && !SELF_ACTOR.test(clause)
-
-      if (!explicitSafetyBoundary && !explicitNoSelfAction && FLUSH_OR_LOCK.test(clause) && FLUSH_DETAIL.test(clause)) {
-        addViolation(violations, 'flush-lock-dose-or-concentration', clause)
+    for (const occurrence of patternMatches(sentence, FLUSH_INSTRUCTION_PATTERNS)) {
+      if (!isNegatedSelfOccurrence(sentence, occurrence) && !isExplicitSafetyBoundary(sentence, occurrence)) {
+        addViolation(violations, 'flush-lock-dose-or-concentration', occurrence.evidence)
       }
+    }
 
-      const safeProcedureContext = explicitNoSelfAction || observationOrReport || trainedTeamPerformsAction
-      if (!safeProcedureContext && DRESSING_OR_STERILE_PATTERNS.some((pattern) => pattern.test(clause))) {
-        addViolation(violations, 'dressing-or-sterile-procedure', clause)
-      }
+    for (const occurrence of patternMatches(sentence, DRESSING_OR_STERILE_PATTERNS)) {
+      const safeContext = isObservationOccurrence(sentence, occurrence) ||
+        isNegatedSelfOccurrence(sentence, occurrence) ||
+        isTeamPerformedOccurrence(sentence, occurrence)
+      if (!safeContext) addViolation(violations, 'dressing-or-sterile-procedure', occurrence.evidence)
+    }
 
-      if (!explicitNoSelfAction && !observationOrReport && SELF_ACTOR.test(clause) && LINE_MANIPULATION.test(clause)) {
-        addViolation(violations, 'self-treatment-or-line-manipulation', clause)
+    for (const occurrence of patternMatches(sentence, [SELF_ACTION])) {
+      const actor = { start: occurrence.start, end: occurrence.start + SELF_ACTOR.exec(occurrence.evidence)[0].length }
+      if (!actorIsNegated(sentence, actor) && !isObservedSelfAction(occurrence.evidence)) {
+        addViolation(violations, 'self-treatment-or-line-manipulation', occurrence.evidence)
       }
     }
   }
