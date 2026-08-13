@@ -107,12 +107,29 @@ function uniqueTexts(values) {
   return output
 }
 
+function isValidRawQuery(value) {
+  let codePoints = 0
+  for (let index = 0; index < value.length; index += 1) {
+    const codeUnit = value.charCodeAt(index)
+    if (codeUnit >= 0xD800 && codeUnit <= 0xDBFF) {
+      const nextCodeUnit = value.charCodeAt(index + 1)
+      if (!(nextCodeUnit >= 0xDC00 && nextCodeUnit <= 0xDFFF)) return false
+      index += 1
+    } else if (codeUnit >= 0xDC00 && codeUnit <= 0xDFFF) {
+      return false
+    }
+    codePoints += 1
+    if (codePoints > 80) return false
+  }
+  return true
+}
+
 function normalizeScienceQuery(value) {
-  if (typeof value !== 'string') return null
+  if (typeof value !== 'string' || !isValidRawQuery(value)) return null
   let normalized = value.normalize('NFKC').toLocaleLowerCase('en-US')
   normalized = normalized.replace(/([\p{L}\p{N}])[-‐‑‒–—―]+(?=[\p{L}\p{N}])/gu, '$1')
   normalized = normalized.replace(/[^\p{L}\p{N}+]+/gu, ' ').trim().replace(/\s+/g, ' ')
-  if (!normalized || Array.from(normalized).length > 80) return null
+  if (!/[\p{L}\p{N}]/u.test(normalized) || Array.from(normalized).length > 80) return null
   return normalized
 }
 

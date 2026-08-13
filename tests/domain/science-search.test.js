@@ -42,6 +42,28 @@ test('normalizes full-width mixed-case patient wording and rejects invalid query
   assert.equal(normalizeScienceQuery({ toString: () => 'HER2' }), null)
 })
 
+test('rejects punctuation-only, raw-overlong, and malformed Unicode queries by code point', () => {
+  const invalidQueries = [
+    '+',
+    '＋',
+    `HER2${','.repeat(100)}`,
+    `HER2\uD800`,
+    `HER2\uDC00`
+  ]
+
+  for (const query of invalidQueries) {
+    assert.equal(normalizeScienceQuery(query), null)
+    assert.deepEqual(searchScienceIndex(SEARCH_INDEX, query), [])
+  }
+
+  const astralLetter = '𠮷'
+  assert.equal(normalizeScienceQuery(astralLetter.repeat(80)), astralLetter.repeat(80))
+  assert.equal(normalizeScienceQuery(astralLetter.repeat(81)), null)
+  assert.deepEqual(searchScienceIndex(SEARCH_INDEX, astralLetter.repeat(80)), [])
+  assert.deepEqual(searchScienceIndex(SEARCH_INDEX, astralLetter.repeat(81)), [])
+  assert.equal(normalizeScienceQuery('HER2 2+'), 'her2 2+')
+})
+
 test('literal reviewed questions rank the intended article section first', () => {
   const cases = [
     ['HER-2 2+ 是什么意思', 'her2-ihc-ish-results', 'testing-path'],
