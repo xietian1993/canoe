@@ -1,5 +1,5 @@
 const { withFontSizePreference } = require('../../../../services/with-font-size-preference')
-const { getScienceLibraryArticle } = require('../../content')
+const { getScienceLibraryArticle } = require('../../content/index')
 const { getScienceLibrarySource } = require('../../content/sources')
 
 const ARTICLE_ROUTE = '/subpackages/science-library/pages/article/article'

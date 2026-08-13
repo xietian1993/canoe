@@ -24,7 +24,7 @@ test('runtime imports stay inside the library package plus approved shared wrapp
   ])
   assert.deepEqual(directRequires(read(ARTICLE_ROOT, 'js')), [
     '../../../../services/with-font-size-preference',
-    '../../content',
+    '../../content/index',
     '../../content/sources'
   ])
 })
