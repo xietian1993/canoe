@@ -43,8 +43,8 @@
         <picker mode="date" value="{{selectedDate}}" end="{{today}}" bindchange="onWeightDateChange"><view class="wellness-record__picker">日期：{{selectedDate}}</view></picker>
         <input class="wellness-record__input" type="digit" value="{{weightValue}}" placeholder="填写数值" bindinput="onWeightInput" />
         <view class="wellness-record__units">
-          <button class="ui-action-button {{weightUnit === 'kg' ? 'wellness-record__unit--active' : ''}}" data-unit="kg" bindtap="onUnitChange">kg</button>
-          <button class="ui-action-button {{weightUnit === 'jin' ? 'wellness-record__unit--active' : ''}}" data-unit="jin" bindtap="onUnitChange">斤</button>
+          <button class="ui-action-button {{weightUnit === 'kg' ? 'wellness-record__unit--active' : ''}}" data-unit="kg" bindtap="onUnitChange">公斤（kg）</button>
+          <button class="ui-action-button {{weightUnit === 'jin' ? 'wellness-record__unit--active' : ''}}" data-unit="jin" bindtap="onUnitChange">斤（500g）</button>
         </view>
         <text wx:if="{{weightConvertedCopy}}" class="wellness-record__converted">{{weightConvertedCopy}}</text>
         <button class="ui-action-button wellness-record__save" loading="{{isSaving}}" disabled="{{isSaving}}" bindtap="onSaveWeight">{{weightSaveLabel}}</button>
@@ -55,6 +55,26 @@
     <view class="wellness-record__actions">
       <button class="ui-action-button wellness-record__secondary" bindtap="onOpenTrends">查看趋势</button>
       <button class="ui-action-button wellness-record__secondary" bindtap="onOpenReminders">设置提醒</button>
+    </view>
+    <view wx:if="{{type === 'weight'}}" class="wellness-record__trend-card">
+      <view class="wellness-record__trend-heading">
+        <text class="wellness-record__section-title">近 7 天体重趋势</text>
+        <text class="wellness-record__trend-meta">截至 {{weightTrendEndDate}} · {{weightTrendUnit === 'jin' ? '斤（500g）' : '公斤（kg）'}}</text>
+      </view>
+      <text wx:if="{{weightTrendState === 'loading'}}" class="wellness-record__trend-status" role="status">正在读取这 7 天的记录…</text>
+      <view wx:elif="{{weightTrendState === 'empty'}}" class="wellness-record__trend-empty">
+        <text class="wellness-record__trend-leaf" aria-hidden="true">🌱</text>
+        <text>这 7 天还没有体重记录</text>
+      </view>
+      <canvas wx:elif="{{weightTrendState === 'ready'}}" id="inlineWeightTrendCanvas" type="2d" class="wellness-record__trend-canvas" aria-label="近 7 天体重趋势图"></canvas>
+      <view class="wellness-record__trend-details" aria-label="近 7 天体重记录明细">
+        <view wx:for="{{weightTrendDetails}}" wx:key="localDate" class="wellness-record__trend-row">
+          <text>{{item.localDate}}</text>
+          <text>{{item.label}}</text>
+        </view>
+      </view>
+      <text wx:if="{{weightTrendNotice}}" class="wellness-record__trend-notice" role="status">{{weightTrendNotice}}</text>
+      <button wx:if="{{canRetryWeightTrend}}" class="ui-action-button wellness-record__secondary wellness-record__trend-retry" bindtap="onRetryWeightTrend">重试趋势</button>
     </view>
   </view>
 </view>

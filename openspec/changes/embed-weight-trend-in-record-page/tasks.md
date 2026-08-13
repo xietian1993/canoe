@@ -12,9 +12,9 @@
 
 ## 3. Weight record page integration
 
-- [ ] 3.1 Add failing page/static tests for “公斤（kg）”, “斤（500g）”, the trend card, Canvas, text alternative, empty state, notice, and retry action.
-- [ ] 3.2 Implement the inline trend state, selected-date/unit refreshes, shared Canvas drawing, and responsive card layout.
-- [ ] 3.3 Add failing save-flow tests and refresh the chart after verified creates and same-date updates while preserving successful saves when trend refresh fails.
+- [x] 3.1 Add failing page/static tests for “公斤（kg）”, “斤（500g）”, the trend card, Canvas, text alternative, empty state, notice, and retry action.
+- [x] 3.2 Implement the inline trend state, selected-date/unit refreshes, shared Canvas drawing, and responsive card layout.
+- [x] 3.3 Add failing save-flow tests and refresh the chart after verified creates and same-date updates while preserving successful saves when trend refresh fails.
 
 ## 4. Visual, accessibility, and privacy verification
 
