@@ -25,5 +25,5 @@
 ## 5. Release validation
 
 - [x] 5.1 Run focused domain/service/page/static tests, then the complete Node suite, deterministic build, strict OpenSpec validation, package budgets, and `git diff --check`.
-- [ ] 5.2 Compile in WeChat Developer Tools and verify initial load, unit switch, new save, same-date update, historical backfill, empty state, Canvas fallback, and retry in the simulator.
+- [x] 5.2 Compile in WeChat Developer Tools and verify initial load, unit switch, new save, same-date update, historical backfill, empty state, Canvas fallback, and retry in the simulator.
 - [x] 5.3 Record verification evidence, complete only evidenced OpenSpec checkboxes, review the final diff, and commit the scoped implementation without staging `project.config.json`.

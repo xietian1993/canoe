@@ -6,6 +6,7 @@
 - 分支：`codex/awareness-date-picker`
 - 自动化命令工作树：`/Users/xietian/Documents/protection/canoe/.worktrees/main-preview`，执行时 HEAD 为 `3599790`
 - 模拟器复验副本：由 `git archive 3599790` 导出的隔离目录；运行前复现相同 `project.config.json` SHA-256。共享工作树随后被其他并行任务推进到更新 HEAD，未把那些 revision 的截图归入本报告。
+- 320 px 补充复验：在现有 `main-preview` 工作树 HEAD `7243c0534fe85792e0e96acb92d3a0eef10437f4` 上运行；`git diff --exit-code 3599790 --` 对 wellness/体重趋势产品源码和聚焦测试返回 `0`，即目标功能与 `3599790` 相同，后续 HEAD 差异属于无关 science 工作。
 - OpenSpec 变更：`embed-weight-trend-in-record-page`
 - Task 5 没有改动产品代码，没有上传、推送、合并或修改版本号。本报告的验证时间跨过本地午夜；模拟器复验发生在 2026-08-14，但报告文件名沿用 brief 指定的 2026-08-13。
 - `project.config.json` 是进入 Task 5 前已存在的用户改动，仅缺少文件末尾换行。验证前后 SHA-256 均为 `08434f411e24565dea6ca969790958431208c890f51f1393cb4b6bd80457422a`，保持未暂存且不进入本次提交。
@@ -78,6 +79,8 @@ exit 0
 - 模拟器：`iPhone 12/13 (Pro)`，屏幕 `390×844`，窗口宽 `390`，pixel ratio `3`，基础库 `3.17.0`，微信 `8.0.5`。
 - automator 成功进入 `subpackages/wellness/pages/record/record?type=weight`，加载真实页面并执行存储、页面方法、Canvas 选择和截图。最终运行捕获到 `0` 个 error console event、`0` 个 runtime exception；仅有 API 弃用和性能类 warning。
 - 这证明 `3599790` 的精确源码（连同用户 `project.config.json` 换行状态）可由官方工具加载、编译并运行目标分包页面；没有观察到页面注册、WXML、WXSS 或运行时编译错误。
+- 320 px 补充复验通过项目专属 DevTools toolbar 存储完成：`hash_key_map_2.json` 唯一把 `toolbar_/Users/xietian/Documents/protection/canoe/.worktrees/main-preview` 映射到 `localstorage_91e7c14b6c4d8eedfbe8f6d9ff1b3dc2.json`。关闭项目后备份该文件，把 `device.current` 从 `7` 临时改为 `0` 并同步 `deviceInfo` 为列表中的 iPhone 5；脚本用 `EXIT/HUP/INT/TERM` trap 保证恢复。
+- 320 px 运行时 `systemInfo` 真实返回 `iPhone 5`、屏幕 `320×568`、窗口宽 `320`、pixel ratio `2`、基础库 `3.16.2`、微信 `8.0.5`。运行后 toolbar 文件 SHA-256 恢复为原值 `5781a7facd2841f64e94c2904d08404814e47b99fa9c3123282c196b3a96e10e`，设备恢复为 index `7` / iPhone 12/13 Pro / `390` px；仓库 `project.config.json` 未被该过程写入且仍未暂存。
 
 ## Observed scenarios
 
@@ -90,7 +93,7 @@ exit 0
 | Same-date update | 同日改为 `63.0` kg；保存返回 `ok=true`，存储仍为 1 条且同一 record ID，趋势末行更新为 `63.0 kg`。 | PASS |
 | 斤 conversion | 切换为 `jin`；偏好落盘为 `jin`，趋势同一记录显示 `126.0 斤`，输入换算文案为 `约 31.5 kg`。截图 `390-standard-jin.png`。 | PASS |
 | Historical backfill | 选择 `2026-08-13`，输入 `122.0` 斤；保存为 `61` kg，存储包含 `2026-08-13` 与 `2026-08-14` 两天，七日窗口截至历史日期且高亮 `2026-08-13`。 | PASS |
-| Canvas failure | 在真实页面运行时把 `weightTrendState` 受控切到 `empty`，使 Canvas 条件节点不存在后直接调用绘制；返回 `CHART_UNAVAILABLE`，页面 data 中保留七行明细、notice 文案和 `canRetryWeightTrend=true`。这只覆盖状态/数据路径，没有注入真实 Canvas/GPU 故障，也没有捕获到可确认 notice/retry 控件的可见 fallback。 | PARTIAL（受控 state-path） |
+| Canvas failure | 在真实页面运行时把 `weightTrendState` 受控切到 `empty`，使 Canvas 条件节点不存在后直接调用绘制；返回 `CHART_UNAVAILABLE`，页面 data 中保留七行明细、notice 文案和 `canRetryWeightTrend=true`。320 px 复验中 notice 与 retry 均各有 1 个节点，矩形分别为 `left=22,right=298,top=414,bottom=427` 与 `left=22,right=298,top=435,bottom=472`，并在 `320-canvas-fallback-visible.png` 中实际可见。 | PASS（受控失败；非真实 GPU 故障） |
 | Retry | 调用页面“重试趋势”处理器；重新读取七日数据，恢复 `weightTrendState=ready`、Canvas 节点 1 个并清除 notice/retry。 | PASS（状态恢复；非真实 GPU 故障恢复） |
 | Font sizes at 390 px | standard、large、extra-large 均经全局字号处理器写入，根类依次为 `font-size--standard/large/extra-large`，每档保留七行明细；对应 top/trend 截图中按钮和文字可读，未观察到横向截断。 | PASS at 390 px |
 
@@ -103,11 +106,24 @@ exit 0
 
 因此可排除本次怀疑的产品清屏 bug，并把“截图空白”归因为截图采集限制；但由于截图本身无法作为 Canvas 合成后的视觉证据，图形在真实开发者工具 UI/真机上的最终肉眼效果仍不据此宣称 PASS。
 
+### 320 px simulator matrix
+
+320 px 证据保存在 `/tmp/canoe-inline-weight-320-evidence/`，运行捕获 `0` 个 error console event、`0` 个 runtime exception。
+
+| Scenario | Runtime and visual evidence | Result |
+| --- | --- | --- |
+| Empty state | 清空体重/偏好后 `weightTrendState=empty`，空态节点 1 个、明细 7 行；`320-standard-empty-top.png` 与 `320-standard-empty-bottom.png` 中完整显示输入、操作、空态与七行明细。 | PASS |
+| kg save | 输入 `62.5` kg，保存返回 `ok=true`，唯一记录为 `wgt_20260814`，趋势末行 `62.5 kg`，Canvas 节点 1 个。 | PASS（数据/状态） |
+| Same-date update | 同日改为 `63.0` kg，存储仍为 1 条、record ID 不变、趋势末行更新为 `63.0 kg`。 | PASS |
+| 斤 conversion | 切换为 `jin` 后偏好落盘，趋势显示 `126.0 斤`，输入换算显示 `约 31.5 kg`。 | PASS |
+| Historical backfill | 选择 `2026-08-13` 并保存 `122.0` 斤，存为 `61` kg；存储同时包含 `2026-08-13` 和 `2026-08-14`，趋势截至并高亮历史日期。 | PASS |
+| Canvas fallback/retry | 受控移除 Canvas 条件后返回 `CHART_UNAVAILABLE`；七行明细、notice 和“重试趋势”在 `320-canvas-fallback-visible.png` 中可见且均位于 320 px 视口内。调用 retry 后恢复 ready、Canvas 节点 1 个并清除 notice/retry。 | PASS（受控失败） |
+| Three font sizes | standard、large、extra-large 的根类与偏好真实切换；每档 7 行明细，顶部/底部截图均可读。几何检查覆盖页面、录入卡、输入、单位按钮、操作按钮、趋势卡/标题/明细/行，所有盒子均满足 `left >= 0` 且 `right <= 320`；extra-large 趋势标题换为两行但没有截断。 | PASS at 320 px |
+
 ## Unverified items
 
 - 在报告完成后的提交前安全复验中，共享分支已经由其他并行任务推进到 `c469920` 并带有新的 science library 工作树改动；brief 的聚焦命令在该后续树上为 96/97，失败项是 `npm run verify` 报主包 `1,895,009` 字节超过 `1,879,244` 字节预算。命令链因此停止，没有在该后续树上继续 `npm test`。这不改变 `3599790` 的 97/97、1060/1060 和包预算通过证据，但意味着共享分支当前 tip 不能宣称 release-ready；Task 5 未修改或暂存这些并行文件，也未越权修复。
-- 320 px 模拟器矩阵未完成。官方 CLI `--help` 与 `miniprogram-automator@0.12.1` 的公开 API/类型均没有设备或 viewport 切换入口；当前会话也没有 `computer-use` 技能要求的 `node_repl` 能力，DevTools 的 macOS accessibility 树未暴露可安全控制的设备下拉框。没有修改配置或以 390 px/静态媒体查询冒充 320 px 实际观察。
 - 运行时像素读回已证明 Canvas 被绘制且未被 post-draw `setData`/截图擦除，红色探针对照也证明空白 PNG 是官方截图采集限制；但水彩面积、叶芽点、参考线、日期标签与选中高亮在开发者工具 UI/真机上的实际合成视觉仍未由可用工具观察。
-- Canvas 失败行只证明受控的 state/data fallback 与 retry 路径，不等同于真实设备 GPU/Canvas 故障，也没有可确认的可见 fallback 截图。
+- Canvas 失败行只证明受控的 state/data fallback 与 retry 路径，不等同于真实设备 GPU/Canvas 故障；320 px 的 notice/retry 可见性已经截图确认。
 - 未做 iOS/Android 真机验收，也未上传体验版。
-- 因 320 px 和 Canvas 实际可见性仍缺少证据，OpenSpec `5.2` 保持未勾选；`5.1` 有完整自动化证据，`5.3` 仅记录本次报告、差异审查与 scoped commit 的实际完成状态。
+- OpenSpec `5.2` 基于 390/320 px 的真实 simulator 功能矩阵、Canvas 像素读回、320 px 可见 fallback/retry 和三档字号几何/截图证据勾选；这不扩大为对真机或 DevTools 截图未能合成的 Canvas 最终视觉效果作 PASS 声明。`5.1` 有完整自动化证据，`5.3` 仅记录本次报告、差异审查与 scoped commit 的实际完成状态。
