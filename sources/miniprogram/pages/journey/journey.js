@@ -289,11 +289,11 @@ function createJourneyPageDefinition(options) {
     },
 
     onShow() {
+      cancelScienceLibraryEntryNavigation(this)
       this.loadJourney()
     },
 
     onHide() {
-      cancelScienceLibraryEntryNavigation(this)
       this._loadToken = (this._loadToken || 0) + 1
     },
 

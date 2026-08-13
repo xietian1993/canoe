@@ -94,6 +94,7 @@ function createBreastAwarenessPageDefinition(options = {}) {
       return this.loadAwareness(this._awarenessOptions)
     },
     onShow() {
+      cancelScienceLibraryEntryNavigation(this)
       if (!this._awarenessHasShown) {
         this._awarenessHasShown = true
         return undefined
@@ -101,9 +102,7 @@ function createBreastAwarenessPageDefinition(options = {}) {
       if (this.data.viewState === 'ready') return this.loadAwareness(this._awarenessOptions || {})
       return undefined
     },
-    onHide() {
-      cancelScienceLibraryEntryNavigation(this)
-    },
+    onHide() {},
     onUnload() {
       cancelScienceLibraryEntryNavigation(this)
     },

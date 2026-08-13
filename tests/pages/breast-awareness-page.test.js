@@ -707,27 +707,64 @@ test('awareness outer search releases failed and thrown navigation ownership for
   assert.equal(emitted.length, 2)
 })
 
-test('awareness lifecycle invalidates stale outer-search callbacks and permits retry', () => {
-  for (const lifecycle of ['onHide', 'onUnload']) {
-    const navigations = []
-    const emitted = []
-    const definition = createBreastAwarenessPageDefinition({ navigateTo(options) { navigations.push(options) } })
-    const page = {
-      data: Object.assign({}, definition.data, { scienceQuery: 'HER2 2+' }),
-      setData(patch) { Object.assign(this.data, patch) }
-    }
-    const result = { eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } }
-
-    assert.equal(typeof definition[lifecycle], 'function', lifecycle)
-    definition.onOpenScienceLibrary.call(page)
-    definition[lifecycle].call(page)
-    navigations[0].success(result)
-    assert.deepEqual(emitted, [], lifecycle)
-
-    definition.onOpenScienceLibrary.call(page)
-    navigations[1].success(result)
-    assert.equal(emitted.length, 1, lifecycle)
+test('awareness route-induced hide keeps the outer-search handoff alive through success', () => {
+  const navigations = []
+  const emitted = []
+  const definition = createBreastAwarenessPageDefinition({ navigateTo(options) { navigations.push(options) } })
+  const page = {
+    data: Object.assign({}, definition.data, { scienceQuery: 'HER2 2+' }),
+    setData(patch) { Object.assign(this.data, patch) }
   }
+  const result = { eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } }
+
+  definition.onOpenScienceLibrary.call(page)
+  definition.onHide.call(page)
+  navigations[0].success(result)
+  navigations[0].success(result)
+
+  assert.deepEqual(emitted, [['scienceQuery', { query: 'HER2 2+' }]])
+})
+
+test('awareness return invalidates an unfinished hidden outer-search handoff and permits retry', () => {
+  const navigations = []
+  const emitted = []
+  const definition = createBreastAwarenessPageDefinition({ navigateTo(options) { navigations.push(options) } })
+  const page = {
+    data: Object.assign({}, definition.data, { scienceQuery: 'HER2 2+' }),
+    setData(patch) { Object.assign(this.data, patch) },
+    loadAwareness() {}
+  }
+  const result = { eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } }
+
+  definition.onOpenScienceLibrary.call(page)
+  definition.onHide.call(page)
+  page._awarenessHasShown = true
+  definition.onShow.call(page)
+  definition.onOpenScienceLibrary.call(page)
+  navigations[0].success(result)
+  assert.deepEqual(emitted, [])
+  assert.equal(navigations.length, 2)
+
+  definition.onOpenScienceLibrary.call(page)
+  assert.equal(navigations.length, 2)
+  navigations[1].success(result)
+  assert.equal(emitted.length, 1)
+})
+
+test('awareness unload invalidates an unfinished outer-search handoff', () => {
+  const navigations = []
+  const emitted = []
+  const definition = createBreastAwarenessPageDefinition({ navigateTo(options) { navigations.push(options) } })
+  const page = {
+    data: Object.assign({}, definition.data, { scienceQuery: 'HER2 2+' }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  definition.onOpenScienceLibrary.call(page)
+  definition.onUnload.call(page)
+  navigations[0].success({ eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } })
+
+  assert.deepEqual(emitted, [])
 })
 
 test('awareness search entry sits between the hero and primary content with wrapping accessible controls', () => {
