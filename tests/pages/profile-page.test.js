@@ -453,11 +453,11 @@ test('profile version uses release metadata and primary navigation stays in scop
   }
 
   assert.equal(resolveVersion(wxApi), '1.0.0')
-  assert.equal(resolveVersion(), '1.4.0 开发体验版')
-  assert.equal(resolveVersion({ getAccountInfoSync: () => ({ miniProgram: { version: '', envVersion: 'trial' } }) }), '1.4.0 体验版')
-  assert.equal(resolveVersion({ getAccountInfoSync: () => ({ miniProgram: { version: '', envVersion: 'release' } }) }), '1.4.0 正式版')
-  assert.equal(resolveVersion({ getAccountInfoSync: () => ({ miniProgram: { version: '', envVersion: 'develop' } }) }), '1.4.0 开发版')
-  assert.equal(resolveVersion({ getAccountInfoSync: () => { throw new Error('unavailable') } }), '1.4.0 开发体验版')
+  assert.equal(resolveVersion(), '1.4.1 开发体验版')
+  assert.equal(resolveVersion({ getAccountInfoSync: () => ({ miniProgram: { version: '', envVersion: 'trial' } }) }), '1.4.1 体验版')
+  assert.equal(resolveVersion({ getAccountInfoSync: () => ({ miniProgram: { version: '', envVersion: 'release' } }) }), '1.4.1 正式版')
+  assert.equal(resolveVersion({ getAccountInfoSync: () => ({ miniProgram: { version: '', envVersion: 'develop' } }) }), '1.4.1 开发版')
+  assert.equal(resolveVersion({ getAccountInfoSync: () => { throw new Error('unavailable') } }), '1.4.1 开发体验版')
   assert.deepEqual(calls, [
     '/pages/journey/journey', '/pages/breast-awareness/breast-awareness',
     '/pages/treatment-calendar/treatment-calendar', '/subpackages/wellness/pages/center/center',
