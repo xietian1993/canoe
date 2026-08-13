@@ -15,11 +15,23 @@ const ARTICLE_ROUTE = '/subpackages/breast-awareness/pages/article/article'
 const PROFILE_ROUTE = '/subpackages/breast-awareness/pages/profile/profile'
 const RECORD_CENTER_ROUTE = '/subpackages/wellness/pages/center/center'
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding?mode=choose-care'
+const SCIENCE_LIBRARY_ROUTE = '/subpackages/science-library/pages/search/search'
+const SCIENCE_QUERY_MAX_LENGTH = 80
 const ARTICLE_ID_PATTERN = /^[a-z0-9-]+$/
 const DEFAULT_PET = Object.freeze({ nickname: '小舟', reducedMotion: false })
 
 function success(data) { return { ok: true, data } }
 function failure(message) { return { ok: false, error: { message } } }
+
+function normalizeScienceEntryQuery(value) {
+  try {
+    if (typeof value !== 'string') return ''
+    const query = value.trim().replace(/\s+/gu, ' ')
+    return query && Array.from(query).length <= SCIENCE_QUERY_MAX_LENGTH ? query : ''
+  } catch {
+    return ''
+  }
+}
 
 async function invoke(repository, method, args, message) {
   try {
@@ -80,6 +92,7 @@ function createBreastAwarenessPageDefinition(options = {}) {
       experienceMode: null, activePrimaryId: '',
       keywordBatches: [], visibleKeywords: [], keywordBatchIndex: 0,
       observationCount: 0, pet: DEFAULT_PET,
+      scienceQuery: '',
       petMessage: '先别急着给自己下结论，我们可以把想了解的事一件件理清。'
     },
     onLoad(pageOptions) {
@@ -138,6 +151,32 @@ function createBreastAwarenessPageDefinition(options = {}) {
     },
     onOpenRecordCenter() { navigateTo({ url: RECORD_CENTER_ROUTE }) },
     onEnterCareJourney() { navigateTo({ url: ONBOARDING_ROUTE }) },
+    onScienceSearchInput(event) {
+      let value = ''
+      try { value = event && event.detail && event.detail.value } catch {}
+      this.setData({ scienceQuery: typeof value === 'string' ? value : '' })
+    },
+    onOpenScienceLibrary() {
+      let value = ''
+      try { value = this && this.data && this.data.scienceQuery } catch {}
+      const query = normalizeScienceEntryQuery(value)
+      let delivered = false
+      try {
+        navigateTo({
+          url: SCIENCE_LIBRARY_ROUTE,
+          success(result) {
+            if (delivered) return
+            delivered = true
+            try {
+              const channel = result && result.eventChannel
+              if (query && channel && typeof channel.emit === 'function') {
+                channel.emit('scienceQuery', { query })
+              }
+            } catch {}
+          }
+        })
+      } catch {}
+    },
     onNavSelect(event) {
       const destination = resolvePrimaryDestination(this.data.experienceMode, event?.detail?.id)
       if (!destination.ok || destination.data.route === AWARENESS_ROUTE) return
@@ -150,4 +189,10 @@ function createBreastAwarenessPageDefinition(options = {}) {
 
 if (typeof Page === 'function') Page(withFontSizePreference(createBreastAwarenessPageDefinition()))
 
-module.exports = { AWARENESS_ROUTE, ONBOARDING_ROUTE, createBreastAwarenessController, createBreastAwarenessPageDefinition }
+module.exports = {
+  AWARENESS_ROUTE,
+  ONBOARDING_ROUTE,
+  SCIENCE_LIBRARY_ROUTE,
+  createBreastAwarenessController,
+  createBreastAwarenessPageDefinition
+}

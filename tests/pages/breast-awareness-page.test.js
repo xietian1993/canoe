@@ -5,6 +5,7 @@ const path = require('node:path')
 
 const {
   AWARENESS_ROUTE,
+  SCIENCE_LIBRARY_ROUTE,
   createBreastAwarenessController,
   createBreastAwarenessPageDefinition
 } = require('../../miniprogram/subpackages/breast-awareness/pages/home/home')
@@ -570,4 +571,74 @@ test('awareness home primary navigation is resolver-driven without requiring a t
   const styles = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/home/home.wxss'), 'utf8')
   assert.match(wxml, /<bottom-nav[^>]*active="\{\{activePrimaryId\}\}"[^>]*mode="\{\{experienceMode\}\}"/)
   assert.match(styles, /\.awareness\s*>\s*bottom-nav\s*\{[^}]*position:\s*fixed/s)
+})
+
+test('awareness outer search sends one normalized query without placing it in the route or changing mode', () => {
+  const routes = []
+  const emitted = []
+  let succeed
+  const definition = createBreastAwarenessPageDefinition({
+    navigateTo(options) {
+      routes.push(options.url)
+      succeed = options.success
+    }
+  })
+  const page = {
+    data: Object.assign({}, definition.data, { experienceMode: 'awareness', isReadOnly: false }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  definition.onScienceSearchInput.call(page, { detail: { value: '  HER2\n  2+  ' } })
+  definition.onOpenScienceLibrary.call(page)
+
+  assert.equal(SCIENCE_LIBRARY_ROUTE, '/subpackages/science-library/pages/search/search')
+  assert.deepEqual(routes, [SCIENCE_LIBRARY_ROUTE])
+  assert.deepEqual(emitted, [])
+  const result = { eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } }
+  succeed(result)
+  succeed(result)
+  assert.deepEqual(emitted, [['scienceQuery', { query: 'HER2 2+' }]])
+  assert.equal(page.data.experienceMode, 'awareness')
+  assert.equal(page.data.isReadOnly, false)
+  assert.equal(routes[0].includes('?'), false)
+})
+
+test('awareness outer search still opens browse mode without a usable EventChannel', () => {
+  const routes = []
+  for (const result of [undefined, { eventChannel: { emit: 'not-a-function' } }]) {
+    const definition = createBreastAwarenessPageDefinition({
+      navigateTo(options) {
+        routes.push(options.url)
+        assert.doesNotThrow(() => options.success(result))
+      }
+    })
+    const page = {
+      data: structuredClone(definition.data),
+      setData(patch) { Object.assign(this.data, patch) }
+    }
+    assert.doesNotThrow(() => definition.onScienceSearchInput.call(page, { detail: { value: { private: true } } }))
+    page.data.scienceQuery = '问'.repeat(81)
+    assert.doesNotThrow(() => definition.onOpenScienceLibrary.call(page))
+  }
+
+  assert.deepEqual(routes, [SCIENCE_LIBRARY_ROUTE, SCIENCE_LIBRARY_ROUTE])
+})
+
+test('awareness search entry sits between the hero and primary content with wrapping accessible controls', () => {
+  const root = path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/home/home')
+  const wxml = fs.readFileSync(`${root}.wxml`, 'utf8')
+  const wxss = fs.readFileSync(`${root}.wxss`, 'utf8')
+  const hero = wxml.indexOf('awareness__hero')
+  const entry = wxml.indexOf('awareness__science-search')
+  const primary = wxml.indexOf('awareness__pet-card')
+
+  assert.equal(hero < entry && entry < primary, true)
+  assert.match(wxml, /<input[^>]+value="\{\{scienceQuery\}\}"[^>]+aria-label="搜索科学资料库"[^>]+bindinput="onScienceSearchInput"[^>]+bindconfirm="onOpenScienceLibrary"/s)
+  assert.match(wxml, /<text class="awareness__science-search-hint">[^<]+<\/text>/)
+  assert.match(wxml, /<button[^>]+class="awareness__science-search-submit ui-action-button"[^>]+bindtap="onOpenScienceLibrary"/s)
+  assert.match(wxss, /\.awareness__science-search-row\s*\{[^}]*display:\s*flex[^}]*flex-wrap:\s*wrap/s)
+  assert.match(wxss, /\.awareness__science-search-input[^\{]*\{[^}]*min-height:\s*88rpx[^}]*min-width:\s*0/s)
+  assert.match(wxss, /\.awareness__science-search-submit[^\{]*\{[^}]*min-height:\s*88rpx[^}]*white-space:\s*normal[^}]*overflow-wrap:\s*anywhere/s)
+  assert.match(wxss, /\.awareness__science-search-hint[^\{]*\{[^}]*white-space:\s*normal[^}]*overflow-wrap:\s*anywhere/s)
+  assert.match(wxss, /@media\s*\(max-width\s*:\s*500px\)[\s\S]*\.awareness__science-search-row[^\{]*\{[^}]*flex-direction:\s*column/s)
 })

@@ -8,6 +8,10 @@ const {
   resolveScienceSearchTarget,
   searchScienceIndex
 } = require('../../miniprogram/subpackages/science-library/domain/science-search')
+const { createJourneyPageDefinition } = require('../../miniprogram/pages/journey/journey')
+const {
+  createBreastAwarenessPageDefinition
+} = require('../../miniprogram/subpackages/breast-awareness/pages/home/home')
 
 const PRIVATE_KEYS = new Set([
   'note', 'result', 'dose', 'record', 'profile', 'familyhistory',
@@ -74,6 +78,57 @@ test('query operations are pure and do not touch storage, network, cloud, analyt
   } finally {
     global.wx = originalWx
     global.fetch = originalFetch
+    console.log = originalLog
+  }
+})
+
+test('outer entry queries use only volatile page data and the successful EventChannel', () => {
+  const originalWx = global.wx
+  const originalFetch = global.fetch
+  const originalGetApp = global.getApp
+  const originalLog = console.log
+  let forbiddenCalls = 0
+  const forbidden = () => { forbiddenCalls += 1; throw new Error('forbidden query side effect') }
+  const routes = []
+  const emitted = []
+  const dependencies = {
+    navigateTo(options) {
+      routes.push(options.url)
+      options.success({ eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } })
+    },
+    getRepository: forbidden,
+    getHealthEventRepository: forbidden,
+    getPetRepository: forbidden,
+    getTreatmentReminderRepository: forbidden
+  }
+  global.wx = new Proxy({}, { get: () => forbidden })
+  global.fetch = forbidden
+  global.getApp = forbidden
+  console.log = forbidden
+  try {
+    for (const createDefinition of [createJourneyPageDefinition, createBreastAwarenessPageDefinition]) {
+      const definition = createDefinition(dependencies)
+      const page = {
+        data: structuredClone(definition.data),
+        setData(patch) { Object.assign(this.data, patch) }
+      }
+      definition.onScienceSearchInput.call(page, { detail: { value: 'HER2 2+' } })
+      definition.onOpenScienceLibrary.call(page)
+      assert.equal(Object.keys(page.data).filter((key) => /science|query/i.test(key)).join(','), 'scienceQuery')
+    }
+    assert.deepEqual(routes, [
+      '/subpackages/science-library/pages/search/search',
+      '/subpackages/science-library/pages/search/search'
+    ])
+    assert.deepEqual(emitted, [
+      ['scienceQuery', { query: 'HER2 2+' }],
+      ['scienceQuery', { query: 'HER2 2+' }]
+    ])
+    assert.equal(forbiddenCalls, 0)
+  } finally {
+    global.wx = originalWx
+    global.fetch = originalFetch
+    global.getApp = originalGetApp
     console.log = originalLog
   }
 })

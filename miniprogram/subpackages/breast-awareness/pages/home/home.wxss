@@ -2,12 +2,20 @@
 .awareness>bottom-nav{position:fixed;z-index:20;right:0;bottom:0;left:0}
 .awareness__toolbar{display:flex;justify-content:flex-end;margin-bottom:24rpx}
 .awareness__loading,.awareness__state{min-height:68vh;padding-top:160rpx;text-align:center;color:#7d746c;font-size:var(--font-28)}
-.awareness__hero,.awareness__section,.awareness__pet-card,.awareness__switch{margin-bottom:26rpx;padding:30rpx;border:1rpx solid #e4dbd0;border-radius:30rpx;background:rgba(255,253,248,.9)}
+.awareness__hero,.awareness__section,.awareness__pet-card,.awareness__switch,.awareness__science-search{margin-bottom:26rpx;padding:30rpx;border:1rpx solid #e4dbd0;border-radius:30rpx;background:rgba(255,253,248,.9)}
 .awareness__eyebrow,.awareness__title,.awareness__lead,.awareness__readonly,.awareness__section-title,.awareness__section-copy,.awareness__pet-copy,.awareness__article-category,.awareness__article-minutes,.awareness__article-title,.awareness__article-summary,.awareness__article-link,.awareness__switch-title,.awareness__switch-copy{display:block}
 .awareness__eyebrow{color:#95816e;font-size:var(--font-23);letter-spacing:3rpx}
 .awareness__title{margin-top:12rpx;font-family:Georgia,"Songti SC",serif;font-size:var(--font-46);font-weight:600}
 .awareness__lead,.awareness__section-copy,.awareness__switch-copy{margin-top:18rpx;color:#706761;font-size:var(--font-26);line-height:1.7}
 .awareness__readonly{margin-top:20rpx;color:#667a5c;font-size:var(--font-23);line-height:1.55}
+.awareness__science-search-title,.awareness__science-search-hint{display:block}
+.awareness__science-search-title{color:#5f5373;font-size:var(--font-31);font-weight:600;line-height:1.35}
+.awareness__science-search-hint{margin-top:10rpx;color:#756c66;font-size:var(--font-23);line-height:1.6;white-space:normal;overflow-wrap:anywhere}
+.awareness__science-search-row{display:flex;flex-wrap:wrap;align-items:stretch;gap:14rpx;margin-top:18rpx}
+.awareness__science-search-input{box-sizing:border-box;flex:1 1 390rpx;min-height:88rpx;min-width:0;padding:0 22rpx;border:1rpx solid #d8cfe0;border-radius:22rpx;background:#fff;color:#423b36;font-size:var(--font-25)}
+.awareness__science-search-submit{box-sizing:border-box;flex:0 1 190rpx;min-height:88rpx;margin:0;padding:12rpx 20rpx;border-radius:22rpx;background:#8173a0;color:#fff;font-size:var(--font-25);white-space:normal;overflow-wrap:anywhere}
+.font-size--extra-large .awareness__science-search-row{flex-direction:column}
+.font-size--extra-large .awareness__science-search-input,.font-size--extra-large .awareness__science-search-submit{width:100%;flex-basis:auto}
 .awareness__pet-card{display:flex;align-items:center;gap:16rpx;padding:18rpx 26rpx;background:#f4eff8}
 .awareness__pet-copy{flex:1;color:#5c5366;font-size:var(--font-25);line-height:1.62}
 .awareness__section-title,.awareness__switch-title{font-size:var(--font-31);font-weight:600}
@@ -27,3 +35,7 @@
 .awareness__primary{background:#8d82b5;color:#fff}
 .awareness__secondary{border:1rpx solid #9385aa;background:#fffdf9;color:#75688c}
 .awareness__switch{background:linear-gradient(135deg,#f8f0e7,#f0ebf7)}
+@media (max-width:500px){
+  .awareness__science-search-row{flex-direction:column}
+  .awareness__science-search-input,.awareness__science-search-submit{width:100%;flex-basis:auto}
+}

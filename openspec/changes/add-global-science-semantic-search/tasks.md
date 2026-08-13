@@ -38,10 +38,10 @@
 
 ## 6. Task 7 — Two Outermost Search Entrypoints
 
-- [ ] 6.1 Add failing dual-entry tests proving exact route-only navigation, one-use `scienceQuery` EventChannel emission, no-channel browse fallback, no storage, and accessible entry markup.
-- [ ] 6.2 Run `node --test tests/pages/journey-page.test.js tests/pages/breast-awareness-page.test.js tests/static/journey-generated-source.test.js tests/static/science-search-privacy.test.js` and confirm RED.
-- [ ] 6.3 Implement equivalent volatile search controls on journey and awareness home; use `wx.navigateTo` plus `EventChannel`, never query strings, global state, or storage.
-- [ ] 6.4 Rebuild and run `npm run build:journey && cp miniprogram/pages/journey/journey.js /tmp/journey-search-first.js && npm run build:journey && cmp /tmp/journey-search-first.js miniprogram/pages/journey/journey.js && node --test tests/pages/journey-page.test.js tests/pages/breast-awareness-page.test.js tests/static/journey-generated-source.test.js tests/static/science-search-privacy.test.js` and confirm byte-identical GREEN output.
+- [x] 6.1 Add failing dual-entry tests proving exact route-only navigation, one-use `scienceQuery` EventChannel emission, no-channel browse fallback, no storage, and accessible entry markup.
+- [x] 6.2 Run `node --test tests/pages/journey-page.test.js tests/pages/breast-awareness-page.test.js tests/static/journey-generated-source.test.js tests/static/science-search-privacy.test.js` and confirm RED.
+- [x] 6.3 Implement equivalent volatile search controls on journey and awareness home; use `wx.navigateTo` plus `EventChannel`, never query strings, global state, or storage.
+- [x] 6.4 Rebuild and run `npm run build:journey && cp miniprogram/pages/journey/journey.js /tmp/journey-search-first.js && npm run build:journey && cmp /tmp/journey-search-first.js miniprogram/pages/journey/journey.js && node --test tests/pages/journey-page.test.js tests/pages/breast-awareness-page.test.js tests/static/journey-generated-source.test.js tests/static/science-search-privacy.test.js` and confirm byte-identical GREEN output.
 
 ## 7. Task 8 — Registration, Public Routing, and Release Metadata
 

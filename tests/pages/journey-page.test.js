@@ -6,6 +6,7 @@ const path = require('node:path')
 const {
   EDIT_STAGE_ROUTE,
   AWARENESS_ROUTE,
+  SCIENCE_LIBRARY_ROUTE,
   createJourneyController,
   createJourneyPageDefinition,
   latestEmotionEvent,
@@ -613,4 +614,75 @@ test('journey pet falls back in place when reply history cannot be written', asy
   assert.equal(page.data.companion.copy, '阿福，我在这里陪你。')
   assert.equal(page.data.companion.petPrompt, true)
   assert.deepEqual(routes, [])
+})
+
+test('journey outer search sends one normalized query without placing it in the route', () => {
+  const routes = []
+  const emitted = []
+  let succeed
+  const definition = createJourneyPageDefinition({
+    navigateTo(options) {
+      routes.push(options.url)
+      succeed = options.success
+    }
+  })
+  const page = {
+    data: structuredClone(definition.data),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  definition.onScienceSearchInput.call(page, { detail: { value: '  HER2\t  2+  ' } })
+  definition.onOpenScienceLibrary.call(page)
+
+  assert.equal(SCIENCE_LIBRARY_ROUTE, '/subpackages/science-library/pages/search/search')
+  assert.deepEqual(routes, [SCIENCE_LIBRARY_ROUTE])
+  assert.deepEqual(emitted, [])
+  const result = { eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } }
+  succeed(result)
+  succeed(result)
+  assert.deepEqual(emitted, [['scienceQuery', { query: 'HER2 2+' }]])
+  assert.equal(routes[0].includes('?'), false)
+})
+
+test('journey outer search still opens browse mode without a usable EventChannel', () => {
+  const routes = []
+  for (const result of [
+    { eventChannel: null },
+    { get eventChannel() { throw new Error('malformed channel') } }
+  ]) {
+    const definition = createJourneyPageDefinition({
+      navigateTo(options) {
+        routes.push(options.url)
+        assert.doesNotThrow(() => options.success(result))
+      }
+    })
+    const page = {
+      data: structuredClone(definition.data),
+      setData(patch) { Object.assign(this.data, patch) }
+    }
+    assert.doesNotThrow(() => definition.onScienceSearchInput.call(page, { get detail() { throw new Error('malformed input') } }))
+    page.data.scienceQuery = '问'.repeat(81)
+    assert.doesNotThrow(() => definition.onOpenScienceLibrary.call(page))
+  }
+
+  assert.deepEqual(routes, [SCIENCE_LIBRARY_ROUTE, SCIENCE_LIBRARY_ROUTE])
+})
+
+test('journey search entry sits between the hero and map with wrapping accessible controls', () => {
+  const root = path.resolve(__dirname, '../../miniprogram/pages/journey/journey')
+  const wxml = fs.readFileSync(`${root}.wxml`, 'utf8')
+  const wxss = fs.readFileSync(`${root}.wxss`, 'utf8')
+  const hero = wxml.indexOf('journey__header')
+  const entry = wxml.indexOf('journey__science-search')
+  const map = wxml.indexOf('journey__map')
+
+  assert.equal(hero < entry && entry < map, true)
+  assert.match(wxml, /<input[^>]+value="\{\{scienceQuery\}\}"[^>]+aria-label="搜索科学资料库"[^>]+bindinput="onScienceSearchInput"[^>]+bindconfirm="onOpenScienceLibrary"/s)
+  assert.match(wxml, /<text class="journey__science-search-hint">[^<]+<\/text>/)
+  assert.match(wxml, /<button[^>]+class="journey__science-search-submit ui-action-button"[^>]+bindtap="onOpenScienceLibrary"/s)
+  assert.match(wxss, /\.journey__science-search-row\s*\{[^}]*display:flex[^}]*flex-wrap:wrap/s)
+  assert.match(wxss, /\.journey__science-search-input[^\{]*\{[^}]*min-height:88rpx[^}]*min-width:0/s)
+  assert.match(wxss, /\.journey__science-search-submit[^\{]*\{[^}]*min-height:88rpx[^}]*white-space:normal[^}]*overflow-wrap:anywhere/s)
+  assert.match(wxss, /\.journey__science-search-hint[^\{]*\{[^}]*white-space:normal[^}]*overflow-wrap:anywhere/s)
+  assert.match(wxss, /@media\s*\(max-width\s*:\s*500px\)[\s\S]*\.journey__science-search-row[^\{]*\{[^}]*flex-direction:column/s)
 })

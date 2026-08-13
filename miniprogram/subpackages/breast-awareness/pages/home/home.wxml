@@ -12,6 +12,15 @@
       <view wx:if="{{isReadOnly}}" class="awareness__readonly">你正在从乳腺健康记录查看这些资料；这不会改变原来的阶段或记录。</view>
     </view>
 
+    <view class="awareness__science-search" role="search" aria-label="科学资料库搜索入口">
+      <text class="awareness__science-search-title">查找科学资料</text>
+      <text class="awareness__science-search-hint">可以输入检查结果、治疗名词，或你习惯的说法。</text>
+      <view class="awareness__science-search-row">
+        <input class="awareness__science-search-input" value="{{scienceQuery}}" maxlength="81" confirm-type="search" placeholder="输入想了解的关键词" aria-label="搜索科学资料库" bindinput="onScienceSearchInput" bindconfirm="onOpenScienceLibrary" />
+        <button class="awareness__science-search-submit ui-action-button" bindtap="onOpenScienceLibrary" aria-label="打开科学资料库并查找">查找资料</button>
+      </view>
+    </view>
+
     <view class="awareness__pet-card">
       <pet-avatar nickname="{{pet.nickname}}" size="small" expression="soft" motion="gentle-nod" reduced-motion="{{pet.reducedMotion}}" />
       <text class="awareness__pet-copy" role="status">{{petMessage}}</text>

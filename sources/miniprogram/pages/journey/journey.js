@@ -24,6 +24,8 @@ const EDIT_STAGE_ROUTE = `${ONBOARDING_ROUTE}?mode=edit-stage`
 const PROFILE_ROUTE = '/pages/profile/profile'
 const CALENDAR_ROUTE = '/pages/treatment-calendar/treatment-calendar'
 const EMOTION_RECORD_ROUTE = '/pages/treatment-record/treatment-record?eventType=emotion'
+const SCIENCE_LIBRARY_ROUTE = '/subpackages/science-library/pages/search/search'
+const SCIENCE_QUERY_MAX_LENGTH = 80
 const DEFAULT_COMPANION = Object.freeze({
   feelingId: null,
   expression: 'neutral',
@@ -240,6 +242,16 @@ function callWx(method, options) {
   }
 }
 
+function normalizeScienceEntryQuery(value) {
+  try {
+    if (typeof value !== 'string') return ''
+    const query = value.trim().replace(/\s+/gu, ' ')
+    return query && Array.from(query).length <= SCIENCE_QUERY_MAX_LENGTH ? query : ''
+  } catch (error) {
+    return ''
+  }
+}
+
 function createJourneyPageDefinition(options) {
   const getRepository = options && typeof options.getRepository === 'function'
     ? options.getRepository
@@ -275,7 +287,8 @@ function createJourneyPageDefinition(options) {
       experienceMode: '',
       companion: Object.assign({}, DEFAULT_COMPANION),
       motionRun: 0,
-      headerStyle: ''
+      headerStyle: '',
+      scienceQuery: ''
     },
 
     onLoad() {
@@ -388,6 +401,34 @@ function createJourneyPageDefinition(options) {
       navigateTo({ url: `${AWARENESS_ROUTE}?preview=1` })
     },
 
+    onScienceSearchInput(event) {
+      let value = ''
+      try { value = event && event.detail && event.detail.value } catch (error) {}
+      this.setData({ scienceQuery: typeof value === 'string' ? value : '' })
+    },
+
+    onOpenScienceLibrary() {
+      let value = ''
+      try { value = this && this.data && this.data.scienceQuery } catch (error) {}
+      const query = normalizeScienceEntryQuery(value)
+      let delivered = false
+      try {
+        navigateTo({
+          url: SCIENCE_LIBRARY_ROUTE,
+          success(result) {
+            if (delivered) return
+            delivered = true
+            try {
+              const channel = result && result.eventChannel
+              if (query && channel && typeof channel.emit === 'function') {
+                channel.emit('scienceQuery', { query })
+              }
+            } catch (error) {}
+          }
+        })
+      } catch (error) {}
+    },
+
     onRecordProgress() {
       navigateTo({ url: EMOTION_RECORD_ROUTE })
     },
@@ -476,6 +517,7 @@ module.exports = {
   PROFILE_ROUTE,
   CALENDAR_ROUTE,
   EMOTION_RECORD_ROUTE,
+  SCIENCE_LIBRARY_ROUTE,
   createJourneyController,
   createJourneyPageDefinition,
   buildJourneyCompanion,
