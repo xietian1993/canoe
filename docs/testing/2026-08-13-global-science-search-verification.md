@@ -2,11 +2,17 @@
 
 ## 验证对象与边界
 
-- 验证目标：`baa056c01c275f6cb4dab8a0115b9bd0c049ba73`（短哈希 `baa056c`），分支 `codex/awareness-date-picker`。
+- 验证目标：`35be4d723d3f799d164e878b842621e4d5f2eac3`（短哈希 `35be4d7`），分支 `codex/awareness-date-picker`。
 - OpenSpec 变更：`add-global-science-semantic-search`；运行时版本：`1.5.0`。
 - 工作树：`/Users/xietian/Documents/protection/canoe/.worktrees/main-preview`。
 - 进入验证前已存在的 `project.config.json` 末尾换行差异始终保持未暂存，本次文档提交不包含该文件。
-- 本轮只执行构建、自动化、源码审计、CLI 打开/预览和证据整理；未上传开发版本、未推送、未合并、未提交审核或发布。
+- 本轮只执行确定性构建、自动化、源码审计、微信开发者工具 CLI 打开/预览和有限运行时烟测；未上传开发版本、未推送、未合并、未提交审核或发布。
+
+## 已发现并修复的微信运行时阻断
+
+首次 Task 9 验证在微信模拟器中发现 `require('../../content')` 被解析为不存在的 `subpackages/science-library/content.js`，资料库分包因此无法加载。后续修复把导入改为显式的 `../../content/index`，并新增微信文件语义与上传根目录边界回归测试；修复提交为 `e0c8ff8`，测试加固提交为 `35be4d7`。
+
+本报告下述 CLI、automator、全量测试和包体数据均在 `35be4d7` 上重新采集。新的运行时烟测已到达资料库搜索页，全程监听到 0 个 `App.exceptionThrown`，旧的 `content.js is not defined` / `require args is '../../content'` 异常没有再次出现。该阻断结论更新为“已发现并修复”，但不把有限烟测扩大解释为完整模拟器或真机验收。
 
 ## 确定性生成
 
@@ -24,15 +30,15 @@ npm run build:science-search
 
 ## 自动化与发布门禁
 
-以下证据均为 2026-08-14 在目标工作树重新运行：
+以下证据均为 2026-08-14 在验证目标上重新运行：
 
 | 命令 | 结果 |
 | --- | --- |
-| `npm test` | 1154/1154 PASS，0 fail，0 skipped，0 todo |
+| `npm test` | 1156/1156 PASS，0 fail，0 skipped，0 todo |
 | `npm run verify` | `RESULT=PASS` |
 | `openspec validate add-global-science-semantic-search --strict` | `Change 'add-global-science-semantic-search' is valid` |
 | `git diff --check` | PASS（无输出） |
-| 科普隐私/页面聚焦命令 | 85/85 PASS，0 fail |
+| 科普搜索、隐私、页面、分享、包依赖、医学安全与微信模块解析聚焦命令 | 115/115 PASS，0 fail |
 
 发布校验器统计：
 
@@ -40,18 +46,18 @@ npm run build:science-search
 | --- | ---: | ---: |
 | 注册页面 | 35 | 精确清单 |
 | 主包 | 1,845,890 B | 比 1.8 MiB 上限少 41,546 B；扣除 8 KiB 预留后仍有 33,354 B |
-| `subpackages/science-library` | 1,020,664 B | 比 1.8 MiB 上限少 866,772 B |
-| 总包 | 11,465,802 B | 比 20 MiB 上限少 9,505,718 B |
+| `subpackages/science-library` | 1,020,670 B | 比 1.8 MiB 上限少 866,766 B |
+| 总包 | 11,465,808 B | 比 20 MiB 上限少 9,505,712 B |
 | 既有公开文章 | 77 | 精确 |
 | 新资料库文章 | 13 | 精确 |
 | 检索文档 | 90 | 精确 |
 | 可检索小节 | 190 | 从内容权威推导并与生成索引一致 |
 
-全部 11 个分包均低于 1.8 MiB；依赖边界测试确认主包不导入分包，分包之间无代码级交叉依赖。
+全部 11 个分包均低于 1.8 MiB；依赖边界测试确认主包不导入分包，分包之间无代码级交叉依赖。新增微信模块解析扫描同时确认所有上传 JavaScript 的相对导入都解析为上传根目录内的显式文件。
 
 ## 五个固定医学问法
 
-直接以检查入包的 `SEARCH_INDEX` 和运行时 `searchScienceIndex`/`resolveScienceSearchTarget` 执行，记录第一命中：
+直接以检查入包的 `SEARCH_INDEX` 和运行时 `searchScienceIndex` / `resolveScienceSearchTarget` 执行，记录第一命中：
 
 | 问法 | 审核文章 | 审核小节 | 医学边界 |
 | --- | --- | --- | --- |
@@ -68,33 +74,33 @@ npm run build:science-search
 - 聚焦测试覆盖：生成索引不含用户、历史、宠物、私密记录或时间戳字段；投影器不读取私有属性；查询运行不调用存储、网络、云、分析、日志或宠物上下文。
 - 两个外层入口只把当前页 `scienceQuery` 作为易失页面状态，通过成功导航返回的 `EventChannel` 发送一次；导航 URL 恒为 `/subpackages/science-library/pages/search/search`，没有查询参数。
 - 搜索页分享固定为中性资料库身份；文章分享只含验证过的公开 `articleId`，不含查询词或小节查询。
-- 源码文字审计没有在搜索运行时发现 `setStorage*`、`getStorage*`、`request`、`cloud`、analytics 或 `console.*` 查询使用。日常关注页和旅程页自身既有宠物读取逻辑未接收或序列化科普查询。
+- 源码与测试审计未在搜索运行时发现 `setStorage*`、`getStorage*`、网络、云、analytics、`console.*` 或小舟上下文接收查询。
 
-## 微信开发者工具 CLI
+## 微信开发者工具 CLI 与运行时烟测
 
-实际安装路径与计划一致：`/Applications/wechatwebdevtools.app/Contents/MacOS/cli`。
+实际安装路径：`/Applications/wechatwebdevtools.app/Contents/MacOS/cli`。
 
 ```text
 cli open --project "$PWD" --disable-gpu --lang zh
 exit 0；✔ IDE 已启动；✔ open
 
 cli preview --project "$PWD" --qr-format image \
-  --qr-output /tmp/canoe-science-search-preview/preview.png \
-  --info-output /tmp/canoe-science-search-preview/preview.json --lang zh
+  --qr-output /tmp/canoe-science-search-rerun-preview/preview.png \
+  --info-output /tmp/canoe-science-search-rerun-preview/preview.json --lang zh
 exit 0；使用 AppID wxb5e471c1eba2d869；✔ preview
 ```
 
-预览输出文件实际存在：`preview.png` 为 47,895 B，`preview.json` 为 1,259 B。CLI 预览包表：
+新预览输出实际存在：`preview.png` 为 47,120 B，`preview.json` 为 1,260 B。CLI 预览包表：
 
 | Package | Bytes |
 | --- | ---: |
-| TOTAL | 11,288,183 |
+| TOTAL | 11,328,470 |
 | main | 1,763,477 |
 | breast-awareness | 847,008 |
 | science-check-waiting | 1,303,112 |
 | science-diagnosis-understanding | 1,138,708 |
 | science-follow-up-life | 2,975 |
-| science-library | 965,983 |
+| science-library | 1,006,270 |
 | science-long-term-recovery | 2,987 |
 | science-preoperative-treatment | 801,154 |
 | science-radio-chemo-adjuvant | 1,473,290 |
@@ -102,34 +108,32 @@ exit 0；使用 AppID wxb5e471c1eba2d869；✔ preview
 | science-treatment-planning | 1,448,552 |
 | wellness | 125,312 |
 
-`open` 与 `preview` 的退出码、预览元数据和二维码证明注册项目能由官方 CLI 生成预览包；但官方 `miniprogram-automator@0.12.1` 在 390 px 模拟器实际打开资料库分包时发现运行时加载异常，因此不能把 CLI 预览成功解释为该页面已可运行。
+使用官方 `miniprogram-automator@0.12.1` 建立新的协议会话并监听 `App.exceptionThrown`。实际环境为 iPhone 12/13 (Pro)、390×753、pixel ratio 3、基础库 3.16.2、微信 8.0.5、`platform=devtools`。烟测执行：
 
-### 模拟器运行时阻断
+1. `reLaunch` 到 `pages/journey/journey`，确认当前路径；
+2. 由运行时调用 `wx.navigateTo` 打开 `/subpackages/science-library/pages/search/search`；
+3. 再次读取当前路径为 `subpackages/science-library/pages/search/search`；
+4. 保存运行时截图 `/tmp/canoe-science-search-rerun-preview/search-runtime.png`（128,363 B）。
 
-官方 CLI `auto --trust-project` 成功连接项目，automator 实际环境为 iPhone 12/13 (Pro)、390×753、pixel ratio 3、基础库 3.16.2、微信 8.0.5。随后从已加载的旅程页导航到 `/subpackages/science-library/pages/search/search`，原生导航返回 `navigateTo:ok`，但分包加载立即抛出：
+截图实际显示标题“科学资料库”、三档文字大小、搜索控件、三个示例问题和主题浏览区域。该会话 `APP_EXCEPTION_COUNT=0`，`OLD_MODULE_EXCEPTION_PRESENT=false`，证明首次 Task 9 发现的目录导入阻断在当前目标上没有复现。
 
-```text
-module 'subpackages/science-library/content.js' is not defined,
-require args is '../../content'
-```
+## 已执行与仍需人工完成的范围
 
-堆栈定位到 `subpackages/science-library/pages/article/article.js:7`。源码使用 `require('../../content')`，实际权威文件是目录下的 `content/index.js`；当前微信运行时没有像 Node 一样把目录导入解析到 `index.js`。因此资料库分包在模拟器中存在真实运行时阻断，五个问法、八个主题、锚点和分享均无法继续做真实页面观察。Node 单元测试与 CLI preview 没有暴露这一 Mini Program 模块解析差异。
+本轮实际观察仅覆盖：官方 CLI 打开/预览、旅程路由、资料库搜索页路由、页面标题和首屏控件，以及旧模块异常的缺席。已有 Node 页面/静态契约另外覆盖双外层入口、五个问法、八主题顺序、无结果与重试、阶段/日常关注/资料库三类安全锚点、无效锚点回到文章顶部、中性分享和 `standard` / `large` / `extra-large` × regular/narrow 布局矩阵；这些仍属于控制器和静态契约证据，不替代完整可见交互。
 
-本 Task 9 受限于只提交验证/OpenSpec 文档，没有修改产品代码。该问题必须先由后续修复任务建立微信运行时导入回归测试并改为显式可解析模块路径，再重新执行本节全部模拟器场景；OpenSpec 8.5 保持未勾选。
+以下保持未完成：
 
-## 可用自动化覆盖与未执行项
-
-已有 Node 页面/静态契约覆盖：双外层入口、五个问法、八主题顺序、无结果与重试、阶段/日常关注/资料库三类安全锚点、无效锚点回到文章顶部、中性分享，以及 `standard`/`large`/`extra-large` × regular/narrow 布局矩阵。上述为控制器和静态渲染契约证据。
-
-以下由于上述分包模块加载异常而无法完成，因此保持未执行，不以静态测试或 CLI 预览替代：
-
-- 在模拟器中逐项点击双入口、五个问法、八主题、无结果恢复和三类文章锚点；
-- 模拟器中实际观察无效锚点的顶部降级和分享面板的最终载荷；
-- 六组字号/宽度组合的逐屏视觉检查；
-- iOS/Android 真机编译与交互验收；
-- 开发者工具“代码质量”面板的人工阻断项检查；
-- 独立整分支代码/规格审查由根任务另行分派，本报告不自审并不提前勾选该项；审查必须包含上述 `require('../../content')` 微信运行时解析问题。
+- 模拟器中分别从阶段页和日常关注页手动输入并点击进入资料库；
+- 模拟器中逐项操作五个固定问法、八个主题和无结果恢复；
+- 模拟器中实际打开阶段、日常关注和新资料库三类文章锚点，并观察无效锚点顶部降级；
+- 模拟器中检查分享面板最终载荷；
+- 六组字号/宽度组合的逐屏视觉检查与常规宽度截图；
+- 微信开发者工具“代码质量”面板人工检查；
+- iOS/Android 真机编译与完整交互验收；
+- 独立整分支代码/规格审查由根任务另行分派，本报告不自审，OpenSpec 8.4 保持未勾选。
 
 ## 结论
 
-确定性生成、1154 项全量测试、发布校验、OpenSpec 严格校验、隐私/医学固定问法审计和微信开发者工具 CLI 预览打包均已有新鲜通过证据。但是，资料库分包在真实 DevTools 模拟器运行时因目录导入无法解析而阻断，当前 revision 不能宣称资料库可运行或可以发布。分支没有上传、合并、推送、提审或发布；修复分包导入并重跑模拟器、真机、代码质量面板和独立最终审查仍是明确门禁。
+在目标 `35be4d7` 上，确定性生成、1156 项全量测试、发布校验、OpenSpec 严格校验、隐私/医学固定问法审计、微信开发者工具 CLI 预览和有限运行时烟测均有本轮新鲜证据。首次 Task 9 发现的 `content.js` 目录导入阻断已经修复，资料库搜索页可由微信模拟器加载且未触发运行时异常。
+
+当前仍不能把这些证据表述为完整发布验收：完整模拟器交互矩阵、代码质量面板、iOS/Android 真机和独立全分支审查尚未执行。分支未上传、未合并、未推送、未提审或发布。
