@@ -90,17 +90,24 @@ exit 0
 | Same-date update | 同日改为 `63.0` kg；保存返回 `ok=true`，存储仍为 1 条且同一 record ID，趋势末行更新为 `63.0 kg`。 | PASS |
 | 斤 conversion | 切换为 `jin`；偏好落盘为 `jin`，趋势同一记录显示 `126.0 斤`，输入换算文案为 `约 31.5 kg`。截图 `390-standard-jin.png`。 | PASS |
 | Historical backfill | 选择 `2026-08-13`，输入 `122.0` 斤；保存为 `61` kg，存储包含 `2026-08-13` 与 `2026-08-14` 两天，七日窗口截至历史日期且高亮 `2026-08-13`。 | PASS |
-| Canvas failure | 在真实页面运行时移除 Canvas 条件后调用绘制；返回 `CHART_UNAVAILABLE`，保留七行明细并显示“图形暂时没有显示，下面的记录明细仍可查看。”，`canRetryWeightTrend=true`。 | PASS（受控注入） |
-| Retry | 调用页面“重试趋势”处理器；重新读取七日数据，恢复 `weightTrendState=ready`、Canvas 节点 1 个并清除 notice/retry。 | PASS（状态恢复） |
+| Canvas failure | 在真实页面运行时把 `weightTrendState` 受控切到 `empty`，使 Canvas 条件节点不存在后直接调用绘制；返回 `CHART_UNAVAILABLE`，页面 data 中保留七行明细、notice 文案和 `canRetryWeightTrend=true`。这只覆盖状态/数据路径，没有注入真实 Canvas/GPU 故障，也没有捕获到可确认 notice/retry 控件的可见 fallback。 | PARTIAL（受控 state-path） |
+| Retry | 调用页面“重试趋势”处理器；重新读取七日数据，恢复 `weightTrendState=ready`、Canvas 节点 1 个并清除 notice/retry。 | PASS（状态恢复；非真实 GPU 故障恢复） |
 | Font sizes at 390 px | standard、large、extra-large 均经全局字号处理器写入，根类依次为 `font-size--standard/large/extra-large`，每档保留七行明细；对应 top/trend 截图中按钮和文字可读，未观察到横向截断。 | PASS at 390 px |
 
-截图人工复核还发现：在 kg/斤保存及重试后的截图中，Canvas 占位区域可见，但折线、点、参考线和日期标签没有在截图像素中显现。代码路径返回成功、Canvas 节点存在，且没有 runtime exception，但这些证据不足以宣称图形视觉渲染通过，因此该项记录为下方顾虑而不是 PASS。
+截图人工复核发现：在 kg/斤保存及重试后的官方 automator 截图中，Canvas 占位区域可见，但折线、点、参考线和日期标签没有进入截图像素。随后在现有 `main-preview` 工作树 HEAD `211d7a3`（仅带无关 science 文件并发改动；体重相关产品文件与 `3599790` 一致）做了补充诊断：
+
+- `getImageData(0, 0, 336, 135)` 在页面稳定态读到 `4,715` 个非透明像素，alpha 总和 `468,600`，FNV-1a 哈希 `d180f5f1`，边界覆盖 `(0,13)` 到 `(335,131)`；这证明实际 2D Canvas 缓冲区不是空白。
+- 运行时临时拦截 `drawInlineWeightTrend` 成功绘制后的精确 patch `{ weightTrendNotice: '', canRetryWeightTrend: false }`，在应用该 `setData` 前后立即读回：非透明像素数、alpha 总和和哈希全部保持 `4,715 / 468,600 / d180f5f1`。因此 post-draw `setData` 没有擦除真实 Canvas。
+- 调用官方 automator `App.captureScreenshot` 前后读回仍完全一致。再向 Canvas 临时画入 `36×36` 红色探针后，读回变为 `5,939 / 789,900 / 4813de61`，但对应 `red-probe.png` 仍没有显示红块；截图后读回也保持不变。对照证明空白 PNG 来自 DevTools/automator 截图采集没有合成 2D Canvas 图层，而不是产品绘制失败或后续状态更新清空。
+- 诊断运行捕获 `0` 个 error console event、`0` 个 runtime exception；证据截图为 `/tmp/canoe-inline-weight-canvas-diagnostic/product-draw.png` 与 `red-probe.png`。诊断只在运行时读回/注入探针，没有修改产品文件。
+
+因此可排除本次怀疑的产品清屏 bug，并把“截图空白”归因为截图采集限制；但由于截图本身无法作为 Canvas 合成后的视觉证据，图形在真实开发者工具 UI/真机上的最终肉眼效果仍不据此宣称 PASS。
 
 ## Unverified items
 
 - 在报告完成后的提交前安全复验中，共享分支已经由其他并行任务推进到 `c469920` 并带有新的 science library 工作树改动；brief 的聚焦命令在该后续树上为 96/97，失败项是 `npm run verify` 报主包 `1,895,009` 字节超过 `1,879,244` 字节预算。命令链因此停止，没有在该后续树上继续 `npm test`。这不改变 `3599790` 的 97/97、1060/1060 和包预算通过证据，但意味着共享分支当前 tip 不能宣称 release-ready；Task 5 未修改或暂存这些并行文件，也未越权修复。
-- 320 px 模拟器矩阵未完成。官方 automator API 没有暴露设备尺寸切换；尝试转用 `computer-use` 时当前会话没有该技能所要求的 `node_repl` 能力。没有以 390 px 或静态媒体查询测试替代 320 px 的实际观察。
-- 由于 390 px 截图里的 Canvas 图形看起来为空白，水彩面积、叶芽点、参考线、日期标签与静态选中高亮的实际可见性未验证通过；需要在开发者工具 UI 或真机进一步定位是截图捕获限制还是实际渲染问题。
-- Canvas 失败通过运行时受控移除 Canvas 条件触发，不等同于真实设备 GPU/Canvas 故障。
+- 320 px 模拟器矩阵未完成。官方 CLI `--help` 与 `miniprogram-automator@0.12.1` 的公开 API/类型均没有设备或 viewport 切换入口；当前会话也没有 `computer-use` 技能要求的 `node_repl` 能力，DevTools 的 macOS accessibility 树未暴露可安全控制的设备下拉框。没有修改配置或以 390 px/静态媒体查询冒充 320 px 实际观察。
+- 运行时像素读回已证明 Canvas 被绘制且未被 post-draw `setData`/截图擦除，红色探针对照也证明空白 PNG 是官方截图采集限制；但水彩面积、叶芽点、参考线、日期标签与选中高亮在开发者工具 UI/真机上的实际合成视觉仍未由可用工具观察。
+- Canvas 失败行只证明受控的 state/data fallback 与 retry 路径，不等同于真实设备 GPU/Canvas 故障，也没有可确认的可见 fallback 截图。
 - 未做 iOS/Android 真机验收，也未上传体验版。
 - 因 320 px 和 Canvas 实际可见性仍缺少证据，OpenSpec `5.2` 保持未勾选；`5.1` 有完整自动化证据，`5.3` 仅记录本次报告、差异审查与 scoped commit 的实际完成状态。
