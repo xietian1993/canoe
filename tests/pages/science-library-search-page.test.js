@@ -124,7 +124,7 @@ test('missing, hostile, or malformed opener channels still render browse mode', 
   }
 })
 
-test('blank queries return to browse mode without calling search', () => {
+test('blank queries return to an empty browse state without calling search', () => {
   let searches = 0
   const definition = createScienceLibrarySearchPageDefinition({
     searchIndex() { searches += 1; return [] }
@@ -139,7 +139,8 @@ test('blank queries return to browse mode without calling search', () => {
   assert.equal(page.data.viewState, 'browse')
   assert.equal(page.data.query, '')
   assert.equal(page.data.validationMessage, '')
-  assert.ok(page.data.results.length >= 4)
+  assert.equal(page.data.resultTitle, '')
+  assert.deepEqual(page.data.results, [])
 })
 
 test('overlong queries show inline validation without calling search', () => {
@@ -156,6 +157,45 @@ test('overlong queries show inline validation without calling search', () => {
   assert.equal(searches, 0)
   assert.equal(page.data.viewState, 'browse')
   assert.match(page.data.validationMessage, /80/)
+})
+
+test('invalid or empty queries after a successful search clear stale medical result state', () => {
+  const cases = [
+    {
+      value: '医'.repeat(81),
+      validation: /80/
+    },
+    {
+      value: '，／－',
+      validation: /文字或数字/
+    },
+    {
+      value: '   ',
+      validation: /^$/
+    }
+  ]
+
+  for (const { value, validation } of cases) {
+    const definition = createScienceLibrarySearchPageDefinition()
+    const page = createPage(definition)
+    definition.onLoad.call(page)
+    definition.onQueryInput.call(page, { detail: { value: 'HER-2 2+' } })
+    assert.equal(definition.onSearch.call(page), true)
+    assert.equal(page.data.viewState, 'results')
+    assert.ok(page.data.results.length > 0)
+
+    page.setData({ canRetry: true, statusMessage: '上一轮状态', selectedTopicId: 'subtype-pathology' })
+    definition.onQueryInput.call(page, { detail: { value } })
+    assert.equal(definition.onSearch.call(page), false)
+
+    assert.equal(page.data.viewState, 'browse')
+    assert.deepEqual(page.data.results, [])
+    assert.equal(page.data.resultTitle, '')
+    assert.equal(page.data.canRetry, false)
+    assert.equal(page.data.statusMessage, '')
+    assert.equal(page.data.selectedTopicId, '')
+    assert.match(page.data.validationMessage, validation)
+  }
 })
 
 test('a reviewed no-match keeps all categories and offers rewrite guidance', () => {

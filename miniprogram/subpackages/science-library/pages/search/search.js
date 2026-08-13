@@ -106,6 +106,19 @@ function createScienceLibrarySearchPageDefinition(dependencies = {}) {
     })
   }
 
+  function showEmptyBrowse(page, patch = {}) {
+    page.setData({
+      viewState: 'browse',
+      resultTitle: '',
+      statusMessage: '',
+      validationMessage: '',
+      selectedTopicId: '',
+      canRetry: false,
+      results: [],
+      ...patch
+    })
+  }
+
   function runSearch(page) {
     if (!page._scienceSearchIndex) {
       page.setData({
@@ -119,27 +132,20 @@ function createScienceLibrarySearchPageDefinition(dependencies = {}) {
     }
     const rawQuery = typeof page.data.query === 'string' ? page.data.query.trim() : ''
     if (!rawQuery) {
-      page.setData({ query: '' })
-      showBrowse(page)
+      showEmptyBrowse(page, { query: '' })
       return false
     }
     if (Array.from(rawQuery).length > MAX_QUERY_LENGTH) {
-      page.setData({
-        viewState: 'browse',
+      showEmptyBrowse(page, {
         validationMessage: `问题请控制在 ${MAX_QUERY_LENGTH} 个字以内。`,
-        statusMessage: '',
-        selectedTopicId: ''
       })
       return false
     }
     let normalized = null
     try { normalized = normalizeQuery(rawQuery) } catch (error) {}
     if (!normalized) {
-      page.setData({
-        viewState: 'browse',
+      showEmptyBrowse(page, {
         validationMessage: '请输入可以识别的文字或数字。',
-        statusMessage: '',
-        selectedTopicId: ''
       })
       return false
     }

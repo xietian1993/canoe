@@ -343,27 +343,24 @@ function buildScienceSearchIndex(stageArticles, awarenessArticles, libraryArticl
   return deepFreeze(documents)
 }
 
-function matches(query, candidate) {
-  const normalized = normalizeScienceQuery(candidate)
-  if (!normalized) return false
-  const includesReviewed = (haystack, needle) => {
-    if (!/^[a-z0-9+]+$/.test(needle)) return haystack.includes(needle)
-    const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    return new RegExp(`(?:^|[^a-z0-9])${escaped}(?![a-z0-9])`).test(haystack)
-  }
-  return includesReviewed(query, normalized)
+function containsWithEnglishBoundary(haystack, needle) {
+  if (!/^[a-z0-9+ ]+$/.test(needle)) return haystack.includes(needle)
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?![a-z0-9])`).test(haystack)
+}
+
+function matchesPublicField(query, candidate) {
+  const normalizedCandidate = normalizeScienceQuery(candidate)
+  return normalizedCandidate ? containsWithEnglishBoundary(normalizedCandidate, query) : false
 }
 
 function matchesReviewedTerm(query, candidate) {
   const normalized = normalizeScienceQuery(candidate)
-  if (!normalized) return false
-  if (!/^[a-z0-9+]+$/.test(normalized)) return query.includes(normalized)
-  const escaped = normalized.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?![a-z0-9])`).test(query)
+  return normalized ? containsWithEnglishBoundary(query, normalized) : false
 }
 
 function matchCount(query, values) {
-  return values.reduce((count, value) => count + (matches(query, value) ? 1 : 0), 0)
+  return values.reduce((count, value) => count + (matchesPublicField(query, value) ? 1 : 0), 0)
 }
 
 function searchScienceIndex(index, query, options = {}) {
@@ -383,8 +380,8 @@ function searchScienceIndex(index, query, options = {}) {
     const results = []
     documents.forEach((document, articleOrder) => {
       const topic = TOPIC_BY_ID.get(document.topicId)
-      const titleMatches = matches(normalized, document.title) ? 1 : 0
-      const topicMatches = [document.topicId, topic.label, document.category].some((value) => matches(normalized, value)) ? 1 : 0
+      const titleMatches = matchesPublicField(normalized, document.title) ? 1 : 0
+      const topicMatches = [document.topicId, topic.label, document.category].some((value) => matchesPublicField(normalized, value)) ? 1 : 0
       const questionMatches = matchCount(normalized, document.commonQuestions)
       const aliasMatches = document.aliases.some((value) => matchesReviewedTerm(normalized, value)) ? 1 : 0
       const documentScore = titleMatches * SCORE.title + topicMatches * SCORE.topic + questionMatches * SCORE.commonQuestion + aliasMatches * SCORE.alias
@@ -392,16 +389,19 @@ function searchScienceIndex(index, query, options = {}) {
       let best = null
 
       document.sections.forEach((section, sectionOrder) => {
-        const sectionTitleMatches = matches(normalized, section.title) ? 1 : 0
+        const sectionTitleMatches = matchesPublicField(normalized, section.title) ? 1 : 0
         const termMatches = longestTermLength > 0 && section.terms.some((term) => {
           const normalizedTerm = normalizeScienceQuery(term)
           return matchesReviewedTerm(normalized, term) && Array.from(normalizedTerm).length === longestTermLength
         }) ? 1 : 0
-        const summaryMatches = matches(normalized, section.summary) ? 1 : 0
+        const summaryMatches = matchesPublicField(normalized, section.summary) ? 1 : 0
         if (!documentReliable && sectionTitleMatches + termMatches === 0) return
         const score = documentScore + sectionTitleMatches * SCORE.sectionTitle + termMatches * SCORE.term + summaryMatches * SCORE.summary
-        const candidate = { section, sectionOrder, score }
-        if (!best || candidate.score > best.score || (candidate.score === best.score && candidate.sectionOrder < best.sectionOrder)) best = candidate
+        const candidate = { section, sectionOrder, score, termMatches }
+        if (!best ||
+          candidate.termMatches > best.termMatches ||
+          (candidate.termMatches === best.termMatches && candidate.score > best.score) ||
+          (candidate.termMatches === best.termMatches && candidate.score === best.score && candidate.sectionOrder < best.sectionOrder)) best = candidate
       })
       if (!best) return
       results.push({
@@ -417,6 +417,7 @@ function searchScienceIndex(index, query, options = {}) {
         summary: best.section.summary,
         route: document.route,
         score: best.score,
+        _termMatches: best.termMatches,
         _topicOrder: topic.index,
         _articleOrder: articleOrder,
         _sectionOrder: best.sectionOrder
@@ -424,6 +425,7 @@ function searchScienceIndex(index, query, options = {}) {
     })
 
     results.sort((left, right) => (
+      right._termMatches - left._termMatches ||
       right.score - left.score ||
       left._topicOrder - right._topicOrder ||
       left._articleOrder - right._articleOrder ||
@@ -431,7 +433,7 @@ function searchScienceIndex(index, query, options = {}) {
       (left.documentId < right.documentId ? -1 : left.documentId > right.documentId ? 1 : 0)
     ))
     return results.slice(0, limit).map((result) => {
-      const { _topicOrder, _articleOrder, _sectionOrder, ...copy } = result
+      const { _termMatches, _topicOrder, _articleOrder, _sectionOrder, ...copy } = result
       return copy
     })
   } catch {

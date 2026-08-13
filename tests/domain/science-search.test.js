@@ -83,6 +83,78 @@ test('literal reviewed questions rank the intended article section first', () =>
   }
 })
 
+test('short queries find longer reviewed public fields across all article families', () => {
+  const cases = [
+    ['病理报告', 'stage-science', 'pathology-report-first-look', 'overview'],
+    ['筛查', 'breast-awareness', 'screening-and-symptoms', 'local-screening-context'],
+    ['手术', 'stage-science', 'preparing-for-surgery', 'overview'],
+    ['放疗', 'stage-science', 'radiation-types-and-fractions', 'overview'],
+    ['化疗', 'stage-science', 'chemotherapy-drug-groups', 'overview'],
+    ['内分泌治疗', 'science-library', 'er-pr-positive-basics', 'treatment-conversation'],
+    ['营养', 'stage-science', 'recovery-is-not-linear', 'overview'],
+    ['活检', 'stage-science', 'sentinel-vs-axillary', 'overview'],
+    ['穿刺或取样', 'breast-awareness', 'cysts-and-common-wording', 'sampling-context'],
+    ['检测路径', 'science-library', 'her2-ihc-ish-results', 'testing-path'],
+    ['家族史会怎样影响筛查', 'stage-science', 'risk-factors-not-causes', 'overview']
+  ]
+
+  for (const [query, sourceKind, articleId, sectionId] of cases) {
+    const first = searchScienceIndex(SEARCH_INDEX, query, { limit: 5 })[0]
+    assert.ok(first, `expected a reviewed public-field result for ${query}`)
+    assert.deepEqual(
+      [first.sourceKind, first.articleId, first.sectionId],
+      [sourceKind, articleId, sectionId],
+      `${query} must rank its reviewed public target first`
+    )
+  }
+
+  // These review probes occur only in projected summaries or not at all. They
+  // must remain no-result rather than weakening the reliable-match boundary.
+  assert.deepEqual(searchScienceIndex(SEARCH_INDEX, '复查'), [])
+  assert.deepEqual(searchScienceIndex(SEARCH_INDEX, '钼靶'), [])
+})
+
+test('public English fields use token boundaries while reviewed concepts keep query-contains-term semantics', () => {
+  const publicEnglish = [
+    document({
+      documentId: 'stage-science-portability-guide',
+      articleId: 'portability-guide',
+      title: 'Portability guide',
+      route: '/subpackages/science-check-waiting/pages/article/article?articleId=portability-guide'
+    }),
+    document({
+      documentId: 'stage-science-fishery-guide',
+      articleId: 'fishery-guide',
+      title: 'Fishery guide',
+      route: '/subpackages/science-check-waiting/pages/article/article?articleId=fishery-guide'
+    })
+  ]
+  assert.deepEqual(searchScienceIndex(publicEnglish, 'port'), [])
+  assert.deepEqual(searchScienceIndex(publicEnglish, 'fish'), [])
+
+  for (const query of ['PICC', 'HER2', 'MRI']) {
+    assert.ok(searchScienceIndex(SEARCH_INDEX, query).length > 0, `${query} must match an exact reviewed public token`)
+  }
+
+  const longerPatientWording = searchScienceIndex(SEARCH_INDEX, '我想知道胸口的港和手臂上的管怎么选', { limit: 1 })[0]
+  assert.deepEqual(
+    [longerPatientWording.articleId, longerPatientWording.sectionId],
+    ['port-picc-cvc-comparison', 'daily-life-comparison']
+  )
+})
+
+test('a longest reviewed term keeps its explicit section ahead of an incidental public title match', () => {
+  const collision = document({
+    sections: [
+      { sectionId: 'incidental-title', title: '中性粒细胞是什么', summary: '公开摘要', terms: [] },
+      { sectionId: 'reviewed-target', title: '需要记录的变化', summary: '公开摘要', terms: ['中性粒细胞'] }
+    ]
+  })
+
+  const first = searchScienceIndex([collision], '中性粒细胞', { limit: 1 })[0]
+  assert.equal(first.sectionId, 'reviewed-target')
+})
+
 test('uses only the fixed integer field weights and excludes summary-only coincidences', () => {
   assert.deepEqual(SCORE, {
     title: 100,
