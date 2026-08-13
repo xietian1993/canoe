@@ -13,6 +13,8 @@ const { createLocalWellnessRepository } = require('../../miniprogram/subpackages
 const { createWellnessTrendsController } = require('../../miniprogram/subpackages/wellness/pages/trends/trends')
 
 const NOW = new Date(2026, 7, 12, 9, 0).getTime()
+const RECORD_WXML = path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/record/record.wxml')
+const RECORD_WXSS = path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/record/record.wxss')
 
 function createWellnessRecordPageDefinition(options = {}) {
   return createRecordPageDefinition({
@@ -628,9 +630,10 @@ test('record page uses native pickers, supports a second segment, locks duplicat
 })
 
 test('record page defines wrap-safe action wiring and both branches of the 3×2 font/width contract', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/record/record.wxml'), 'utf8')
-  const style = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/record/record.wxss'), 'utf8')
+  const source = fs.readFileSync(RECORD_WXML, 'utf8')
+  const style = fs.readFileSync(RECORD_WXSS, 'utf8')
   const rootRule = style.match(/\.wellness-record\{([^}]*)\}/s)?.[1] || ''
+  const canvasRule = style.match(/\.wellness-record__trend-canvas\{([^}]*)\}/s)?.[1] || ''
   const narrowRule = style.slice(style.indexOf('@media(max-width:500px)'))
 
   assert.match(source, /^<view class="wellness-record \{\{fontSizeClass\}\}">/)
@@ -648,10 +651,12 @@ test('record page defines wrap-safe action wiring and both branches of the 3×2 
     definition.onGlobalFontSizeChange.call(page, { detail: { level } })
     assert.equal(page.data.fontSizeClass, `font-size--${level}`)
 
-    for (const width of [750, 500]) {
-      if (width <= 500) {
+    for (const width of [390, 320]) {
+      assert.doesNotMatch(style, /wellness-record__trend-(?:card|details|row)[^{]*\{[^}]*(?:position:fixed|position:absolute)/s, `${level}:${width}`)
+      if (width === 320) {
         assert.match(narrowRule, /\.wellness-record__fields\{grid-template-columns:1fr\}/)
         assert.match(narrowRule, /\.wellness-record__segment button\{width:100%\}/)
+        assert.match(narrowRule, /\.wellness-record__trend-canvas/)
       } else {
         assert.match(style, /\.wellness-record__fields\{[^}]*grid-template-columns:1fr 1fr/s)
       }
@@ -660,6 +665,8 @@ test('record page defines wrap-safe action wiring and both branches of the 3×2 
       assert.match(source, /class="ui-action-button wellness-record__secondary" bindtap="onOpenReminders"/)
     }
   }
+  assert.match(canvasRule, /box-sizing:border-box/)
+  assert.match(canvasRule, /max-width:100%/)
 })
 
 test('weight page copy distinguishes save from same-date update and growth failure stays pending', async () => {

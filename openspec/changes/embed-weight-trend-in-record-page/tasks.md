@@ -18,9 +18,9 @@
 
 ## 4. Visual, accessibility, and privacy verification
 
-- [ ] 4.1 Verify the watercolor leaf-bud styling, static selected-date highlight, no red/green medical semantics, and no fill across missing dates.
-- [ ] 4.2 Verify standard/large/extra-large font modes at regular and narrow widths, complete seven-row fallback, empty/error states, and reachable controls.
-- [ ] 4.3 Verify record and trends sharing remains static and contains no local weight, trend, date-detail, record-ID, or preference values.
+- [x] 4.1 Verify the watercolor leaf-bud styling, static selected-date highlight, no red/green medical semantics, and no fill across missing dates.
+- [x] 4.2 Verify standard/large/extra-large font modes at regular and narrow widths, complete seven-row fallback, empty/error states, and reachable controls.
+- [x] 4.3 Verify record and trends sharing remains static and contains no local weight, trend, date-detail, record-ID, or preference values.
 
 ## 5. Release validation
 

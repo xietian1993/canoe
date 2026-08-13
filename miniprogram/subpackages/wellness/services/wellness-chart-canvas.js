@@ -8,6 +8,7 @@ const AREA_COLOR = 'rgba(182,166,205,.16)'
 const LINE_COLOR = '#8879a4'
 const LEAF_COLOR = '#8fa184'
 const HIGHLIGHT_COLOR = '#e1bd70'
+const LABEL_COLOR = '#756b7d'
 
 function selectWellnessCanvas(canvasId) {
   return new Promise((resolve, reject) => {
@@ -35,10 +36,14 @@ function prepareCanvasSurface(result) {
   return { context, width, height }
 }
 
-function drawGuides(context, geometry) {
+function drawGuides(context, geometry, { includeMiddle = false } = {}) {
   context.strokeStyle = GUIDE_COLOR
   context.lineWidth = 1
-  for (const y of [geometry.top, geometry.height - geometry.bottom]) {
+  const baseline = geometry.height - geometry.bottom
+  const guides = includeMiddle
+    ? [geometry.top, geometry.top + (baseline - geometry.top) / 2, baseline]
+    : [geometry.top, baseline]
+  for (const y of guides) {
     context.beginPath()
     context.moveTo(0, y)
     context.lineTo(geometry.width, y)
@@ -77,16 +82,62 @@ function drawWeightArea(context, group, baseline) {
   context.fill()
 }
 
+function drawWeightPoints(context, points) {
+  context.fillStyle = LEAF_COLOR
+  for (const point of points) {
+    context.beginPath()
+    context.arc(point.x, point.y, 3, 0, Math.PI * 2)
+    context.fill()
+  }
+}
+
+function drawWeightHighlight(context, points) {
+  const point = points.find((entry) => entry.highlighted)
+  if (!point) return
+  context.beginPath()
+  context.arc(point.x, point.y, 7, 0, Math.PI * 2)
+  context.strokeStyle = HIGHLIGHT_COLOR
+  context.lineWidth = 3
+  context.stroke()
+  context.fillStyle = LABEL_COLOR
+  context.font = '12px sans-serif'
+  context.textAlign = 'center'
+  context.textBaseline = 'bottom'
+  context.fillText(point.label || String(point.value), point.x, Math.max(14, point.y - 11))
+}
+
+function drawSparseDateLabels(context, series, geometry) {
+  const entries = Array.isArray(series) ? series : []
+  if (!entries.length) return
+  const indexes = [...new Set([0, Math.floor((entries.length - 1) / 2), entries.length - 1])]
+  context.fillStyle = LABEL_COLOR
+  context.font = '10px sans-serif'
+  context.textBaseline = 'bottom'
+  for (const index of indexes) {
+    const localDate = entries[index]?.localDate
+    if (typeof localDate !== 'string') continue
+    const x = entries.length === 1
+      ? geometry.width / 2
+      : 16 + index * ((geometry.width - 32) / (entries.length - 1))
+    context.textAlign = index === 0 ? 'left' : index === entries.length - 1 ? 'right' : 'center'
+    context.fillText(localDate.slice(5), x, geometry.height - 3)
+  }
+}
+
 function drawWeightTrendCanvas(result, series, { highlightedDate } = {}) {
   const { context, width, height } = prepareCanvasSurface(result)
   const rawGeometry = buildWeightLineGeometry(series, width, height)
   const geometry = {
     ...rawGeometry,
-    points: rawGeometry.points.map((point) => ({ ...point, highlighted: point.localDate === highlightedDate }))
+    points: rawGeometry.points.map((point) => ({
+      ...point,
+      label: series?.[point.index]?.label,
+      highlighted: point.localDate === highlightedDate
+    }))
   }
 
   context.clearRect(0, 0, geometry.width, geometry.height)
-  drawGuides(context, geometry)
+  drawGuides(context, geometry, { includeMiddle: true })
   const groups = groupContiguousWeightPoints(geometry.points)
   const baseline = geometry.height - geometry.bottom
   for (const group of groups) drawWeightArea(context, group, baseline)
@@ -100,18 +151,9 @@ function drawWeightTrendCanvas(result, series, { highlightedDate } = {}) {
     context.stroke()
   }
 
-  for (const point of geometry.points) {
-    if (point.highlighted) {
-      context.beginPath()
-      context.arc(point.x, point.y, 7, 0, Math.PI * 2)
-      context.fillStyle = HIGHLIGHT_COLOR
-      context.fill()
-    }
-    context.beginPath()
-    context.arc(point.x, point.y, 3, 0, Math.PI * 2)
-    context.fillStyle = LEAF_COLOR
-    context.fill()
-  }
+  drawWeightPoints(context, geometry.points)
+  drawWeightHighlight(context, geometry.points)
+  drawSparseDateLabels(context, series, geometry)
   return geometry
 }
 

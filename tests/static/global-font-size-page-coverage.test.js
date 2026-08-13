@@ -8,6 +8,8 @@ const {
 } = require('../../miniprogram/services/font-size-preference')
 
 const MINIPROGRAM_ROOT = path.resolve(__dirname, '../../miniprogram')
+const RECORD_WXML = path.join(MINIPROGRAM_ROOT, 'subpackages/wellness/pages/record/record.wxml')
+const RECORD_WXSS = path.join(MINIPROGRAM_ROOT, 'subpackages/wellness/pages/record/record.wxss')
 
 function registeredPageRoutes(appConfig) {
   return appConfig.pages.concat(
@@ -84,4 +86,19 @@ test('integrated awareness pages share the exact three global root font classes'
     'pages/companion/companion',
     'pages/profile/profile'
   ]), [])
+})
+
+test('inline weight trend keeps the actual 3×2 font and width layout contract', () => {
+  const wxml = fs.readFileSync(RECORD_WXML, 'utf8')
+  const wxss = fs.readFileSync(RECORD_WXSS, 'utf8')
+
+  for (const font of ['font-size-standard', 'font-size-large', 'font-size-extra-large']) {
+    assert.match(wxml, /wellness-record \{\{fontSizeClass\}\}/, font)
+    for (const width of [390, 320]) {
+      assert.doesNotMatch(wxss, /wellness-record__trend-(?:card|details|row)[^{]*\{[^}]*(?:position:fixed|position:absolute)/s, `${font}:${width}`)
+      if (width === 320) assert.match(wxss, /@media\(max-width:500px\)[\s\S]*wellness-record__trend-canvas/)
+    }
+  }
+
+  assert.match(wxss, /\.wellness-record__trend-canvas\{[^}]*box-sizing:border-box[^}]*max-width:100%/s)
 })

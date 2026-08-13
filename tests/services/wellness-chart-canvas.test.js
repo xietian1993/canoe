@@ -10,8 +10,14 @@ const {
 
 function recordingCanvas({ width = 300, height = 160, pixelRatio = 2 } = {}) {
   const operations = []
+  let fillStyle = ''
+  let strokeStyle = ''
   const context = {
     operations,
+    get fillStyle() { return fillStyle },
+    set fillStyle(value) { fillStyle = value },
+    get strokeStyle() { return strokeStyle },
+    set strokeStyle(value) { strokeStyle = value },
     clearRect(...args) { operations.push(['clearRect', ...args]) },
     fillRect(...args) { operations.push(['fillRect', ...args]) },
     beginPath() { operations.push(['beginPath']) },
@@ -19,8 +25,9 @@ function recordingCanvas({ width = 300, height = 160, pixelRatio = 2 } = {}) {
     lineTo(...args) { operations.push(['lineTo', ...args]) },
     arc(...args) { operations.push(['arc', ...args]) },
     closePath() { operations.push(['closePath']) },
-    stroke() { operations.push(['stroke']) },
-    fill() { operations.push(['fill']) },
+    stroke() { operations.push(['stroke', strokeStyle]) },
+    fill() { operations.push(['fill', fillStyle]) },
+    fillText(...args) { operations.push(['fillText', ...args, fillStyle]) },
     scale(...args) { operations.push(['scale', ...args]) }
   }
   const node = { getContext: () => context }
@@ -47,6 +54,68 @@ test('draws missing-separated weight points without crossing line or watercolor 
   assert.deepEqual(canvas.context.operations.find(([operation]) => operation === 'scale'), ['scale', 2, 2])
   assert.equal(geometry.lineSegments.length, 0)
   assert.equal(geometry.points.filter((point) => point.highlighted).length, 1)
+})
+
+test('keeps single, equal and missing-separated weights factual without direction colors', () => {
+  const single = recordingCanvas()
+  const singleGeometry = drawWeightTrendCanvas(single.result, [
+    { localDate: '2026-08-13', state: 'recorded', value: 60, label: '60.0 kg' }
+  ])
+  const equal = recordingCanvas()
+  const equalGeometry = drawWeightTrendCanvas(equal.result, [
+    { localDate: '2026-08-12', state: 'recorded', value: 60, label: '60.0 kg' },
+    { localDate: '2026-08-13', state: 'recorded', value: 60, label: '60.0 kg' }
+  ])
+  const gapped = recordingCanvas()
+  const gappedGeometry = drawWeightTrendCanvas(gapped.result, [
+    { localDate: '2026-08-11', state: 'recorded', value: 60, label: '60.0 kg' },
+    { localDate: '2026-08-12', state: 'missing', value: null, label: '未记录' },
+    { localDate: '2026-08-13', state: 'recorded', value: 60.5, label: '60.5 kg' }
+  ])
+
+  assert.equal(singleGeometry.lineSegments.length, 0)
+  assert.ok(Number.isFinite(equalGeometry.scaleMin))
+  assert.ok(Number.isFinite(equalGeometry.scaleMax))
+  assert.ok(equalGeometry.scaleMax > equalGeometry.scaleMin)
+  assert.equal(gappedGeometry.lineSegments.length, 0)
+  assert.equal(gapped.context.operations.filter((call) => call[0] === 'fill' && call[1] === 'rgba(182,166,205,.16)').length, 0)
+  assert.doesNotMatch(JSON.stringify(equal.context.operations), /#(?:ff0000|00ff00)|red|green/i)
+})
+
+test('draws three guides, watercolor layers, leaf buds, a static selected value and sparse dates in order', () => {
+  const canvas = recordingCanvas()
+  const series = Array.from({ length: 7 }, (_, index) => ({
+    localDate: `2026-08-${String(index + 7).padStart(2, '0')}`,
+    state: 'recorded',
+    value: 60 + index / 10,
+    label: `${(60 + index / 10).toFixed(1)} kg`
+  }))
+
+  drawWeightTrendCanvas(canvas.result, series, { highlightedDate: '2026-08-10' })
+
+  const calls = canvas.context.operations
+  const clearIndex = calls.findIndex((call) => call[0] === 'clearRect')
+  const guideIndexes = calls.flatMap((call, index) => call[0] === 'stroke' && call[1] === '#e7e0eb' ? [index] : [])
+  const areaIndexes = calls.flatMap((call, index) => call[0] === 'fill' && call[1] === 'rgba(182,166,205,.16)' ? [index] : [])
+  const lineIndexes = calls.flatMap((call, index) => call[0] === 'stroke' && call[1] === '#8879a4' ? [index] : [])
+  const leafIndexes = calls.flatMap((call, index) => call[0] === 'fill' && call[1] === '#8fa184' ? [index] : [])
+  const haloIndex = calls.findIndex((call) => call[0] === 'stroke' && call[1] === '#e1bd70')
+  const valueLabelIndex = calls.findIndex((call) => call[0] === 'fillText' && call[1] === '60.3 kg')
+  const dateLabels = calls.filter((call) => call[0] === 'fillText' && /^08-/.test(call[1])).map((call) => call[1])
+  const firstDateLabelIndex = calls.findIndex((call) => call[0] === 'fillText' && /^08-/.test(call[1]))
+
+  assert.equal(guideIndexes.length, 3)
+  assert.equal(areaIndexes.length, 1)
+  assert.equal(lineIndexes.length, 6)
+  assert.equal(leafIndexes.length, 7)
+  assert.ok(clearIndex < guideIndexes[0])
+  assert.ok(guideIndexes.at(-1) < areaIndexes[0])
+  assert.ok(areaIndexes[0] < lineIndexes[0])
+  assert.ok(lineIndexes.at(-1) < leafIndexes[0])
+  assert.ok(leafIndexes.at(-1) < haloIndex)
+  assert.ok(haloIndex < valueLabelIndex)
+  assert.ok(valueLabelIndex < firstDateLabelIndex)
+  assert.deepEqual(dateLabels, ['08-07', '08-10', '08-13'])
 })
 
 test('draws sleep bars with logical geometry on a pixel-ratio Canvas surface', () => {
