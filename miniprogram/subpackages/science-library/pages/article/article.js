@@ -1,5 +1,5 @@
 const { withFontSizePreference } = require('../../../../services/with-font-size-preference')
-const { normalizeScienceReaderReducedMotion } = require('../../../../services/science-section-navigation')
+const { readPublicReducedMotion } = require('../../../../services/public-ui-preferences')
 const { getScienceLibraryArticle } = require('../../content/index')
 const { getScienceLibrarySource } = require('../../content/sources')
 
@@ -68,7 +68,9 @@ function resolveScienceLibraryArticle(options = {}, dependencies = {}) {
 
 function createScienceLibraryArticlePageDefinition(dependencies = {}) {
   const wxApi = dependencies.wxApi || (typeof wx === 'undefined' ? null : wx)
-  const publicReducedMotion = normalizeScienceReaderReducedMotion(dependencies.reducedMotion)
+  const getAppInstance = typeof dependencies.getApp === 'function'
+    ? dependencies.getApp
+    : () => (typeof getApp === 'function' ? getApp() : null)
   const navigateBack = typeof dependencies.navigateBack === 'function'
     ? dependencies.navigateBack
     : () => {
@@ -94,7 +96,9 @@ function createScienceLibraryArticlePageDefinition(dependencies = {}) {
       const resolved = resolveScienceLibraryArticle(options, dependencies)
       this.setData({
         ...resolved,
-        reducedMotion: resolved.viewState === 'ready' ? publicReducedMotion : false
+        reducedMotion: resolved.viewState === 'ready'
+          ? readPublicReducedMotion(getAppInstance())
+          : false
       })
     },
     async onReady() {

@@ -2,6 +2,7 @@ const { withFontSizePreference } = require('../../services/with-font-size-prefer
 const { derivePetRewards, normalizePetNickname } = require('../../domain/pet-companion')
 const { derivePetRoomItems, groupPetRoomItems } = require('../../domain/pet-room')
 const { getPetRepository } = require('../../repositories/pet-repository')
+const { publishPublicReducedMotion } = require('../../services/public-ui-preferences')
 
 function safeResult(result, fallbackMessage) {
   if (result && result.ok === true) return result
@@ -73,6 +74,9 @@ function callNavigateBack() {
 
 function createPetProfilePageDefinition(options = {}) {
   const getRepository = typeof options.getPetRepository === 'function' ? options.getPetRepository : getPetRepository
+  const getAppInstance = typeof options.getApp === 'function'
+    ? options.getApp
+    : () => (typeof getApp === 'function' ? getApp() : null)
   const navigateBack = typeof options.navigateBack === 'function' ? options.navigateBack : callNavigateBack
   return {
     data: {
@@ -142,6 +146,7 @@ function createPetProfilePageDefinition(options = {}) {
         reducedMotion: result.data.reducedMotion,
         saveNotice: '已保存在当前设备。'
       })
+      publishPublicReducedMotion(getAppInstance(), result.data.reducedMotion)
       return result
     },
 

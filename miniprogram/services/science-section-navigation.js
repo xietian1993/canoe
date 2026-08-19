@@ -13,10 +13,6 @@ function getScienceSectionMotion(reducedMotion) {
   }
 }
 
-function normalizeScienceReaderReducedMotion(value) {
-  return value === true
-}
-
 async function readScienceReaderReducedMotion(getRepository) {
   try {
     const repository = typeof getRepository === 'function' ? getRepository() : null
@@ -35,6 +31,5 @@ module.exports = {
   SCIENCE_SECTION_HIGHLIGHT_DURATION_MS,
   isSafeScienceSectionId,
   getScienceSectionMotion,
-  normalizeScienceReaderReducedMotion,
   readScienceReaderReducedMotion
 }

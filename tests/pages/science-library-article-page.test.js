@@ -43,10 +43,12 @@ test('rejects malformed and unknown article ids without calling the accessor', (
   assert.equal(calls, 1)
 })
 
-test('accepts only an explicit public reduced-motion input before positioning one validated section', async () => {
-  const definition = createScienceLibraryArticlePageDefinition({
-    reducedMotion: true
+test('production article factory reads only the App public reduced-motion projection', async () => {
+  const previousGetApp = global.getApp
+  global.getApp = () => ({
+    globalData: { uiPreferences: { reducedMotion: true } }
   })
+  const definition = createScienceLibraryArticlePage()
   const scrolls = []
   const page = createPage(definition, {
     selectComponent(selector) {
@@ -59,14 +61,19 @@ test('accepts only an explicit public reduced-motion input before positioning on
     }
   })
 
-  definition.onLoad.call(page, {
-    articleId: 'her2-ihc-ish-results',
-    sectionId: 'testing-path'
-  })
-  await Promise.all([
-    definition.onReady.call(page),
-    definition.onReady.call(page)
-  ])
+  try {
+    definition.onLoad.call(page, {
+      articleId: 'her2-ihc-ish-results',
+      sectionId: 'testing-path'
+    })
+    await Promise.all([
+      definition.onReady.call(page),
+      definition.onReady.call(page)
+    ])
+  } finally {
+    if (previousGetApp === undefined) delete global.getApp
+    else global.getApp = previousGetApp
+  }
 
   assert.equal(page.data.reducedMotion, true)
   assert.deepEqual(scrolls, [{ value: 'testing-path', reducedMotion: true }])
@@ -96,10 +103,8 @@ test('positions one validated section after ready and leaves invalid sections at
   }
 })
 
-test('missing public reduced-motion input fails safe to regular motion before positioning', async () => {
-  const definition = createScienceLibraryArticlePageDefinition({
-    reducedMotion: 'true'
-  })
+test('missing public reduced-motion projection fails safe to regular motion before positioning', async () => {
+  const definition = createScienceLibraryArticlePageDefinition({ getApp: () => ({ globalData: {} }) })
   const observed = []
   const page = createPage(definition, {
     selectComponent() {
@@ -146,7 +151,7 @@ test('invalid article ids never read a private pet profile or position a reader'
 
 test('science-library article package has no dependency on private pet data', () => {
   const source = require('node:fs').readFileSync(require.resolve('../../miniprogram/subpackages/science-library/pages/article/article'), 'utf8')
-  assert.doesNotMatch(source, /pet-repository|getPetRepository|petProfile|getProfile/)
+  assert.doesNotMatch(source, /pet-repository|getPetRepository|petProfile|getProfile|storage|Storage/)
 })
 
 test('article sharing includes only a validated public articleId', () => {
