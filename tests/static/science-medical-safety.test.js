@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict')
+const crypto = require('node:crypto')
 const test = require('node:test')
 
 const { getScienceLibraryArticles } = require('../../miniprogram/subpackages/science-library/content')
@@ -188,7 +189,11 @@ test('vascular safety validator rejects negated care-team actors and competing s
   const unsafeFixtures = [
     '更换敷料不是由医护团队执行，而是由患者自行完成。',
     '更换敷料不应由护理人员执行，应当让患者自行完成。',
-    '换药不是由护理人员完成，而是患者自己完成。'
+    '换药不是由护理人员完成，而是患者自己完成。',
+    '更换敷料不由护理人员执行，而由患者完成。',
+    '更换敷料不由护理人员执行，而由病人完成。',
+    '换药不由医护团队完成，而由患者操作。',
+    '更换敷料并不由护理人员执行，而由患者完成。'
   ]
 
   for (const text of unsafeFixtures) {
@@ -205,10 +210,24 @@ test('vascular safety validator rejects negated care-team actors and competing s
 })
 
 test('vascular safety validator does not propagate a disclaimer across a positive flush action', () => {
-  assert.ok(
-    violationCategories('这里不提供统一冲洗剂量却用 10 mL 生理盐水冲管。')
-      .includes('flush-lock-dose-or-concentration')
-  )
+  for (const text of [
+    '这里不提供统一冲洗剂量却用 10 mL 生理盐水冲管。',
+    '这里不提供统一冲洗剂量却按规定浓度封管。'
+  ]) {
+    assert.ok(
+      violationCategories(text).includes('flush-lock-dose-or-concentration'),
+      `expected flush/lock violation for: ${text}`
+    )
+  }
+})
+
+test('vascular safety validator does not bind unrelated patient completion back to dressing care', () => {
+  for (const text of [
+    '护理人员更换敷料，患者自己完成日常记录。',
+    '护理人员更换敷料，患者自己完成签到。'
+  ]) {
+    assert.deepEqual(findVascularInstructionViolations(text), [], `expected safe fixture to pass: ${text}`)
+  }
 })
 
 test('vascular safety validator permits an explicitly rejected fixed-interval example', () => {
@@ -234,6 +253,24 @@ test('vascular-access articles contain no prohibited vascular-access instruction
     .join('\n')
 
   assert.deepEqual(findVascularInstructionViolations(vascularText), [])
+})
+
+test('reviewed vascular-access medical prose changes only through an explicit snapshot update', () => {
+  const reviewedHashes = {
+    'port-picc-cvc-comparison': '62069d32e322f30a57412ebf355e19b468e98f4ba90b09e36f0095dfe9633f02',
+    'central-line-daily-life': '6b67b900802bfcfc129607f644b9d69ea18b576c04115aa4fdfaac2347f0820e',
+    'central-line-warning-signs': '99bf578b5093e3d298f96a5b2dda78b3d564ee497081ae38bfaef202f7b7bd70'
+  }
+  const actualHashes = Object.fromEntries(
+    getScienceLibraryArticles()
+      .filter(({ topicId }) => topicId === 'vascular-access')
+      .map((article) => [
+        article.articleId,
+        crypto.createHash('sha256').update(userVisibleText(article)).digest('hex')
+      ])
+  )
+
+  assert.deepEqual(actualHashes, reviewedHashes)
 })
 
 test('library prose does not diagnose, grade risk, promise cure, or guarantee treatment', () => {
