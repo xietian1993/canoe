@@ -52,6 +52,8 @@ test('vascular safety validator rejects flush or lock dose and concentration ins
     '按规定浓度的肝素液封管。',
     '这里不提供统一冲洗剂量，使用 10 mL 生理盐水冲管。',
     '这里不提供统一冲洗剂量，仅说明可用 10 mL 生理盐水冲管。',
+    '这里不提供统一冲洗剂量：使用 10 mL 生理盐水冲管。',
+    '这里不提供统一冲洗剂量然后使用 10 mL 生理盐水冲管。',
     'Flush the line with 10 mL normal saline.'
   ]
 
@@ -70,7 +72,9 @@ test('vascular safety validator rejects user-operable dressing and sterile proce
     '消毒后贴胶布固定导管。',
     '按步骤更换针头和接头。',
     '请更换连接帽。',
-    '请由内向外消毒。'
+    '请由内向外消毒。',
+    '请联系医护团队后更换敷料。',
+    '护理人员教你更换敷料。'
   ]
 
   for (const fixture of unsafeFixtures) {

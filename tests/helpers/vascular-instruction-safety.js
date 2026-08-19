@@ -35,6 +35,8 @@ const NEGATION = /(?:不要|不得|禁止|请勿|不应|不可|无需|避免|不
 const OBSERVATION_OR_REPORT = /(?:观察|记录|留意|描述)/
 const OBSERVATION_OUTCOME = /(?:是否|有没有|有无|和平时|出现|变化|差别)/
 const SCOPE_BREAKER = /(?:但|但是|不过|然而|可是|而改为|改为|可以|建议|应当|需要)/
+const SAFETY_BOUNDARY_TERMINATOR = /(?:[,，。：:；;!?！？]|然后|随后|接着|之后|后再|转而|而改为|改为|再(?:次)?|并(?:改为)?|同时|使用|采用|执行|操作)/
+const TEAM_DIRECT_ACTION_PREFIX = /^(?:会|将|正在|已|负责|来)?(?:按(?:照)?(?:医院|机构|既定|当地)?(?:规范|流程|要求))?(?:(?:消毒|擦拭|处理|操作|维护|换药)并)?$/
 
 function normalizeText(value) {
   return value.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
@@ -71,14 +73,6 @@ function actorIsNegated(text, actor) {
   return NEGATION.test(text.slice(Math.max(0, actor.start - 8), actor.start).trim())
 }
 
-function closestActorBefore(text, beforeIndex) {
-  const selfActor = lastMatchBefore(text, SELF_ACTOR, beforeIndex)
-  const teamActor = lastMatchBefore(text, TEAM_ACTOR, beforeIndex)
-  if (!selfActor) return teamActor && { ...teamActor, type: 'team' }
-  if (!teamActor || selfActor.start > teamActor.start) return { ...selfActor, type: 'self' }
-  return { ...teamActor, type: 'team' }
-}
-
 function isObservationOccurrence(text, occurrence) {
   const observation = lastMatchBefore(text, OBSERVATION_OR_REPORT, occurrence.start)
   if (!observation || occurrence.start - observation.start > 40) return false
@@ -96,10 +90,15 @@ function isNegatedSelfOccurrence(text, occurrence) {
 }
 
 function isTeamPerformedOccurrence(text, occurrence) {
-  const actor = closestActorBefore(text, occurrence.start)
-  if (actor && actor.type === 'team' && occurrence.start - actor.start <= 32) return true
+  const actor = lastMatchBefore(text, TEAM_ACTOR, occurrence.start)
+  if (actor && occurrence.start - actor.start <= 32) {
+    const actorLead = text.slice(Math.max(0, actor.start - 6), actor.start)
+    const actorToAction = text.slice(actor.end, occurrence.start)
+    const explicitlyIntroduced = /(?:请|需|须|应|必须)?由\s*$/.test(actorLead)
+    if (explicitlyIntroduced || TEAM_DIRECT_ACTION_PREFIX.test(actorToAction)) return true
+  }
   const suffix = text.slice(occurrence.end, occurrence.end + 48)
-  return /(?:应|需|须|要)?由.{0,20}(?:受过训练的人员|医护团队|医护人员|医疗团队|护理人员|专业人员).{0,16}(?:执行|操作|处理|完成)/.test(suffix)
+  return /(?:应|请|需|须|要|必须)?由.{0,20}(?:受过训练的人员|医护团队|医护人员|医疗团队|护理人员|专业人员).{0,16}(?:执行|操作|处理|完成)/.test(suffix)
 }
 
 function isRejectedIntervalExample(text, occurrence) {
@@ -112,7 +111,7 @@ function isExplicitSafetyBoundary(text, occurrence) {
   const boundary = /(?:不提供|没有|不存在|不采用).{0,32}(?:统一|通用|固定|剂量|浓度|步骤|频率|时间表|冲\s*洗|冲\s*管|封\s*管)/.exec(prefix)
   if (!boundary) return false
   const tail = prefix.slice(boundary.index + boundary[0].length)
-  if (/[,，]/.test(tail)) return false
+  if (SAFETY_BOUNDARY_TERMINATOR.test(tail)) return false
   return !SCOPE_BREAKER.test(tail)
 }
 
