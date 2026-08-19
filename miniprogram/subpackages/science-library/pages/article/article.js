@@ -1,6 +1,5 @@
 const { withFontSizePreference } = require('../../../../services/with-font-size-preference')
-const { readScienceReaderReducedMotion } = require('../../../../services/science-section-navigation')
-const { getPetRepository } = require('../../../../repositories/pet-repository')
+const { normalizeScienceReaderReducedMotion } = require('../../../../services/science-section-navigation')
 const { getScienceLibraryArticle } = require('../../content/index')
 const { getScienceLibrarySource } = require('../../content/sources')
 
@@ -69,6 +68,7 @@ function resolveScienceLibraryArticle(options = {}, dependencies = {}) {
 
 function createScienceLibraryArticlePageDefinition(dependencies = {}) {
   const wxApi = dependencies.wxApi || (typeof wx === 'undefined' ? null : wx)
+  const publicReducedMotion = normalizeScienceReaderReducedMotion(dependencies.reducedMotion)
   const navigateBack = typeof dependencies.navigateBack === 'function'
     ? dependencies.navigateBack
     : () => {
@@ -91,30 +91,25 @@ function createScienceLibraryArticlePageDefinition(dependencies = {}) {
       this._targetScrolled = false
       this._isUnloaded = false
       this._targetPositionPromise = null
-      this._reducedMotionPromise = readScienceReaderReducedMotion(
-        typeof dependencies.getPetRepository === 'function' ? dependencies.getPetRepository : getPetRepository
-      )
-      this.setData(resolveScienceLibraryArticle(options, dependencies))
+      const resolved = resolveScienceLibraryArticle(options, dependencies)
+      this.setData({
+        ...resolved,
+        reducedMotion: resolved.viewState === 'ready' ? publicReducedMotion : false
+      })
     },
     async onReady() {
       if (this._targetScrolled) return false
       if (this._targetPositionPromise) return this._targetPositionPromise
-      const getRepository = typeof dependencies.getPetRepository === 'function'
-        ? dependencies.getPetRepository
-        : getPetRepository
       const positionPromise = (async () => {
-        const reducedMotion = await (this._reducedMotionPromise || readScienceReaderReducedMotion(getRepository))
         if (this._isUnloaded) return false
         return new Promise((resolve) => {
-          this.setData({ reducedMotion }, () => {
-            if (this._isUnloaded || this._targetScrolled) return resolve(false)
-            this._targetScrolled = true
-            const sectionId = this.data.viewState === 'ready' ? this.data.targetSectionId : ''
-            if (!SAFE_SECTION_ID.test(sectionId) || typeof this.selectComponent !== 'function') return resolve(false)
-            const reader = this.selectComponent('.science-article-view')
-            if (!reader || typeof reader.scrollToSection !== 'function') return resolve(false)
-            resolve(reader.scrollToSection(sectionId) !== false)
-          })
+          if (this._isUnloaded || this._targetScrolled) return resolve(false)
+          this._targetScrolled = true
+          const sectionId = this.data.viewState === 'ready' ? this.data.targetSectionId : ''
+          if (!SAFE_SECTION_ID.test(sectionId) || typeof this.selectComponent !== 'function') return resolve(false)
+          const reader = this.selectComponent('.science-article-view')
+          if (!reader || typeof reader.scrollToSection !== 'function') return resolve(false)
+          resolve(reader.scrollToSection(sectionId) !== false)
         })
       })()
       this._targetPositionPromise = positionPromise

@@ -9,8 +9,12 @@ function isSafeScienceSectionId(value) {
 function getScienceSectionMotion(reducedMotion) {
   return {
     scrollDuration: reducedMotion ? 0 : SCIENCE_SECTION_SCROLL_DURATION_MS,
-    highlightDuration: reducedMotion ? 0 : SCIENCE_SECTION_HIGHLIGHT_DURATION_MS
+    highlightDuration: SCIENCE_SECTION_HIGHLIGHT_DURATION_MS
   }
+}
+
+function normalizeScienceReaderReducedMotion(value) {
+  return value === true
 }
 
 async function readScienceReaderReducedMotion(getRepository) {
@@ -31,5 +35,6 @@ module.exports = {
   SCIENCE_SECTION_HIGHLIGHT_DURATION_MS,
   isSafeScienceSectionId,
   getScienceSectionMotion,
+  normalizeScienceReaderReducedMotion,
   readScienceReaderReducedMotion
 }

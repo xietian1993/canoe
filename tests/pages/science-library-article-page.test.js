@@ -43,11 +43,9 @@ test('rejects malformed and unknown article ids without calling the accessor', (
   assert.equal(calls, 1)
 })
 
-test('reads reduced motion before positioning one validated section in the shared reader', async () => {
+test('accepts only an explicit public reduced-motion input before positioning one validated section', async () => {
   const definition = createScienceLibraryArticlePageDefinition({
-    getPetRepository: () => ({
-      getProfile: async () => ({ ok: true, data: { reducedMotion: true } })
-    })
+    reducedMotion: true
   })
   const scrolls = []
   const page = createPage(definition, {
@@ -98,9 +96,9 @@ test('positions one validated section after ready and leaves invalid sections at
   }
 })
 
-test('profile read failures fail safe to regular motion before positioning', async () => {
+test('missing public reduced-motion input fails safe to regular motion before positioning', async () => {
   const definition = createScienceLibraryArticlePageDefinition({
-    getPetRepository: () => ({ getProfile: async () => { throw new Error('offline') } })
+    reducedMotion: 'true'
   })
   const observed = []
   const page = createPage(definition, {
@@ -117,6 +115,38 @@ test('profile read failures fail safe to regular motion before positioning', asy
 
   assert.equal(page.data.reducedMotion, false)
   assert.deepEqual(observed, [false])
+})
+
+test('invalid article ids never read a private pet profile or position a reader', async () => {
+  let repositoryReads = 0
+  let profileReads = 0
+  const definition = createScienceLibraryArticlePageDefinition({
+    getPetRepository() {
+      repositoryReads += 1
+      return {
+        async getProfile() {
+          profileReads += 1
+          return { ok: true, data: { reducedMotion: true } }
+        }
+      }
+    }
+  })
+  const page = createPage(definition, {
+    selectComponent() { assert.fail('invalid article must not position a reader') }
+  })
+
+  definition.onLoad.call(page, { articleId: '../private', sectionId: 'overview' })
+  await definition.onReady.call(page)
+
+  assert.equal(page.data.viewState, 'not-found')
+  assert.equal(repositoryReads, 0)
+  assert.equal(profileReads, 0)
+  assert.equal(page.data.reducedMotion, false)
+})
+
+test('science-library article package has no dependency on private pet data', () => {
+  const source = require('node:fs').readFileSync(require.resolve('../../miniprogram/subpackages/science-library/pages/article/article'), 'utf8')
+  assert.doesNotMatch(source, /pet-repository|getPetRepository|petProfile|getProfile/)
 })
 
 test('article sharing includes only a validated public articleId', () => {

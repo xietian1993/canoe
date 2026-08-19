@@ -41,13 +41,13 @@ test('does not query or scroll for an unsafe section id', () => {
   assert.equal(queries, 0)
 })
 
-test('reduced motion keeps the non-color cue but removes scroll and highlight animation time', () => {
+test('reduced motion keeps the static non-color cue for a finite readable interval', () => {
   const scrolls = []
   const timers = []
   const definition = createScienceArticleViewDefinition({
     createSelectorQuery: () => createSelectorQuery({ top: 120 }, { scrollTop: 40 }),
     pageScrollTo(options) { scrolls.push(options) },
-    setTimeout(callback, delay) { timers.push(delay); return 'reduced-highlight' }
+    setTimeout(callback, delay) { timers.push({ callback, delay }); return 'reduced-highlight' }
   })
   const component = {
     data: { reducedMotion: true, highlightedSectionId: '' },
@@ -56,8 +56,10 @@ test('reduced motion keeps the non-color cue but removes scroll and highlight an
 
   assert.equal(definition.methods.scrollToSection.call(component, 'overview'), true)
   assert.deepEqual(scrolls, [{ scrollTop: 144, duration: 0 }])
-  assert.deepEqual(timers, [0])
+  assert.deepEqual(timers.map((timer) => timer.delay), [720])
   assert.equal(component.data.highlightedSectionId, 'overview')
+  timers[0].callback()
+  assert.equal(component.data.highlightedSectionId, '')
 })
 
 test('clears its finite highlight timer when the shared reader detaches', () => {

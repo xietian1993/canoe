@@ -62,7 +62,9 @@ test('reduced motion positions once without animated emphasis', async () => {
   assert.equal(page.data.reducedMotion, true)
   assert.deepEqual(scrolls, [{ selector: '#awareness-section-overview', duration: 0 }])
   assert.equal(page.data.highlightedSectionId, 'overview')
-  assert.deepEqual(timers.map((timer) => timer.delay), [0])
+  assert.deepEqual(timers.map((timer) => timer.delay), [720])
+  timers[0].callback()
+  assert.equal(page.data.highlightedSectionId, '')
 })
 
 test('invalid awareness section ids leave the valid article at its top', async () => {
