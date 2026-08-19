@@ -31,7 +31,7 @@ const AWARENESS_SUMMARY_FIELDS = Object.freeze([
   'latestObservationDate',
   'observationCount'
 ])
-const RELEASE_VERSION = '1.4.1'
+const RELEASE_VERSION = '1.5.0'
 
 function success(data) {
   return { ok: true, data }

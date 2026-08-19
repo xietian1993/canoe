@@ -5,6 +5,7 @@ const path = require('node:path')
 
 const {
   AWARENESS_ROUTE,
+  SCIENCE_LIBRARY_ROUTE,
   createBreastAwarenessController,
   createBreastAwarenessPageDefinition
 } = require('../../miniprogram/subpackages/breast-awareness/pages/home/home')
@@ -211,7 +212,7 @@ test('article cards and discovery keywords navigate to the independent reading p
   const routes = []
   const definition = createBreastAwarenessPageDefinition({ navigateTo: ({ url }) => routes.push(url) })
   const context = {
-    data: { articles: [{ id: 'one', sections: [{}], discoverKeywords: [{ id: 'detail', label: '详情', sectionIndex: 0 }] }] }
+    data: { articles: [{ id: 'one', sections: [{ sectionId: 'detail' }], discoverKeywords: [{ id: 'detail', label: '详情', sectionId: 'detail' }] }] }
   }
 
   definition.onOpenArticle.call(context, { currentTarget: { dataset: { articleId: 'one' } } })
@@ -219,7 +220,7 @@ test('article cards and discovery keywords navigate to the independent reading p
 
   assert.deepEqual(routes, [
     '/subpackages/breast-awareness/pages/article/article?id=one',
-    '/subpackages/breast-awareness/pages/article/article?id=one&section=0'
+    '/subpackages/breast-awareness/pages/article/article?id=one&sectionId=detail'
   ])
 })
 
@@ -287,14 +288,16 @@ test('awareness discovery controls render dynamic keywords without in-home secti
   assert.doesNotMatch(wxml, /awareness-section-/)
 })
 
-test('article page validates ids before lookup, rejects unknown ids and scrolls only to an existing section', () => {
+test('article page validates ids before lookup, rejects unknown ids and scrolls only to an existing section', async () => {
   assert.equal(typeof articlePage.createAwarenessArticleDefinition, 'function')
   const lookedUp = []
   const scrolls = []
-  const article = { id: 'one', title: '文章', sections: [{ title: '第一节' }] }
+  const article = { id: 'one', title: '文章', sections: [{ sectionId: 'first-section', title: '第一节' }] }
   const definition = articlePage.createAwarenessArticleDefinition({
     getArticleById(id) { lookedUp.push(id); return id === 'one' ? article : null },
-    wxApi: { pageScrollTo(options) { scrolls.push(options) } }
+    getPetRepository: () => ({ getProfile: async () => ({ ok: true, data: { reducedMotion: false } }) }),
+    wxApi: { pageScrollTo(options) { scrolls.push(options) } },
+    setTimeout() { return 'finite-highlight' }
   })
   const page = { data: structuredClone(definition.data), setData(patch, done) { Object.assign(this.data, patch); if (done) done() } }
 
@@ -308,22 +311,25 @@ test('article page validates ids before lookup, rejects unknown ids and scrolls 
   assert.equal(page.data.viewState, 'error')
   assert.equal(page.data.article, null)
 
-  definition.onLoad.call(page, { id: 'one', section: '0' })
+  definition.onLoad.call(page, { id: 'one', sectionId: 'first-section' })
+  await definition.onReady.call(page)
   assert.equal(page.data.viewState, 'ready')
   assert.equal(page.data.article.id, 'one')
-  assert.deepEqual(scrolls, [{ selector: '#awareness-section-0', duration: 320 }])
+  assert.deepEqual(scrolls, [{ selector: '#awareness-section-first-section', duration: 280 }])
 })
 
-test('article page ignores malformed, negative and missing section targets without hiding valid content', () => {
+test('article page ignores malformed, negative and missing section targets without hiding valid content', async () => {
   assert.equal(typeof articlePage.createAwarenessArticleDefinition, 'function')
   const scrolls = []
   const definition = articlePage.createAwarenessArticleDefinition({
     getArticleById: () => ({ id: 'one', sections: [{}] }),
+    getPetRepository: () => ({ getProfile: async () => ({ ok: true, data: { reducedMotion: false } }) }),
     wxApi: { pageScrollTo(options) { scrolls.push(options) } }
   })
   for (const section of ['-1', '1.5', '01', '1']) {
     const page = { data: structuredClone(definition.data), setData(patch, done) { Object.assign(this.data, patch); if (done) done() } }
     definition.onLoad.call(page, { id: 'one', section })
+    await definition.onReady.call(page)
     assert.equal(page.data.viewState, 'ready')
   }
   assert.deepEqual(scrolls, [])
@@ -570,4 +576,217 @@ test('awareness home primary navigation is resolver-driven without requiring a t
   const styles = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/home/home.wxss'), 'utf8')
   assert.match(wxml, /<bottom-nav[^>]*active="\{\{activePrimaryId\}\}"[^>]*mode="\{\{experienceMode\}\}"/)
   assert.match(styles, /\.awareness\s*>\s*bottom-nav\s*\{[^}]*position:\s*fixed/s)
+})
+
+test('awareness outer search sends one normalized query without placing it in the route or changing mode', () => {
+  const routes = []
+  const emitted = []
+  let succeed
+  const definition = createBreastAwarenessPageDefinition({
+    navigateTo(options) {
+      routes.push(options.url)
+      succeed = options.success
+    }
+  })
+  const page = {
+    data: Object.assign({}, definition.data, { experienceMode: 'awareness', isReadOnly: false }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  definition.onScienceSearchInput.call(page, { detail: { value: '  HER2\n  2+  ' } })
+  definition.onOpenScienceLibrary.call(page)
+
+  assert.equal(SCIENCE_LIBRARY_ROUTE, '/subpackages/science-library/pages/search/search')
+  assert.deepEqual(routes, [SCIENCE_LIBRARY_ROUTE])
+  assert.deepEqual(emitted, [])
+  const result = { eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } }
+  succeed(result)
+  succeed(result)
+  assert.deepEqual(emitted, [['scienceQuery', { query: 'HER2 2+' }]])
+  assert.equal(page.data.experienceMode, 'awareness')
+  assert.equal(page.data.isReadOnly, false)
+  assert.equal(routes[0].includes('?'), false)
+})
+
+test('awareness outer search still opens browse mode without a usable EventChannel', () => {
+  const routes = []
+  for (const result of [undefined, { eventChannel: { emit: 'not-a-function' } }]) {
+    const definition = createBreastAwarenessPageDefinition({
+      navigateTo(options) {
+        routes.push(options.url)
+        assert.doesNotThrow(() => options.success(result))
+      }
+    })
+    const page = {
+      data: structuredClone(definition.data),
+      setData(patch) { Object.assign(this.data, patch) }
+    }
+    assert.doesNotThrow(() => definition.onScienceSearchInput.call(page, { detail: { value: { private: true } } }))
+    page.data.scienceQuery = '问'.repeat(81)
+    assert.doesNotThrow(() => definition.onOpenScienceLibrary.call(page))
+  }
+
+  assert.deepEqual(routes, [SCIENCE_LIBRARY_ROUTE, SCIENCE_LIBRARY_ROUTE])
+})
+
+test('awareness outer search validates raw Unicode before whitespace normalization', () => {
+  const navigations = []
+  const emitted = []
+  const definition = createBreastAwarenessPageDefinition({ navigateTo(options) { navigations.push(options) } })
+  const page = {
+    data: structuredClone(definition.data),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+  const channelResult = { eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } }
+  const open = (query) => {
+    page.data.scienceQuery = query
+    definition.onOpenScienceLibrary.call(page)
+    navigations.at(-1).success(channelResult)
+  }
+
+  open('问'.repeat(79) + '  ')
+  open(`HER2${String.fromCharCode(0xD800)}`)
+  open(`HER2${String.fromCharCode(0xDC00)}`)
+  const astralBoundary = '😀'.repeat(80)
+  open(astralBoundary)
+
+  assert.deepEqual(navigations.map(({ url }) => url), Array(4).fill(SCIENCE_LIBRARY_ROUTE))
+  assert.deepEqual(emitted, [['scienceQuery', { query: astralBoundary }]])
+})
+
+test('awareness outer search owns only one navigation while a tap is in flight', () => {
+  const navigations = []
+  const emitted = []
+  const definition = createBreastAwarenessPageDefinition({ navigateTo(options) { navigations.push(options) } })
+  const page = {
+    data: Object.assign({}, definition.data, { scienceQuery: 'HER2 2+' }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  definition.onOpenScienceLibrary.call(page)
+  definition.onOpenScienceLibrary.call(page)
+  assert.equal(navigations.length, 1)
+
+  const result = { eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } }
+  navigations[0].success(result)
+  navigations[0].success(result)
+  assert.deepEqual(emitted, [['scienceQuery', { query: 'HER2 2+' }]])
+})
+
+test('awareness outer search releases failed and thrown navigation ownership for retry', () => {
+  const navigations = []
+  const emitted = []
+  let attempts = 0
+  let throwNext = false
+  const definition = createBreastAwarenessPageDefinition({
+    navigateTo(options) {
+      attempts += 1
+      if (throwNext) {
+        throwNext = false
+        throw new Error('native navigation threw')
+      }
+      navigations.push(options)
+    }
+  })
+  const page = {
+    data: Object.assign({}, definition.data, { scienceQuery: 'HER2 2+' }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+  const result = { eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } }
+
+  definition.onOpenScienceLibrary.call(page)
+  assert.equal(typeof navigations[0].fail, 'function')
+  navigations[0].fail()
+  navigations[0].success(result)
+  assert.deepEqual(emitted, [])
+
+  definition.onOpenScienceLibrary.call(page)
+  navigations[1].success(result)
+  assert.deepEqual(emitted, [['scienceQuery', { query: 'HER2 2+' }]])
+
+  throwNext = true
+  definition.onOpenScienceLibrary.call(page)
+  definition.onOpenScienceLibrary.call(page)
+  navigations[2].success(result)
+  assert.equal(attempts, 4)
+  assert.equal(emitted.length, 2)
+})
+
+test('awareness route-induced hide keeps the outer-search handoff alive through success', () => {
+  const navigations = []
+  const emitted = []
+  const definition = createBreastAwarenessPageDefinition({ navigateTo(options) { navigations.push(options) } })
+  const page = {
+    data: Object.assign({}, definition.data, { scienceQuery: 'HER2 2+' }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+  const result = { eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } }
+
+  definition.onOpenScienceLibrary.call(page)
+  definition.onHide.call(page)
+  navigations[0].success(result)
+  navigations[0].success(result)
+
+  assert.deepEqual(emitted, [['scienceQuery', { query: 'HER2 2+' }]])
+})
+
+test('awareness return invalidates an unfinished hidden outer-search handoff and permits retry', () => {
+  const navigations = []
+  const emitted = []
+  const definition = createBreastAwarenessPageDefinition({ navigateTo(options) { navigations.push(options) } })
+  const page = {
+    data: Object.assign({}, definition.data, { scienceQuery: 'HER2 2+' }),
+    setData(patch) { Object.assign(this.data, patch) },
+    loadAwareness() {}
+  }
+  const result = { eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } }
+
+  definition.onOpenScienceLibrary.call(page)
+  definition.onHide.call(page)
+  page._awarenessHasShown = true
+  definition.onShow.call(page)
+  definition.onOpenScienceLibrary.call(page)
+  navigations[0].success(result)
+  assert.deepEqual(emitted, [])
+  assert.equal(navigations.length, 2)
+
+  definition.onOpenScienceLibrary.call(page)
+  assert.equal(navigations.length, 2)
+  navigations[1].success(result)
+  assert.equal(emitted.length, 1)
+})
+
+test('awareness unload invalidates an unfinished outer-search handoff', () => {
+  const navigations = []
+  const emitted = []
+  const definition = createBreastAwarenessPageDefinition({ navigateTo(options) { navigations.push(options) } })
+  const page = {
+    data: Object.assign({}, definition.data, { scienceQuery: 'HER2 2+' }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  definition.onOpenScienceLibrary.call(page)
+  definition.onUnload.call(page)
+  navigations[0].success({ eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } })
+
+  assert.deepEqual(emitted, [])
+})
+
+test('awareness search entry sits between the hero and primary content with wrapping accessible controls', () => {
+  const root = path.resolve(__dirname, '../../miniprogram/subpackages/breast-awareness/pages/home/home')
+  const wxml = fs.readFileSync(`${root}.wxml`, 'utf8')
+  const wxss = fs.readFileSync(`${root}.wxss`, 'utf8')
+  const hero = wxml.indexOf('awareness__hero')
+  const entry = wxml.indexOf('awareness__science-search')
+  const primary = wxml.indexOf('awareness__pet-card')
+
+  assert.equal(hero < entry && entry < primary, true)
+  assert.match(wxml, /<input[^>]+value="\{\{scienceQuery\}\}"[^>]+aria-label="搜索科学资料库"[^>]+bindinput="onScienceSearchInput"[^>]+bindconfirm="onOpenScienceLibrary"/s)
+  assert.match(wxml, /<text class="awareness__science-search-hint">[^<]+<\/text>/)
+  assert.match(wxml, /<button[^>]+class="awareness__science-search-submit ui-action-button"[^>]+bindtap="onOpenScienceLibrary"/s)
+  assert.match(wxss, /\.awareness__science-search-row\s*\{[^}]*display:\s*flex[^}]*flex-wrap:\s*wrap/s)
+  assert.match(wxss, /\.awareness__science-search-input[^\{]*\{[^}]*min-height:\s*88rpx[^}]*min-width:\s*0/s)
+  assert.match(wxss, /\.awareness__science-search-submit[^\{]*\{[^}]*min-height:\s*88rpx[^}]*white-space:\s*normal[^}]*overflow-wrap:\s*anywhere/s)
+  assert.match(wxss, /\.awareness__science-search-hint[^\{]*\{[^}]*white-space:\s*normal[^}]*overflow-wrap:\s*anywhere/s)
+  assert.match(wxss, /@media\s*\(max-width\s*:\s*500px\)[\s\S]*\.awareness__science-search-row[^\{]*\{[^}]*flex-direction:\s*column/s)
 })

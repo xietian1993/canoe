@@ -67,6 +67,31 @@ test('pet profile trims a valid Unicode nickname and persists reduced motion', a
   assert.deepEqual(saves, [{ nickname: '🌿小叶', reducedMotion: true }])
 })
 
+test('saving the profile immediately updates only the App public motion projection', async () => {
+  const app = {
+    globalData: {
+      uiPreferences: { reducedMotion: false },
+      privateSentinel: 'must remain unrelated'
+    }
+  }
+  const definition = createPetProfilePageDefinition({
+    getPetRepository: () => repository(),
+    getApp: () => app
+  })
+  const page = {
+    data: { ...structuredClone(definition.data), nickname: '阿福', reducedMotion: true },
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  const result = await definition.onSave.call(page)
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(app.globalData.uiPreferences, { reducedMotion: true })
+  assert.equal(await app.globalData.uiPreferencesReady, true)
+  assert.equal(app.globalData.privateSentinel, 'must remain unrelated')
+  assert.doesNotMatch(JSON.stringify(app.globalData.uiPreferences), /阿福|nickname|createdAt|updatedAt/)
+})
+
 test('pet profile rejects an empty or overlong nickname before touching storage', async () => {
   let saves = 0
   const controller = createPetProfileController({

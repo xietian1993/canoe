@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { getStageScienceCards } = require('../../miniprogram/content/science')
 const { getScienceIllustrationMetadata } = require('../../miniprogram/content/science/science-illustrations')
+const { resolvePackArticle, createPackPageDefinition } = require('../../miniprogram/content/science/create-pack-page')
 
 const STAGE_IDS = [
   'check-waiting',
@@ -41,4 +42,39 @@ test('each science subpackage resolves only articles from its own stage', () => 
     assert.match(wxml, /science-article-view/)
     assert.match(wxml, /重新返回选择/)
   }
+})
+
+test('pack page requests one safe section and invalid ids stay at the article top', () => {
+  assert.equal(resolvePackArticle('treatment-planning', {
+    articleId: 'her2-positive-treatment', sectionId: 'care-team'
+  }).targetSectionId, 'care-team')
+  assert.equal(resolvePackArticle('treatment-planning', {
+    articleId: 'her2-positive-treatment', sectionId: '../private'
+  }).targetSectionId, '')
+})
+
+test('all stage article templates pass their reduced-motion state to the shared reader', () => {
+  for (const stageId of STAGE_IDS) {
+    const filename = path.join(__dirname, `../../miniprogram/subpackages/science-${stageId}/pages/article/article.wxml`)
+    const wxml = fs.readFileSync(filename, 'utf8')
+    assert.match(wxml, /<science-article-view[^>]*reduced-motion="\{\{reducedMotion\}\}"/)
+  }
+})
+
+test('pack page reads reduced motion from the saved pet profile before anchor scroll', async () => {
+  const definition = createPackPageDefinition('treatment-planning', {
+    getPetRepository: () => ({ getProfile: async () => ({ ok: true, data: { reducedMotion: true } }) })
+  })
+  const scrolls = []
+  const page = {
+    data: structuredClone(definition.data),
+    setData(patch, done) { Object.assign(this.data, patch); if (done) done() },
+    selectComponent() { return { scrollToSection(sectionId) { scrolls.push(sectionId) } } }
+  }
+
+  definition.onLoad.call(page, { articleId: 'her2-positive-treatment', sectionId: 'care-team' })
+  await definition.onReady.call(page)
+
+  assert.equal(page.data.reducedMotion, true)
+  assert.deepEqual(scrolls, ['care-team'])
 })

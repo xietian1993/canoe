@@ -16,8 +16,8 @@ function illustration(id, alt) {
   }
 }
 
-function section(title, paragraphs, bullets) {
-  return { title, paragraphs, bullets }
+function section(sectionId, title, paragraphs, bullets) {
+  return { sectionId, title, paragraphs, bullets }
 }
 
 function article(input) {

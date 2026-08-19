@@ -16,15 +16,19 @@ function registeredPages() {
   const packs = app.subPackages.flatMap((pack) => pack.pages.map((page) => ({
     route: `${pack.root}/${page}`,
     filename: path.join(miniprogramRoot, pack.root, `${page}.js`),
-    kind: /^subpackages\/science-/.test(pack.root) ? 'public-science' : 'generic'
+    kind: /^subpackages\/science-/.test(pack.root) && page === 'pages/article/article'
+      ? 'public-science'
+      : 'generic'
   })))
   return main.concat(packs)
 }
 
 test('all registered pages receive universal friend and timeline sharing', () => {
   const pages = registeredPages()
-  assert.equal(pages.length, 33)
-  assert.deepEqual(pages.slice(-4).map((page) => page.route), [
+  assert.equal(pages.length, 35)
+  assert.deepEqual(pages.slice(-6).map((page) => page.route), [
+    'subpackages/science-library/pages/search/search',
+    'subpackages/science-library/pages/article/article',
     'subpackages/wellness/pages/record/record',
     'subpackages/wellness/pages/trends/trends',
     'subpackages/wellness/pages/reminders/reminders',
@@ -43,7 +47,7 @@ test('all registered pages receive universal friend and timeline sharing', () =>
   assert.match(sharingSource, /shareAppMessage.{0,80}shareTimeline/)
 })
 
-test('article-aware timeline payloads remain limited to exactly nine public science registrations', () => {
+test('article-aware timeline payloads remain limited to the ten public science registrations', () => {
   const pages = registeredPages()
   const publicRoutes = pages.filter((page) => page.kind === 'public-science').map((page) => page.route)
   assert.deepEqual(publicRoutes, [
@@ -55,7 +59,8 @@ test('article-aware timeline payloads remain limited to exactly nine public scie
     'subpackages/science-surgery-recovery/pages/article/article',
     'subpackages/science-radio-chemo-adjuvant/pages/article/article',
     'subpackages/science-long-term-recovery/pages/article/article',
-    'subpackages/science-follow-up-life/pages/article/article'
+    'subpackages/science-follow-up-life/pages/article/article',
+    'subpackages/science-library/pages/article/article'
   ])
   assert.equal(publicRoutes.includes('subpackages/breast-awareness/pages/home/home'), false)
 

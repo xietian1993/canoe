@@ -6,7 +6,12 @@ const {
   sleepGrowthEventId,
   weightGrowthEventId
 } = require('../../domain/wellness-record')
+const { buildLocalDateWindow, buildWeightTrend } = require('../../domain/wellness-trend')
 const { createWellnessConsentGuard } = require('../../services/wellness-consent-guard')
+const {
+  drawWeightTrendCanvas,
+  selectWellnessCanvas
+} = require('../../services/wellness-chart-canvas')
 
 const RECORD_TYPES = new Set(['sleep', 'weight'])
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -38,8 +43,13 @@ function success(data) {
   return { ok: true, data }
 }
 
-function failure(message) {
-  return { ok: false, error: { code: 'REQUEST_FAILED', message } }
+function failure(code, message) {
+  return {
+    ok: false,
+    error: message === undefined
+      ? { code: 'REQUEST_FAILED', message: code }
+      : { code, message }
+  }
 }
 
 function messageForWellnessError(code, fallback) {
@@ -129,6 +139,37 @@ function generatedSessionId(now) {
 
 function normalizeType(type) {
   return RECORD_TYPES.has(type) ? type : 'sleep'
+}
+
+function createInlineWeightTrendController(options = {}) {
+  const wellnessRepository = options.wellnessRepository
+
+  return {
+    async load({ endDate, unit } = {}) {
+      let records
+      try {
+        if (!wellnessRepository || typeof wellnessRepository.listWeightRecords !== 'function') {
+          return failure('暂时没能读取体重记录，请重新加载。')
+        }
+        records = await wellnessRepository.listWeightRecords()
+      } catch {
+        return failure('暂时没能读取体重记录，请重新加载。')
+      }
+      if (!records || typeof records.ok !== 'boolean') return failure('暂时没能读取体重记录，请重新加载。')
+      if (!records.ok) return records
+
+      const dates = buildLocalDateWindow(endDate, 7)
+      const displayUnit = unit === 'jin' ? 'jin' : 'kg'
+      const series = buildWeightTrend(records.data, dates, displayUnit)
+      return success({
+        endDate,
+        unit: displayUnit,
+        series,
+        details: series.map((entry) => ({ localDate: entry.localDate, label: entry.label })),
+        isEmpty: series.every((entry) => entry.state === 'missing')
+      })
+    }
+  }
 }
 
 function createWellnessRecordController(options = {}) {
@@ -228,11 +269,17 @@ function createWellnessRecordPageDefinition(options = {}) {
   const getPet = typeof options.getPetRepository === 'function' ? options.getPetRepository : getPetRepository
   const now = typeof options.now === 'function' ? options.now : Date.now
   const navigateTo = typeof options.navigateTo === 'function' ? options.navigateTo : (navigation) => callWx('navigateTo', navigation)
+  const selectCanvas = typeof options.selectWellnessCanvas === 'function' ? options.selectWellnessCanvas : selectWellnessCanvas
+  const drawWeightCanvas = typeof options.drawWeightTrendCanvas === 'function' ? options.drawWeightTrendCanvas : drawWeightTrendCanvas
   const initial = localDateTime(now())
   const requireConsent = createWellnessConsentGuard(options)
 
   function controller() {
     return createWellnessRecordController({ wellnessRepository: getWellness(), petRepository: getPet(), now })
+  }
+
+  function inlineWeightTrendController() {
+    return createInlineWeightTrendController({ wellnessRepository: getWellness() })
   }
 
   function refreshSleepView(page, wakeDate = page.data.wakeDate) {
@@ -267,7 +314,7 @@ function createWellnessRecordPageDefinition(options = {}) {
     }), '这段睡眠的时间无效，请重新选择。')
   }
 
-  return {
+  const definition = {
     data: {
       viewState: 'loading',
       type: 'sleep',
@@ -289,6 +336,13 @@ function createWellnessRecordPageDefinition(options = {}) {
       preferredWeightUnit: 'kg',
       weightConvertedCopy: '',
       weightSaveLabel: '保存今天的体重',
+      weightTrendState: 'idle',
+      weightTrendEndDate: initial.localDate,
+      weightTrendUnit: 'kg',
+      weightTrendDetails: [],
+      weightTrendNotice: '',
+      canRetryWeightTrend: false,
+      highlightedWeightDate: '',
       isSaving: false,
       inlineError: '',
       growthPending: false
@@ -334,10 +388,73 @@ function createWellnessRecordPageDefinition(options = {}) {
         growthPending: result.data.growthPending
       })
       refreshSleepView(this, result.data.selectedDate)
+      if (result.data.type === 'weight') await definition.refreshInlineWeightTrend.call(this)
       return result
     },
 
     onRetry() { return this.loadRecord() },
+    async refreshInlineWeightTrend({ highlightedDate = '' } = {}) {
+      const requestId = (this._weightTrendRequestId || 0) + 1
+      this._weightTrendRequestId = requestId
+      this.setData({ weightTrendState: 'loading' })
+      const result = await inlineWeightTrendController().load({
+        endDate: this.data.selectedDate,
+        unit: this.data.weightUnit
+      })
+      if (requestId !== this._weightTrendRequestId) return { ok: true, data: null, stale: true }
+      if (!result.ok) {
+        this.setData({
+          weightTrendState: 'error',
+          weightTrendNotice: result.error.message,
+          canRetryWeightTrend: true
+        })
+        return result
+      }
+
+      this._inlineWeightTrendSeries = result.data.series
+      this.setData({
+        weightTrendState: result.data.isEmpty ? 'empty' : 'ready',
+        weightTrendEndDate: result.data.endDate,
+        weightTrendUnit: result.data.unit,
+        weightTrendDetails: result.data.details,
+        highlightedWeightDate: highlightedDate
+      })
+      if (requestId !== this._weightTrendRequestId) return { ok: true, data: null, stale: true }
+      if (result.data.isEmpty) {
+        this.setData({ weightTrendNotice: '', canRetryWeightTrend: false })
+        return result
+      }
+      const drawn = await definition.drawInlineWeightTrend.call(this, {
+        requestId,
+        series: result.data.series,
+        highlightedDate
+      })
+      if (drawn.stale) return drawn
+      return drawn.ok ? result : drawn
+    },
+    async drawInlineWeightTrend({
+      requestId = this._weightTrendRequestId,
+      series = this._inlineWeightTrendSeries,
+      highlightedDate = this.data.highlightedWeightDate
+    } = {}) {
+      try {
+        const canvas = await selectCanvas('inlineWeightTrendCanvas')
+        if (requestId !== this._weightTrendRequestId) return { ok: true, data: null, stale: true }
+        drawWeightCanvas(canvas, series, { highlightedDate })
+        this.setData({ weightTrendNotice: '', canRetryWeightTrend: false })
+        return success(null)
+      } catch {
+        if (requestId !== this._weightTrendRequestId) return { ok: true, data: null, stale: true }
+        const message = '图形暂时没有显示，下面的记录明细仍可查看。'
+        this.setData({ weightTrendNotice: message, canRetryWeightTrend: true })
+        return failure('CHART_UNAVAILABLE', message)
+      }
+    },
+    onRetryWeightTrend() {
+      return definition.refreshInlineWeightTrend.call(this, {
+        highlightedDate: this.data.highlightedWeightDate
+      })
+    },
     onSleepDateChange(event) { const value = event?.detail?.value; if (DATE_PATTERN.test(value)) this.setData({ sleepDate: value, inlineError: '' }) },
     onSleepTimeChange(event) { const value = event?.detail?.value; if (TIME_PATTERN.test(value)) this.setData({ sleepTime: value, inlineError: '' }) },
     async onWakeDateChange(event) {
@@ -383,6 +500,8 @@ function createWellnessRecordPageDefinition(options = {}) {
         weightSaveLabel: record ? '更新今天的体重' : '保存今天的体重',
         inlineError: ''
       })
+      await definition.refreshInlineWeightTrend.call(this)
+      return result
     },
     onWeightInput(event) {
       const weightValue = event?.detail?.value || ''
@@ -400,7 +519,8 @@ function createWellnessRecordPageDefinition(options = {}) {
         weightConvertedCopy: convertedWeightCopy(this.data.weightValue, weightUnit),
         inlineError: result.ok ? '' : result.error.message
       })
-      return result
+      const trend = await definition.refreshInlineWeightTrend.call(this)
+      return { ...result, trendPending: !trend.ok }
     },
     onAddSleepSegment() {
       const sessionId = generatedSessionId(now)
@@ -532,9 +652,14 @@ function createWellnessRecordPageDefinition(options = {}) {
           return result
         }
         const preference = await invoke(getWellness(), 'updatePreferredWeightUnit', [this.data.weightUnit], '体重已保存，但单位偏好没有保存成功。')
+        const trend = await definition.refreshInlineWeightTrend.call(this, {
+          highlightedDate: this.data.selectedDate
+        })
+        const trendPending = !trend.ok || trend.stale === true
         const notices = [
           result.growthPending ? '体重已保存，宠物成长稍后会自动补齐。' : '',
-          preference.ok ? '' : preference.error.message
+          preference.ok ? '' : preference.error.message,
+          trendPending ? '体重已保存，趋势暂时没有刷新，请稍后重试。' : ''
         ].filter(Boolean)
         this.setData({
           isSaving: false,
@@ -543,7 +668,7 @@ function createWellnessRecordPageDefinition(options = {}) {
           growthPending: result.growthPending,
           inlineError: notices.join(' ')
         })
-        return { ...result, preferencePending: !preference.ok }
+        return { ...result, preferencePending: !preference.ok, trendPending }
       })()
       this._savePromise = operation
       return operation.finally(() => { this._savePromise = null })
@@ -570,8 +695,16 @@ function createWellnessRecordPageDefinition(options = {}) {
     onOpenTrends() { navigateTo({ url: `/subpackages/wellness/pages/trends/trends?type=${this.data.type}` }) },
     onOpenReminders() { navigateTo({ url: `/subpackages/wellness/pages/reminders/reminders?type=${this.data.type}` }) }
   }
+
+  return definition
 }
 
 if (typeof Page === 'function') Page(withFontSizePreference(createWellnessRecordPageDefinition()))
 
-module.exports = { createWellnessRecordController, createWellnessRecordPageDefinition, convertedWeightCopy, localDateTime }
+module.exports = {
+  createInlineWeightTrendController,
+  createWellnessRecordController,
+  createWellnessRecordPageDefinition,
+  convertedWeightCopy,
+  localDateTime
+}

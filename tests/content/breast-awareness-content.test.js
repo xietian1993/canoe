@@ -111,6 +111,7 @@ test('every awareness article provides the complete layered reading contract', (
     assertNonEmptyTextArray(article.observeAndRecord, `${article.id}.observeAndRecord`)
     assert.ok(Array.isArray(article.sections) && article.sections.length > 0, `${article.id}.sections`)
     for (const [index, section] of article.sections.entries()) {
+      assert.match(section.sectionId, /^[a-z][a-z0-9-]{2,63}$/, `${article.id}.sections[${index}].sectionId`)
       assert.ok(nonEmptyText(section.title), `${article.id}.sections[${index}].title`)
       assertNonEmptyTextArray(section.paragraphs, `${article.id}.sections[${index}].paragraphs`)
       assertNonEmptyTextArray(section.bullets, `${article.id}.sections[${index}].bullets`)
@@ -211,7 +212,7 @@ test('awareness discovery keywords stay unique and point to real article section
   for (const { article, keyword } of keywords) {
     assert.match(keyword.id, /^[a-z0-9-]+$/)
     assert.ok(nonEmptyText(keyword.label))
-    assert.ok(keyword.sectionIndex === null || Boolean(article.sections[keyword.sectionIndex]))
+    assert.ok(article.sections.some((section) => section.sectionId === keyword.sectionId))
   }
 })
 

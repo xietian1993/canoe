@@ -1,5 +1,5 @@
-function freezeSection(section) {
-  return Object.freeze({ heading: section.heading, paragraphs: Object.freeze(section.paragraphs) })
+function freezeSection(sectionId, section) {
+  return Object.freeze({ sectionId, heading: section.heading, paragraphs: Object.freeze(section.paragraphs) })
 }
 
 const { SCIENCE_SOURCES } = require('./science-sources')
@@ -28,14 +28,14 @@ function createScienceArticle(config) {
     '下一次复诊前，需要观察或准备什么？'
   ]
   const sections = [
-    freezeSection({
+    freezeSection('overview', {
       heading: '先把这件事说清楚',
       paragraphs: [
         withInlineSources(`${focus}。${context}`, sourceRefs),
         withInlineSources(summary.join(''), sourceRefs)
       ]
     }),
-    freezeSection({
+    freezeSection('care-team', {
       heading: '带着这些信息去沟通',
       paragraphs: [
         withInlineSources(next, sourceRefs),

@@ -1,0 +1,99 @@
+<view class="science-library-search {{fontSizeClass}}">
+  <view class="science-library-search__toolbar">
+    <text class="science-library-search__toolbar-label">文字大小</text>
+    <font-size-control compact value="{{fontSizeLevel}}" bind:change="onGlobalFontSizeChange" />
+  </view>
+
+  <view class="science-library-search__hero">
+    <text class="science-library-search__eyebrow">一般健康科普 · 本地查找</text>
+    <text class="science-library-search__title">科学资料库</text>
+    <text class="science-library-search__lead">用你习惯的说法，查找经过整理的公开科普章节。</text>
+  </view>
+
+  <view class="science-library-search__search-card">
+    <view class="science-library-search__search-row">
+      <input
+        class="science-library-search__input"
+        value="{{query}}"
+        maxlength="81"
+        confirm-type="search"
+        placeholder="例如：HER-2 2+ 是什么意思"
+        aria-label="搜索科学资料库"
+        bindinput="onQueryInput"
+        bindconfirm="onSearch"
+      />
+      <button class="science-library-search__submit ui-action-button" bindtap="onSearch" aria-label="提交科学资料搜索">查找资料</button>
+    </view>
+    <text wx:if="{{validationMessage}}" class="science-library-search__validation" role="alert">{{validationMessage}}</text>
+
+    <text class="science-library-search__section-title">示例问题</text>
+    <view class="science-library-search__examples">
+      <button
+        wx:for="{{examples}}"
+        wx:key="id"
+        class="science-library-search__example ui-action-button"
+        data-query="{{item.query}}"
+        bindtap="onExampleTap"
+        aria-label="搜索示例问题：{{item.query}}"
+      >{{item.query}}</button>
+    </view>
+  </view>
+
+  <view class="science-library-search__topics-card">
+    <text class="science-library-search__section-title">按主题浏览</text>
+    <view class="science-library-search__topics">
+      <button
+        wx:for="{{topics}}"
+        wx:key="topicId"
+        class="science-library-search__topic ui-action-button {{selectedTopicId === item.topicId ? 'science-library-search__topic--selected' : ''}}"
+        data-topic-id="{{item.topicId}}"
+        bindtap="onTopicTap"
+        aria-label="浏览主题：{{item.label}}"
+        aria-pressed="{{selectedTopicId === item.topicId}}"
+      >{{item.label}}</button>
+    </view>
+  </view>
+
+  <view wx:if="{{viewState === 'loading'}}" class="science-library-search__state" role="status">
+    <text class="science-library-search__state-title">正在整理公开资料…</text>
+  </view>
+
+  <view wx:elif="{{viewState === 'error'}}" class="science-library-search__state science-library-search__state--error" role="alert">
+    <text class="science-library-search__state-title">资料暂时没有准备好</text>
+    <text class="science-library-search__state-copy">{{statusMessage}}</text>
+    <button wx:if="{{canRetry}}" class="science-library-search__retry ui-action-button" bindtap="onRetry" aria-label="重试加载科学资料">重新加载</button>
+  </view>
+
+  <view wx:elif="{{viewState === 'no-results'}}" class="science-library-search__state science-library-search__state--empty" role="status">
+    <text class="science-library-search__state-title">没有找到可靠匹配</text>
+    <text class="science-library-search__state-copy">{{statusMessage}}</text>
+  </view>
+
+  <view wx:else class="science-library-search__results">
+    <text class="science-library-search__section-title">{{resultTitle}}</text>
+    <button
+      wx:for="{{results}}"
+      wx:key="documentId"
+      class="science-library-search__result"
+      data-document-id="{{item.documentId}}"
+      data-section-id="{{item.sectionId}}"
+      bindtap="onResultTap"
+      aria-label="打开{{item.title}}，匹配章节{{item.sectionTitle}}"
+    >
+      <view class="science-library-search__result-meta">
+        <text class="science-library-search__tag">{{item.category}}</text>
+        <text class="science-library-search__source-kind">资料来源：{{item.sourceLabel}}</text>
+      </view>
+      <text class="science-library-search__result-title"><block wx:if="{{item.titleSegments.length}}"><text wx:for="{{item.titleSegments}}" wx:for-item="fragment" wx:key="key" class="{{fragment.matched ? 'science-library-search__match-fragment--matched' : ''}}">{{fragment.text}}</text></block><block wx:else>{{item.title}}</block></text>
+      <text class="science-library-search__matched-section">匹配章节：<block wx:if="{{item.sectionTitleSegments.length}}"><text wx:for="{{item.sectionTitleSegments}}" wx:for-item="fragment" wx:key="key" class="{{fragment.matched ? 'science-library-search__match-fragment--matched' : ''}}">{{fragment.text}}</text></block><block wx:else>{{item.sectionTitle}}</block></text>
+      <text wx:if="{{item.showMatchText}}" class="science-library-search__match-reason">命中说法：<text wx:for="{{item.matchTextSegments}}" wx:for-item="fragment" wx:key="key" class="{{fragment.matched ? 'science-library-search__match-fragment--matched' : ''}}">{{fragment.text}}</text></text>
+      <text class="science-library-search__summary"><block wx:if="{{item.summarySegments.length}}"><text wx:for="{{item.summarySegments}}" wx:for-item="fragment" wx:key="key" class="{{fragment.matched ? 'science-library-search__match-fragment--matched' : ''}}">{{fragment.text}}</text></block><block wx:else>{{item.summary}}</block></text>
+      <text class="science-library-search__open-hint">打开这一节 →</text>
+    </button>
+  </view>
+
+  <view class="science-library-search__boundary">
+    <text class="science-library-search__boundary-title">阅读边界</text>
+    <text class="science-library-search__boundary-copy">资料用于一般健康科普，不能替代医疗团队结合个人情况作出的判断，也不会根据你的搜索生成诊断或治疗建议。</text>
+  </view>
+</view>

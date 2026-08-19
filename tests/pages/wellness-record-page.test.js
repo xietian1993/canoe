@@ -5,6 +5,7 @@ const path = require('node:path')
 
 const {
   createWellnessRecordController,
+  createInlineWeightTrendController,
   createWellnessRecordPageDefinition: createRecordPageDefinition
 } = require('../../miniprogram/subpackages/wellness/pages/record/record')
 const { withFontSizePreference } = require('../../miniprogram/services/with-font-size-preference')
@@ -12,6 +13,8 @@ const { createLocalWellnessRepository } = require('../../miniprogram/subpackages
 const { createWellnessTrendsController } = require('../../miniprogram/subpackages/wellness/pages/trends/trends')
 
 const NOW = new Date(2026, 7, 12, 9, 0).getTime()
+const RECORD_WXML = path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/record/record.wxml')
+const RECORD_WXSS = path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/record/record.wxss')
 
 function createWellnessRecordPageDefinition(options = {}) {
   return createRecordPageDefinition({
@@ -24,6 +27,20 @@ function createWellnessRecordPageDefinition(options = {}) {
 
 function successful(data) {
   return { ok: true, data }
+}
+
+function storedWeight(localDate, valueKg) {
+  const measuredAt = new Date(`${localDate}T09:00:00`).getTime()
+  return {
+    schemaVersion: 1,
+    recordId: `wgt_${localDate.replaceAll('-', '')}`,
+    localDate,
+    measuredAt,
+    valueKg,
+    inputUnit: 'kg',
+    createdAt: measuredAt,
+    updatedAt: measuredAt
+  }
 }
 
 function fakeRepository(overrides = {}) {
@@ -41,12 +58,486 @@ function fakeRepository(overrides = {}) {
   }
 }
 
+function mutableWeightRepository(initialRecords = [], options = {}) {
+  const records = initialRecords.map((record) => ({ ...record }))
+  const repository = fakeRepository({
+    listWeightRecords: async () => {
+      if (options.failTrendAfterSave && repository.persisted) {
+        return { ok: false, error: { code: 'STORAGE_READ_FAILED', message: '趋势读取失败。' } }
+      }
+      return successful(records.map((record) => ({ ...record })))
+    },
+    upsertWeightRecord: async (input) => {
+      const valueKg = input.unit === 'jin' ? Number(input.value) / 2 : Number(input.value)
+      const existing = records.find((record) => record.localDate === input.localDate)
+      const persisted = {
+        ...(existing || storedWeight(input.localDate, valueKg)),
+        measuredAt: input.measuredAt,
+        valueKg,
+        inputUnit: input.unit,
+        updatedAt: input.measuredAt
+      }
+      const index = records.findIndex((record) => record.localDate === input.localDate)
+      if (index === -1) records.push(persisted)
+      else records[index] = persisted
+      repository.persisted = persisted
+      return successful({ ...persisted })
+    }
+  })
+  repository.records = records
+  repository.persisted = null
+  return repository
+}
+
 function pageFor(definition) {
   return {
     data: JSON.parse(JSON.stringify(definition.data)),
     setData(patch) { Object.assign(this.data, patch) }
   }
 }
+
+test('inline trend controller builds a selected-date seven-day jin series with missing entries', async () => {
+  const controller = createInlineWeightTrendController({
+    wellnessRepository: {
+      listWeightRecords: async () => successful([storedWeight('2026-08-05', 60)])
+    }
+  })
+  const result = await controller.load({ endDate: '2026-08-05', unit: 'jin' })
+  assert.deepEqual(result.data.details.map((item) => item.localDate), [
+    '2026-07-30', '2026-07-31', '2026-08-01', '2026-08-02',
+    '2026-08-03', '2026-08-04', '2026-08-05'
+  ])
+  assert.equal(result.data.details.at(-1).label, '120.0 斤')
+  assert.equal(result.data.details[0].label, '未记录')
+})
+
+test('inline trend controller retains a repository read failure without rewriting it', async () => {
+  const repositoryFailure = {
+    ok: false,
+    error: { code: 'STORAGE_READ_FAILED', message: '原始读取失败信息。' }
+  }
+  const controller = createInlineWeightTrendController({
+    wellnessRepository: { listWeightRecords: async () => repositoryFailure }
+  })
+
+  const result = await controller.load({ endDate: '2026-08-05', unit: 'kg' })
+
+  assert.deepEqual(result, repositoryFailure)
+})
+
+test('inline trend refresh keeps the newest selected-date load when an older request finishes late', async () => {
+  const pending = []
+  const draws = []
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => fakeRepository({
+      listWeightRecords: () => new Promise((resolve) => { pending.push(resolve) })
+    }),
+    selectWellnessCanvas: async () => ({ node: {} }),
+    drawWeightTrendCanvas: (canvas, series) => { draws.push(series.at(-1).localDate) }
+  })
+  const patches = []
+  const page = pageFor(definition)
+  page.setData = function setData(patch) {
+    patches.push(patch)
+    Object.assign(this.data, patch)
+  }
+
+  page.data.selectedDate = '2026-08-12'
+  const older = definition.refreshInlineWeightTrend.call(page)
+  page.data.selectedDate = '2026-08-13'
+  const newer = definition.refreshInlineWeightTrend.call(page)
+  assert.equal(pending.length, 2)
+
+  pending[1](successful([storedWeight('2026-08-13', 60)]))
+  await newer
+  pending[0](successful([storedWeight('2026-08-12', 59)]))
+  const stale = await older
+
+  assert.equal(page.data.weightTrendEndDate, '2026-08-13')
+  assert.deepEqual(draws, ['2026-08-13'])
+  assert.equal(stale.stale, true)
+  assert.equal(patches.some((patch) => patch.weightTrendEndDate === '2026-08-12'), false)
+})
+
+test('stale inline Canvas completion cannot overwrite the newest failure or success', async (t) => {
+  await t.test('an older Canvas resolve cannot draw or clear the newest read failure', async () => {
+    let canvasResolve
+    let reads = 0
+    const draws = []
+    const definition = createWellnessRecordPageDefinition({
+      getWellnessRepository: () => fakeRepository({
+        listWeightRecords: async () => {
+          reads += 1
+          return reads === 1
+            ? successful([storedWeight('2026-08-12', 59)])
+            : { ok: false, error: { code: 'STORAGE_READ_FAILED', message: '最新趋势读取失败。' } }
+        }
+      }),
+      selectWellnessCanvas: () => new Promise((resolve) => { canvasResolve = resolve }),
+      drawWeightTrendCanvas: (canvas, series) => { draws.push(series.at(-1).label) },
+      now: () => NOW
+    })
+    const page = pageFor(definition)
+    page.data.type = 'weight'
+
+    const older = definition.refreshInlineWeightTrend.call(page)
+    await new Promise((resolve) => setImmediate(resolve))
+    const newest = await definition.refreshInlineWeightTrend.call(page)
+    assert.equal(newest.ok, false)
+    canvasResolve({ node: {} })
+    const stale = await older
+
+    assert.equal(stale.stale, true)
+    assert.equal(page.data.weightTrendState, 'error')
+    assert.equal(page.data.weightTrendNotice, '最新趋势读取失败。')
+    assert.equal(page.data.canRetryWeightTrend, true)
+    assert.deepEqual(draws, [])
+  })
+
+  await t.test('an older Canvas rejection cannot replace the newest successful draw', async () => {
+    let rejectOlderCanvas
+    let selections = 0
+    let reads = 0
+    const draws = []
+    const definition = createWellnessRecordPageDefinition({
+      getWellnessRepository: () => fakeRepository({
+        listWeightRecords: async () => {
+          reads += 1
+          return reads === 1
+            ? successful([storedWeight('2026-08-11', 59)])
+            : successful([storedWeight('2026-08-12', 60)])
+        }
+      }),
+      selectWellnessCanvas: () => {
+        selections += 1
+        if (selections === 1) return new Promise((resolve, reject) => { rejectOlderCanvas = reject })
+        return Promise.resolve({ node: { request: 'newest' } })
+      },
+      drawWeightTrendCanvas: (canvas, series) => { draws.push([canvas.node.request, series.at(-1).label]) },
+      now: () => NOW
+    })
+    const page = pageFor(definition)
+    page.data.type = 'weight'
+    page.data.selectedDate = '2026-08-11'
+
+    const older = definition.refreshInlineWeightTrend.call(page)
+    await new Promise((resolve) => setImmediate(resolve))
+    page.data.selectedDate = '2026-08-12'
+    const newest = await definition.refreshInlineWeightTrend.call(page)
+    assert.equal(newest.ok, true)
+    rejectOlderCanvas(new Error('older Canvas unavailable'))
+    const stale = await older
+
+    assert.equal(stale.stale, true)
+    assert.equal(page.data.weightTrendState, 'ready')
+    assert.equal(page.data.weightTrendEndDate, '2026-08-12')
+    assert.equal(page.data.weightTrendNotice, '')
+    assert.equal(page.data.canRetryWeightTrend, false)
+    assert.deepEqual(draws, [['newest', '60.0 kg']])
+  })
+})
+
+test('weight unit copy and inline trend card expose complete fallback controls', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/record/record.wxml'), 'utf8')
+
+  assert.match(source, />公斤（kg）<\/button>/)
+  assert.match(source, />斤（500g）<\/button>/)
+  assert.match(source, /id="inlineWeightTrendCanvas"/)
+  assert.match(source, /wx:for="\{\{weightTrendDetails\}\}"/)
+  assert.match(source, /这 7 天还没有体重记录/)
+  assert.match(source, /bindtap="onRetryWeightTrend"/)
+})
+
+test('inline details are committed before selecting the Canvas', async () => {
+  let detailsAtSelection = null
+  let page
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => fakeRepository({
+      listWeightRecords: async () => successful([storedWeight('2026-08-12', 60)])
+    }),
+    selectWellnessCanvas: async () => {
+      detailsAtSelection = page.data.weightTrendDetails
+      return { node: {} }
+    },
+    drawWeightTrendCanvas: () => null,
+    now: () => NOW
+  })
+  page = pageFor(definition)
+  page._type = 'weight'
+
+  await definition.loadRecord.call(page)
+
+  assert.equal(detailsAtSelection.length, 7)
+  assert.equal(detailsAtSelection.at(-1).localDate, '2026-08-12')
+  assert.equal(detailsAtSelection.at(-1).label, '60.0 kg')
+})
+
+test('inline Canvas fallback retains all text rows and exposes retryable notice', async () => {
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => fakeRepository({
+      listWeightRecords: async () => successful([storedWeight('2026-08-12', 60)])
+    }),
+    selectWellnessCanvas: async () => { throw new Error('Canvas unavailable') },
+    now: () => NOW
+  })
+  const page = pageFor(definition)
+  page.data.type = 'weight'
+
+  const result = await definition.refreshInlineWeightTrend.call(page)
+
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'CHART_UNAVAILABLE')
+  assert.equal(page.data.weightTrendDetails.length, 7)
+  assert.equal(page.data.weightTrendDetails.at(-1).label, '60.0 kg')
+  assert.equal(page.data.weightTrendNotice, '图形暂时没有显示，下面的记录明细仍可查看。')
+  assert.equal(page.data.canRetryWeightTrend, true)
+})
+
+test('empty inline trend keeps seven missing rows without selecting an absent Canvas', async () => {
+  let selections = 0
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => fakeRepository({
+      listWeightRecords: async () => successful([])
+    }),
+    selectWellnessCanvas: async () => { selections += 1; return { node: {} } },
+    drawWeightTrendCanvas: () => null,
+    now: () => NOW
+  })
+  const page = pageFor(definition)
+  page.data.type = 'weight'
+
+  const result = await definition.refreshInlineWeightTrend.call(page)
+
+  assert.equal(result.ok, true)
+  assert.equal(page.data.weightTrendState, 'empty')
+  assert.equal(page.data.weightTrendDetails.length, 7)
+  assert.equal(page.data.weightTrendDetails.every((entry) => entry.label === '未记录'), true)
+  assert.equal(selections, 0)
+  assert.equal(page.data.weightTrendNotice, '')
+  assert.equal(page.data.canRetryWeightTrend, false)
+})
+
+test('inline trend layout uses responsive normal flow and wrapping text rows', () => {
+  const style = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/record/record.wxss'), 'utf8')
+  const cardRule = style.match(/(?:^|})\.wellness-record__trend-card\{([^}]*)\}/s)?.[1] || ''
+  const canvasRule = style.match(/(?:^|})\.wellness-record__trend-canvas\{([^}]*)\}/s)?.[1] || ''
+  const rowRule = style.match(/(?:^|})\.wellness-record__trend-row\{([^}]*)\}/s)?.[1] || ''
+  const narrowRule = style.slice(style.indexOf('@media(max-width:500px)'))
+
+  assert.match(cardRule, /margin-top:28rpx/)
+  assert.match(cardRule, /padding:28rpx/)
+  assert.match(cardRule, /border-radius:28rpx/)
+  assert.match(cardRule, /linear-gradient/)
+  assert.match(canvasRule, /width:100%/)
+  assert.match(canvasRule, /height:300rpx/)
+  assert.match(rowRule, /flex-wrap:wrap/)
+  assert.match(narrowRule, /\.wellness-record__trend-canvas\{height:260rpx\}/)
+  assert.match(narrowRule, /\.wellness-record__trend-row text\{flex:1 1 220rpx\}/)
+  assert.doesNotMatch(style, /\.wellness-record__trend-[^{]+\{[^}]*(?:position:absolute|position:fixed)/s)
+})
+
+test('successful weight date change refreshes the inline trend through the selected date', async () => {
+  const drawnEndDates = []
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => fakeRepository({
+      getWeightRecord: async () => ({ ok: false, error: { code: 'NOT_FOUND', message: '未找到。' } }),
+      listWeightRecords: async () => successful([storedWeight('2026-08-11', 59)])
+    }),
+    selectWellnessCanvas: async () => ({ node: {} }),
+    drawWeightTrendCanvas: (canvas, series) => { drawnEndDates.push(series.at(-1).localDate) },
+    now: () => NOW
+  })
+  const page = pageFor(definition)
+  page.data.type = 'weight'
+
+  await definition.onWeightDateChange.call(page, { detail: { value: '2026-08-11' } })
+
+  assert.equal(page.data.weightTrendEndDate, '2026-08-11')
+  assert.equal(page.data.weightTrendDetails.at(-1).label, '59.0 kg')
+  assert.deepEqual(drawnEndDates, ['2026-08-11'])
+})
+
+test('weight unit change rebuilds inline trend labels in the selected display unit', async () => {
+  const drawnLabels = []
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => fakeRepository({
+      listWeightRecords: async () => successful([storedWeight('2026-08-12', 60)])
+    }),
+    selectWellnessCanvas: async () => ({ node: {} }),
+    drawWeightTrendCanvas: (canvas, series) => { drawnLabels.push(series.at(-1).label) },
+    now: () => NOW
+  })
+  const page = pageFor(definition)
+  page.data.type = 'weight'
+
+  const result = await definition.onUnitChange.call(page, { currentTarget: { dataset: { unit: 'jin' } } })
+
+  assert.equal(result.ok, true)
+  assert.equal(page.data.weightTrendUnit, 'jin')
+  assert.equal(page.data.weightTrendDetails.at(-1).label, '120.0 斤')
+  assert.deepEqual(drawnLabels, ['120.0 斤'])
+})
+
+test('new weight save commits the final inline row and renderer point before resolving', async () => {
+  const saveNow = new Date(2026, 7, 13, 9, 0).getTime()
+  const repository = mutableWeightRepository()
+  const rendered = []
+  let saveResolved = false
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => repository,
+    getPetRepository: () => ({ registerPetRecord: async () => successful({ added: true }) }),
+    selectWellnessCanvas: async () => ({ node: {} }),
+    drawWeightTrendCanvas: (canvas, series) => {
+      assert.equal(saveResolved, false)
+      rendered.push(series.map((entry) => ({ ...entry })))
+    },
+    now: () => saveNow
+  })
+  const page = pageFor(definition)
+  Object.assign(page.data, {
+    type: 'weight',
+    today: '2026-08-13',
+    selectedDate: '2026-08-13',
+    weightValue: '61',
+    weightUnit: 'kg'
+  })
+
+  const pending = definition.onSaveWeight.call(page)
+  pending.then(() => { saveResolved = true })
+  const result = await pending
+
+  assert.equal(result.ok, true)
+  assert.equal(page.data.weightTrendDetails.length, 7)
+  assert.equal(page.data.weightTrendDetails.at(-1).label, '61.0 kg')
+  assert.equal(rendered.at(-1).at(-1).label, '61.0 kg')
+  assert.equal(result.trendPending, false)
+})
+
+test('same-date weight save refreshes one updated record and one trend point', async () => {
+  const saveNow = new Date(2026, 7, 13, 9, 0).getTime()
+  const repository = mutableWeightRepository([storedWeight('2026-08-13', 60)])
+  const rendered = []
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => repository,
+    getPetRepository: () => ({ registerPetRecord: async () => successful({ added: true }) }),
+    selectWellnessCanvas: async () => ({ node: {} }),
+    drawWeightTrendCanvas: (canvas, series) => { rendered.push(series.map((entry) => ({ ...entry }))) },
+    now: () => saveNow
+  })
+  const page = pageFor(definition)
+  Object.assign(page.data, {
+    type: 'weight',
+    today: '2026-08-13',
+    selectedDate: '2026-08-13',
+    weightValue: '61',
+    weightUnit: 'kg'
+  })
+
+  const result = await definition.onSaveWeight.call(page)
+
+  assert.equal(result.ok, true)
+  assert.equal(repository.records.length, 1)
+  assert.equal(repository.records[0].valueKg, 61)
+  assert.equal(page.data.weightTrendDetails.length, 7)
+  assert.equal(page.data.weightTrendDetails.at(-1).label, '61.0 kg')
+  assert.equal(rendered.at(-1).filter((entry) => entry.state === 'recorded').length, 1)
+})
+
+test('successful weight save remains successful when inline trend refresh fails', async () => {
+  const saveNow = new Date(2026, 7, 13, 9, 0).getTime()
+  const repository = mutableWeightRepository([], { failTrendAfterSave: true })
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => repository,
+    getPetRepository: () => ({ registerPetRecord: async () => successful({ added: true }) }),
+    now: () => saveNow
+  })
+  const page = pageFor(definition)
+  Object.assign(page.data, {
+    type: 'weight',
+    today: '2026-08-13',
+    selectedDate: '2026-08-13',
+    weightValue: '61',
+    weightUnit: 'kg'
+  })
+
+  const result = await definition.onSaveWeight.call(page)
+
+  assert.equal(result.ok, true)
+  assert.equal(result.trendPending, true)
+  assert.match(page.data.inlineError, /体重已保存，趋势暂时没有刷新/)
+  assert.equal(repository.persisted.valueKg, 61)
+})
+
+test('superseded save refresh stays pending when the newest trend refresh fails', async () => {
+  const saveNow = new Date(2026, 7, 13, 9, 0).getTime()
+  const repository = mutableWeightRepository()
+  let reads = 0
+  let resolveSaveRefresh
+  repository.listWeightRecords = () => {
+    reads += 1
+    if (reads === 1) return new Promise((resolve) => { resolveSaveRefresh = resolve })
+    return Promise.resolve({
+      ok: false,
+      error: { code: 'STORAGE_READ_FAILED', message: '最新趋势刷新失败。' }
+    })
+  }
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => repository,
+    getPetRepository: () => ({ registerPetRecord: async () => successful({ added: true }) }),
+    now: () => saveNow
+  })
+  const page = pageFor(definition)
+  Object.assign(page.data, {
+    type: 'weight',
+    today: '2026-08-13',
+    selectedDate: '2026-08-13',
+    weightValue: '61',
+    weightUnit: 'kg'
+  })
+
+  const saving = definition.onSaveWeight.call(page)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(typeof resolveSaveRefresh, 'function')
+  const newest = await definition.refreshInlineWeightTrend.call(page)
+  assert.equal(newest.ok, false)
+  resolveSaveRefresh(successful(repository.records.map((record) => ({ ...record }))))
+  const result = await saving
+
+  assert.equal(result.ok, true)
+  assert.equal(result.trendPending, true)
+  assert.match(page.data.inlineError, /体重已保存，趋势暂时没有刷新/)
+  assert.equal(repository.persisted.valueKg, 61)
+  assert.equal(page.data.weightTrendState, 'error')
+  assert.equal(page.data.weightTrendNotice, '最新趋势刷新失败。')
+  assert.equal(page.data.canRetryWeightTrend, true)
+})
+
+test('retrying the inline trend only reads and redraws without any weight write', async () => {
+  let reads = 0
+  let writes = 0
+  let draws = 0
+  const definition = createWellnessRecordPageDefinition({
+    getWellnessRepository: () => fakeRepository({
+      listWeightRecords: async () => { reads += 1; return successful([storedWeight('2026-08-12', 60)]) },
+      upsertWeightRecord: async () => { writes += 1; return successful(null) },
+      updatePreferredWeightUnit: async () => { writes += 1; return successful(null) }
+    }),
+    selectWellnessCanvas: async () => ({ node: {} }),
+    drawWeightTrendCanvas: () => { draws += 1 },
+    now: () => NOW
+  })
+  const page = pageFor(definition)
+  page.data.type = 'weight'
+
+  assert.equal(typeof definition.onRetryWeightTrend, 'function')
+  if (typeof definition.onRetryWeightTrend !== 'function') return
+  const result = await definition.onRetryWeightTrend.call(page)
+
+  assert.equal(result.ok, true)
+  assert.equal(reads, 1)
+  assert.equal(draws, 1)
+  assert.equal(writes, 0)
+})
 
 test('weight save updates the same date and registers one stable growth id', async () => {
   const registered = []
@@ -139,9 +630,10 @@ test('record page uses native pickers, supports a second segment, locks duplicat
 })
 
 test('record page defines wrap-safe action wiring and both branches of the 3×2 font/width contract', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/record/record.wxml'), 'utf8')
-  const style = fs.readFileSync(path.resolve(__dirname, '../../miniprogram/subpackages/wellness/pages/record/record.wxss'), 'utf8')
+  const source = fs.readFileSync(RECORD_WXML, 'utf8')
+  const style = fs.readFileSync(RECORD_WXSS, 'utf8')
   const rootRule = style.match(/\.wellness-record\{([^}]*)\}/s)?.[1] || ''
+  const canvasRule = style.match(/\.wellness-record__trend-canvas\{([^}]*)\}/s)?.[1] || ''
   const narrowRule = style.slice(style.indexOf('@media(max-width:500px)'))
 
   assert.match(source, /^<view class="wellness-record \{\{fontSizeClass\}\}">/)
@@ -159,10 +651,12 @@ test('record page defines wrap-safe action wiring and both branches of the 3×2 
     definition.onGlobalFontSizeChange.call(page, { detail: { level } })
     assert.equal(page.data.fontSizeClass, `font-size--${level}`)
 
-    for (const width of [750, 500]) {
-      if (width <= 500) {
+    for (const width of [390, 320]) {
+      assert.doesNotMatch(style, /wellness-record__trend-(?:card|details|row)[^{]*\{[^}]*(?:position:fixed|position:absolute)/s, `${level}:${width}`)
+      if (width === 320) {
         assert.match(narrowRule, /\.wellness-record__fields\{grid-template-columns:1fr\}/)
         assert.match(narrowRule, /\.wellness-record__segment button\{width:100%\}/)
+        assert.match(narrowRule, /\.wellness-record__trend-canvas/)
       } else {
         assert.match(style, /\.wellness-record__fields\{[^}]*grid-template-columns:1fr 1fr/s)
       }
@@ -171,6 +665,8 @@ test('record page defines wrap-safe action wiring and both branches of the 3×2 
       assert.match(source, /class="ui-action-button wellness-record__secondary" bindtap="onOpenReminders"/)
     }
   }
+  assert.match(canvasRule, /box-sizing:border-box/)
+  assert.match(canvasRule, /max-width:100%/)
 })
 
 test('weight page copy distinguishes save from same-date update and growth failure stays pending', async () => {

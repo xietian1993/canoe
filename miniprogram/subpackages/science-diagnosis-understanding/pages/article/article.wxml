@@ -6,7 +6,7 @@
   </view>
   <block wx:elif="{{viewState === 'ready'}}">
     <view class="font-size-tools"><text class="font-size-tools__label">文字大小</text><font-size-control compact value="{{fontSizeLevel}}" bind:change="onGlobalFontSizeChange" /></view>
-    <science-article-view article="{{article}}" stage="{{stage}}" illustration="{{illustration}}" disclaimer="{{disclaimer}}" extended-reading="{{extendedReading}}" />
+    <science-article-view class="science-article-view" article="{{article}}" stage="{{stage}}" illustration="{{illustration}}" disclaimer="{{disclaimer}}" extended-reading="{{extendedReading}}" reduced-motion="{{reducedMotion}}" />
   </block>
   <view wx:else class="science-pack-page__state">
     <text class="science-pack-page__title">这篇内容暂时无法打开</text>

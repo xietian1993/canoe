@@ -101,10 +101,16 @@ test('wellness page shares stay neutral when private values, times, and notes ar
     withFontSizePreference(createAwarenessRecordCenterDefinition())
   ]
   const privateData = {
+    selectedDate: '2026-08-13',
+    weightValue: '60',
+    weightUnit: 'jin',
     valueKg: 63.7,
     sleepAt: 1786487400123,
     wakeAt: 1786512600456,
     note: '只应留在本机的 wellness 备注',
+    recordId: 'wgt_20260813',
+    weightTrendState: 'ready',
+    weightTrendDetails: [{ localDate: '2026-08-13', label: '60.0 斤' }],
     weightDetails: [{ localDate: '2026-08-12', label: '63.7 kg' }]
   }
 
@@ -121,8 +127,19 @@ test('wellness page shares stay neutral when private values, times, and notes ar
       query: '',
       imageUrl: '/assets/companion/companion-neutral.png'
     })
-    assert.doesNotMatch(JSON.stringify({ appMessage, timeline }), /63\.7|1786487400123|1786512600456|wellness 备注/)
+    assert.doesNotMatch(JSON.stringify({ appMessage, timeline }), /60|63\.7|2026-08-13|1786487400123|1786512600456|wgt_|weightTrendDetails|jin|wellness 备注/)
   }
+})
+
+test('weight trend visuals stay static and avoid diagnostic direction colors', () => {
+  const sources = [
+    'miniprogram/subpackages/wellness/services/wellness-chart-canvas.js',
+    'miniprogram/subpackages/wellness/pages/record/record.js',
+    'miniprogram/subpackages/wellness/pages/record/record.wxss'
+  ].map((file) => fs.readFileSync(path.join(projectRoot, file), 'utf8')).join('\n')
+
+  assert.doesNotMatch(sources, /@keyframes|animation:|setInterval|setTimeout|requestAnimationFrame/)
+  assert.doesNotMatch(sources, /#(?:ff0000|00ff00)|\bred\b|\bgreen\b/i)
 })
 
 test('treatment celebration stays finite, silent and free of background JavaScript timers', () => {
@@ -680,7 +697,7 @@ test('verifier CLI prints deterministic handoff counts and pass result', () => {
   assert.equal(run.status, 0, run.stderr)
   const assetCounts = [...run.stdout.matchAll(/^assets=(\d+)$/gm)]
   assert.match(run.stdout, /^pages=\d+$/m)
-  assert.match(run.stdout, /^pages=33$/m)
+  assert.match(run.stdout, /^pages=35$/m)
   assert.match(run.stdout, /^components=\d+$/m)
   assert.equal(assetCounts.length, 1, 'expected exactly one deterministic assets handoff count')
   assert.equal(Number(assetCounts[0][1]), verifyVisualAssets(projectRoot).assets.length)
@@ -690,6 +707,10 @@ test('verifier CLI prints deterministic handoff counts and pass result', () => {
   assert.match(run.stdout, /^science_stages=8$/m)
   assert.match(run.stdout, /^science_articles=61$/m)
   assert.match(run.stdout, /^science_sources=30$/m)
+  assert.match(run.stdout, /^science_articles_existing=77$/m)
+  assert.match(run.stdout, /^science_articles_new=13$/m)
+  assert.match(run.stdout, /^science_search_documents=90$/m)
+  assert.match(run.stdout, /^science_search_sections=190$/m)
   assert.match(run.stdout, /^prototype_assets=17$/m)
   assert.match(run.stdout, /^RESULT=PASS$/m)
 })

@@ -5,6 +5,11 @@ const { getAwarenessArticles } = require('../../content')
 const { isAcceptedConsent } = require('../../../../domain/consent')
 const { resolvePrimaryNavigation, resolvePrimaryDestination } = require('../../../../domain/primary-navigation')
 const {
+  SCIENCE_LIBRARY_ROUTE,
+  cancelScienceLibraryEntryNavigation,
+  openScienceLibraryFromEntry
+} = require('../../../../utils/science-search-entry')
+const {
   buildAwarenessKeywordBatches,
   nextAwarenessKeywordBatchIndex,
   resolveAwarenessKeywordTarget
@@ -80,6 +85,7 @@ function createBreastAwarenessPageDefinition(options = {}) {
       experienceMode: null, activePrimaryId: '',
       keywordBatches: [], visibleKeywords: [], keywordBatchIndex: 0,
       observationCount: 0, pet: DEFAULT_PET,
+      scienceQuery: '',
       petMessage: '先别急着给自己下结论，我们可以把想了解的事一件件理清。'
     },
     onLoad(pageOptions) {
@@ -88,12 +94,17 @@ function createBreastAwarenessPageDefinition(options = {}) {
       return this.loadAwareness(this._awarenessOptions)
     },
     onShow() {
+      cancelScienceLibraryEntryNavigation(this)
       if (!this._awarenessHasShown) {
         this._awarenessHasShown = true
         return undefined
       }
       if (this.data.viewState === 'ready') return this.loadAwareness(this._awarenessOptions || {})
       return undefined
+    },
+    onHide() {},
+    onUnload() {
+      cancelScienceLibraryEntryNavigation(this)
     },
     async loadAwareness(pageOptions) {
       this.setData({ viewState: 'loading', errorMessage: '' })
@@ -138,6 +149,14 @@ function createBreastAwarenessPageDefinition(options = {}) {
     },
     onOpenRecordCenter() { navigateTo({ url: RECORD_CENTER_ROUTE }) },
     onEnterCareJourney() { navigateTo({ url: ONBOARDING_ROUTE }) },
+    onScienceSearchInput(event) {
+      let value = ''
+      try { value = event && event.detail && event.detail.value } catch {}
+      this.setData({ scienceQuery: typeof value === 'string' ? value : '' })
+    },
+    onOpenScienceLibrary() {
+      return openScienceLibraryFromEntry(this, navigateTo)
+    },
     onNavSelect(event) {
       const destination = resolvePrimaryDestination(this.data.experienceMode, event?.detail?.id)
       if (!destination.ok || destination.data.route === AWARENESS_ROUTE) return
@@ -150,4 +169,10 @@ function createBreastAwarenessPageDefinition(options = {}) {
 
 if (typeof Page === 'function') Page(withFontSizePreference(createBreastAwarenessPageDefinition()))
 
-module.exports = { AWARENESS_ROUTE, ONBOARDING_ROUTE, createBreastAwarenessController, createBreastAwarenessPageDefinition }
+module.exports = {
+  AWARENESS_ROUTE,
+  ONBOARDING_ROUTE,
+  SCIENCE_LIBRARY_ROUTE,
+  createBreastAwarenessController,
+  createBreastAwarenessPageDefinition
+}

@@ -15,6 +15,11 @@ const {
 const { getPetRepository } = require('../../repositories/pet-repository')
 const { getTreatmentReminderRepository } = require('../../repositories/treatment-reminder-repository')
 const { resolveHeaderTopPx } = require('../../utils/safe-area')
+const {
+  SCIENCE_LIBRARY_ROUTE,
+  cancelScienceLibraryEntryNavigation,
+  openScienceLibraryFromEntry
+} = require('../../utils/science-search-entry')
 const { resolvePrimaryNavigation, resolvePrimaryDestination } = require('../../domain/primary-navigation')
 
 const ONBOARDING_ROUTE = '/pages/onboarding/onboarding'
@@ -275,7 +280,8 @@ function createJourneyPageDefinition(options) {
       experienceMode: '',
       companion: Object.assign({}, DEFAULT_COMPANION),
       motionRun: 0,
-      headerStyle: ''
+      headerStyle: '',
+      scienceQuery: ''
     },
 
     onLoad() {
@@ -283,6 +289,7 @@ function createJourneyPageDefinition(options) {
     },
 
     onShow() {
+      cancelScienceLibraryEntryNavigation(this)
       this.loadJourney()
     },
 
@@ -291,6 +298,7 @@ function createJourneyPageDefinition(options) {
     },
 
     onUnload() {
+      cancelScienceLibraryEntryNavigation(this)
       this._loadToken = (this._loadToken || 0) + 1
     },
 
@@ -388,6 +396,16 @@ function createJourneyPageDefinition(options) {
       navigateTo({ url: `${AWARENESS_ROUTE}?preview=1` })
     },
 
+    onScienceSearchInput(event) {
+      let value = ''
+      try { value = event && event.detail && event.detail.value } catch (error) {}
+      this.setData({ scienceQuery: typeof value === 'string' ? value : '' })
+    },
+
+    onOpenScienceLibrary() {
+      return openScienceLibraryFromEntry(this, navigateTo)
+    },
+
     onRecordProgress() {
       navigateTo({ url: EMOTION_RECORD_ROUTE })
     },
@@ -476,6 +494,7 @@ module.exports = {
   PROFILE_ROUTE,
   CALENDAR_ROUTE,
   EMOTION_RECORD_ROUTE,
+  SCIENCE_LIBRARY_ROUTE,
   createJourneyController,
   createJourneyPageDefinition,
   buildJourneyCompanion,

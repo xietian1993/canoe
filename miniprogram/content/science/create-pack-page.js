@@ -2,6 +2,11 @@ const { STAGES } = require('../../domain/stages')
 const { getScienceArticle } = require('./index')
 const { getScienceIllustration } = require('./science-illustrations')
 const { EXTENDED_READING, FULL_DISCLAIMER } = require('./science-sources')
+const { getPetRepository } = require('../../repositories/pet-repository')
+const {
+  SAFE_SCIENCE_SECTION_ID: SAFE_SECTION_ID,
+  readScienceReaderReducedMotion
+} = require('../../services/science-section-navigation')
 
 function decodeArticleId(value) {
   if (typeof value !== 'string' || value.length === 0) return null
@@ -25,18 +30,37 @@ function resolvePackArticle(stageId, options = {}) {
     stage: STAGES.find((item) => item.id === stageId) || null,
     illustration: getScienceIllustration(articleId),
     disclaimer: FULL_DISCLAIMER,
-    extendedReading: EXTENDED_READING
+    extendedReading: EXTENDED_READING,
+    targetSectionId: typeof options.sectionId === 'string' && SAFE_SECTION_ID.test(options.sectionId) && article.sections.some((section) => section.sectionId === options.sectionId)
+      ? options.sectionId
+      : ''
   }
 }
 
 function createPackPageDefinition(stageId, dependencies = {}) {
   const navigateBack = dependencies.navigateBack || (() => wx.navigateBack())
+  const getRepository = typeof dependencies.getPetRepository === 'function' ? dependencies.getPetRepository : getPetRepository
   return {
-    data: { viewState: 'loading', article: null, stage: null, illustration: null, disclaimer: FULL_DISCLAIMER, extendedReading: EXTENDED_READING },
-    onLoad(options) { this.setData(resolvePackArticle(stageId, options)) },
+    data: { viewState: 'loading', article: null, stage: null, illustration: null, disclaimer: FULL_DISCLAIMER, extendedReading: EXTENDED_READING, targetSectionId: '', reducedMotion: false },
+    onLoad(options) {
+      this._targetScrolled = false
+      this._reducedMotionPromise = readScienceReaderReducedMotion(getRepository)
+      this.setData({ ...resolvePackArticle(stageId, options), reducedMotion: false })
+    },
+    async onReady() {
+      const reducedMotion = await (this._reducedMotionPromise || readScienceReaderReducedMotion(getRepository))
+      this.setData({ reducedMotion }, () => {
+        if (this._targetScrolled) return
+        this._targetScrolled = true
+        const sectionId = this.data.targetSectionId
+        if (!SAFE_SECTION_ID.test(sectionId) || typeof this.selectComponent !== 'function') return
+        const reader = this.selectComponent('.science-article-view')
+        if (reader && typeof reader.scrollToSection === 'function') reader.scrollToSection(sectionId)
+      })
+    },
     sharePublicScience: true,
     onBack() { navigateBack() }
   }
 }
 
-module.exports = { decodeArticleId, resolvePackArticle, createPackPageDefinition }
+module.exports = { decodeArticleId, resolvePackArticle, createPackPageDefinition, SAFE_SECTION_ID }

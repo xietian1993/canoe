@@ -32,3 +32,6 @@
 .science-view__reading-card { border-color: #d8cce1; }
 .science-view__reading-boundary { margin-top: 14rpx; color: #8a6e64; font-size: var(--font-23); line-height: 1.72; }
 .science-view__disclaimer { border-color: #c8d5bf; background: #f4f8ef; }
+.science-view__section--highlighted { border-width: 3rpx; border-color: #8d769a; box-shadow: 0 0 0 5rpx rgba(141,118,154,.14); animation: science-section-highlight .72s ease-out both; }
+.science-view--reduced-motion .science-view__section--highlighted { animation: none; }
+@keyframes science-section-highlight { from { background: #f3eff8; } to { background: rgba(255,253,248,.92); } }

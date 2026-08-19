@@ -1,4 +1,4 @@
-<view class="science-view">
+<view class="science-view {{reducedMotion ? 'science-view--reduced-motion' : ''}}">
   <view class="science-view__hero">
     <text class="science-view__eyebrow">{{stage.label}} · 一般健康科普</text>
     <text class="science-view__title">{{article.title}}</text>
@@ -28,7 +28,7 @@
     </view>
   </view>
 
-  <view wx:for="{{article.sections}}" wx:key="heading" class="science-view__section">
+  <view wx:for="{{article.sections}}" wx:key="sectionId" id="science-section-{{item.sectionId}}" class="science-view__section {{highlightedSectionId === item.sectionId ? 'science-view__section--highlighted' : ''}}" bindanimationend="clearHighlightedSection">
     <text class="science-view__heading">{{item.heading}}</text>
     <text wx:for="{{item.paragraphs}}" wx:for-item="paragraph" wx:key="*this" class="science-view__paragraph" user-select="true">{{paragraph}}</text>
   </view>

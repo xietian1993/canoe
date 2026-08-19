@@ -6,6 +6,7 @@ const path = require('node:path')
 const {
   EDIT_STAGE_ROUTE,
   AWARENESS_ROUTE,
+  SCIENCE_LIBRARY_ROUTE,
   createJourneyController,
   createJourneyPageDefinition,
   latestEmotionEvent,
@@ -613,4 +614,217 @@ test('journey pet falls back in place when reply history cannot be written', asy
   assert.equal(page.data.companion.copy, '阿福，我在这里陪你。')
   assert.equal(page.data.companion.petPrompt, true)
   assert.deepEqual(routes, [])
+})
+
+test('journey outer search sends one normalized query without placing it in the route', () => {
+  const routes = []
+  const emitted = []
+  let succeed
+  const definition = createJourneyPageDefinition({
+    navigateTo(options) {
+      routes.push(options.url)
+      succeed = options.success
+    }
+  })
+  const page = {
+    data: structuredClone(definition.data),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  definition.onScienceSearchInput.call(page, { detail: { value: '  HER2\t  2+  ' } })
+  definition.onOpenScienceLibrary.call(page)
+
+  assert.equal(SCIENCE_LIBRARY_ROUTE, '/subpackages/science-library/pages/search/search')
+  assert.deepEqual(routes, [SCIENCE_LIBRARY_ROUTE])
+  assert.deepEqual(emitted, [])
+  const result = { eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } }
+  succeed(result)
+  succeed(result)
+  assert.deepEqual(emitted, [['scienceQuery', { query: 'HER2 2+' }]])
+  assert.equal(routes[0].includes('?'), false)
+})
+
+test('journey outer search still opens browse mode without a usable EventChannel', () => {
+  const routes = []
+  for (const result of [
+    { eventChannel: null },
+    { get eventChannel() { throw new Error('malformed channel') } }
+  ]) {
+    const definition = createJourneyPageDefinition({
+      navigateTo(options) {
+        routes.push(options.url)
+        assert.doesNotThrow(() => options.success(result))
+      }
+    })
+    const page = {
+      data: structuredClone(definition.data),
+      setData(patch) { Object.assign(this.data, patch) }
+    }
+    assert.doesNotThrow(() => definition.onScienceSearchInput.call(page, { get detail() { throw new Error('malformed input') } }))
+    page.data.scienceQuery = '问'.repeat(81)
+    assert.doesNotThrow(() => definition.onOpenScienceLibrary.call(page))
+  }
+
+  assert.deepEqual(routes, [SCIENCE_LIBRARY_ROUTE, SCIENCE_LIBRARY_ROUTE])
+})
+
+test('journey outer search validates raw Unicode before whitespace normalization', () => {
+  const navigations = []
+  const emitted = []
+  const definition = createJourneyPageDefinition({ navigateTo(options) { navigations.push(options) } })
+  const page = {
+    data: structuredClone(definition.data),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+  const channelResult = { eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } }
+  const open = (query) => {
+    page.data.scienceQuery = query
+    definition.onOpenScienceLibrary.call(page)
+    navigations.at(-1).success(channelResult)
+  }
+
+  open('问'.repeat(79) + '  ')
+  open(`HER2${String.fromCharCode(0xD800)}`)
+  open(`HER2${String.fromCharCode(0xDC00)}`)
+  const astralBoundary = '😀'.repeat(80)
+  open(astralBoundary)
+
+  assert.deepEqual(navigations.map(({ url }) => url), Array(4).fill(SCIENCE_LIBRARY_ROUTE))
+  assert.deepEqual(emitted, [['scienceQuery', { query: astralBoundary }]])
+})
+
+test('journey outer search owns only one navigation while a tap is in flight', () => {
+  const navigations = []
+  const emitted = []
+  const definition = createJourneyPageDefinition({ navigateTo(options) { navigations.push(options) } })
+  const page = {
+    data: Object.assign({}, definition.data, { scienceQuery: 'HER2 2+' }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  definition.onOpenScienceLibrary.call(page)
+  definition.onOpenScienceLibrary.call(page)
+  assert.equal(navigations.length, 1)
+
+  const result = { eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } }
+  navigations[0].success(result)
+  navigations[0].success(result)
+  assert.deepEqual(emitted, [['scienceQuery', { query: 'HER2 2+' }]])
+})
+
+test('journey outer search releases failed and thrown navigation ownership for retry', () => {
+  const navigations = []
+  const emitted = []
+  let attempts = 0
+  let throwNext = false
+  const definition = createJourneyPageDefinition({
+    navigateTo(options) {
+      attempts += 1
+      if (throwNext) {
+        throwNext = false
+        throw new Error('native navigation threw')
+      }
+      navigations.push(options)
+    }
+  })
+  const page = {
+    data: Object.assign({}, definition.data, { scienceQuery: 'HER2 2+' }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+  const result = { eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } }
+
+  definition.onOpenScienceLibrary.call(page)
+  assert.equal(typeof navigations[0].fail, 'function')
+  navigations[0].fail()
+  navigations[0].success(result)
+  assert.deepEqual(emitted, [])
+
+  definition.onOpenScienceLibrary.call(page)
+  navigations[1].success(result)
+  assert.deepEqual(emitted, [['scienceQuery', { query: 'HER2 2+' }]])
+
+  throwNext = true
+  definition.onOpenScienceLibrary.call(page)
+  definition.onOpenScienceLibrary.call(page)
+  navigations[2].success(result)
+  assert.equal(attempts, 4)
+  assert.equal(emitted.length, 2)
+})
+
+test('journey route-induced hide keeps the outer-search handoff alive through success', () => {
+  const navigations = []
+  const emitted = []
+  const definition = createJourneyPageDefinition({ navigateTo(options) { navigations.push(options) } })
+  const page = {
+    data: Object.assign({}, definition.data, { scienceQuery: 'HER2 2+' }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+  const result = { eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } }
+
+  definition.onOpenScienceLibrary.call(page)
+  definition.onHide.call(page)
+  navigations[0].success(result)
+  navigations[0].success(result)
+
+  assert.deepEqual(emitted, [['scienceQuery', { query: 'HER2 2+' }]])
+})
+
+test('journey return invalidates an unfinished hidden outer-search handoff and permits retry', () => {
+  const navigations = []
+  const emitted = []
+  const definition = createJourneyPageDefinition({ navigateTo(options) { navigations.push(options) } })
+  const page = {
+    data: Object.assign({}, definition.data, { scienceQuery: 'HER2 2+' }),
+    setData(patch) { Object.assign(this.data, patch) },
+    loadJourney() {}
+  }
+  const result = { eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } }
+
+  definition.onOpenScienceLibrary.call(page)
+  definition.onHide.call(page)
+  definition.onShow.call(page)
+  definition.onOpenScienceLibrary.call(page)
+  navigations[0].success(result)
+  assert.deepEqual(emitted, [])
+  assert.equal(navigations.length, 2)
+
+  definition.onOpenScienceLibrary.call(page)
+  assert.equal(navigations.length, 2)
+  navigations[1].success(result)
+  assert.equal(emitted.length, 1)
+})
+
+test('journey unload invalidates an unfinished outer-search handoff', () => {
+  const navigations = []
+  const emitted = []
+  const definition = createJourneyPageDefinition({ navigateTo(options) { navigations.push(options) } })
+  const page = {
+    data: Object.assign({}, definition.data, { scienceQuery: 'HER2 2+' }),
+    setData(patch) { Object.assign(this.data, patch) }
+  }
+
+  definition.onOpenScienceLibrary.call(page)
+  definition.onUnload.call(page)
+  navigations[0].success({ eventChannel: { emit(name, payload) { emitted.push([name, payload]) } } })
+
+  assert.deepEqual(emitted, [])
+})
+
+test('journey search entry sits between the hero and map with wrapping accessible controls', () => {
+  const root = path.resolve(__dirname, '../../miniprogram/pages/journey/journey')
+  const wxml = fs.readFileSync(`${root}.wxml`, 'utf8')
+  const wxss = fs.readFileSync(`${root}.wxss`, 'utf8')
+  const hero = wxml.indexOf('journey__header')
+  const entry = wxml.indexOf('journey__science-search')
+  const map = wxml.indexOf('journey__map')
+
+  assert.equal(hero < entry && entry < map, true)
+  assert.match(wxml, /<input[^>]+value="\{\{scienceQuery\}\}"[^>]+aria-label="搜索科学资料库"[^>]+bindinput="onScienceSearchInput"[^>]+bindconfirm="onOpenScienceLibrary"/s)
+  assert.match(wxml, /<text class="journey__science-search-hint">[^<]+<\/text>/)
+  assert.match(wxml, /<button[^>]+class="journey__science-search-submit ui-action-button"[^>]+bindtap="onOpenScienceLibrary"/s)
+  assert.match(wxss, /\.journey__science-search-row\s*\{[^}]*display:flex[^}]*flex-wrap:wrap/s)
+  assert.match(wxss, /\.journey__science-search-input[^\{]*\{[^}]*min-height:88rpx[^}]*min-width:0/s)
+  assert.match(wxss, /\.journey__science-search-submit[^\{]*\{[^}]*min-height:88rpx[^}]*white-space:normal[^}]*overflow-wrap:anywhere/s)
+  assert.match(wxss, /\.journey__science-search-hint[^\{]*\{[^}]*white-space:normal[^}]*overflow-wrap:anywhere/s)
+  assert.match(wxss, /@media\s*\(max-width\s*:\s*500px\)[\s\S]*\.journey__science-search-row[^\{]*\{[^}]*flex-direction:column/s)
 })

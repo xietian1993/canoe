@@ -29,3 +29,9 @@ test('does not expose drafts or fake expert-review and efficacy claims', () => {
   assert.equal(serialized.includes('最佳方案'), false)
   assert.equal(serialized.includes('reviewStatus":"draft'), false)
 })
+
+test('every stage section exposes a stable safe identity', () => {
+  for (const article of getAllScienceArticles()) {
+    assert.deepEqual(article.sections.map((section) => section.sectionId), ['overview', 'care-team'])
+  }
+})
