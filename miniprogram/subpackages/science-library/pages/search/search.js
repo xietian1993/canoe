@@ -57,18 +57,55 @@ function normalizedNeedles(value) {
     .sort((left, right) => right.length - left.length)
 }
 
+function normalizedTextMap(value) {
+  const tokens = []
+  let originalOffset = 0
+  for (const originalPoint of value) {
+    const start = originalOffset
+    originalOffset += originalPoint.length
+    const normalizedPoint = originalPoint.normalize('NFKC').toLocaleLowerCase('en-US')
+    for (const point of normalizedPoint) tokens.push({ text: point, start, end: originalOffset })
+  }
+
+  const withoutConnectors = tokens.filter((token, index) => {
+    if (!/^[-‐-―]$/u.test(token.text)) return true
+    const previous = tokens[index - 1]
+    const next = tokens[index + 1]
+    return !(previous && next && /^[\p{L}\p{N}]$/u.test(previous.text) && /^[\p{L}\p{N}]$/u.test(next.text))
+  })
+
+  const normalizedTokens = []
+  for (const token of withoutConnectors) {
+    if (/^[\p{L}\p{N}+]$/u.test(token.text)) {
+      normalizedTokens.push(token)
+    } else if (normalizedTokens.length && normalizedTokens[normalizedTokens.length - 1].text !== ' ') {
+      normalizedTokens.push({ text: ' ', start: token.start, end: token.end })
+    }
+  }
+  while (normalizedTokens.length && normalizedTokens[normalizedTokens.length - 1].text === ' ') normalizedTokens.pop()
+
+  const offsets = []
+  let text = ''
+  for (const token of normalizedTokens) {
+    text += token.text
+    for (let index = 0; index < token.text.length; index += 1) offsets.push({ start: token.start, end: token.end })
+  }
+  return { text, offsets }
+}
+
 function matchingRanges(text, needles) {
-  const normalizedText = text.normalize('NFKC').toLocaleLowerCase('en-US')
-  if (normalizedText.length !== text.length) return []
+  const normalized = normalizedTextMap(text)
   const ranges = []
   for (const needle of needles) {
     let offset = 0
-    while (offset < normalizedText.length) {
-      const start = normalizedText.indexOf(needle, offset)
-      if (start < 0) break
-      const end = start + needle.length
+    while (offset < normalized.text.length) {
+      const normalizedStart = normalized.text.indexOf(needle, offset)
+      if (normalizedStart < 0) break
+      const normalizedEnd = normalizedStart + needle.length
+      const start = normalized.offsets[normalizedStart].start
+      const end = normalized.offsets[normalizedEnd - 1].end
       if (!ranges.some((range) => start < range.end && end > range.start)) ranges.push({ start, end })
-      offset = Math.max(end, start + 1)
+      offset = Math.max(normalizedEnd, normalizedStart + 1)
     }
   }
   return ranges.sort((left, right) => left.start - right.start)

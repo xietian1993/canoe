@@ -234,6 +234,25 @@ test('search results use safe text segments to expose the reviewed match without
   assert.doesNotMatch(JSON.stringify(first), new RegExp(privatePrefix))
 })
 
+test('hyphen-insensitive matches highlight only the original reviewed wording that answered the query', () => {
+  const definition = createScienceLibrarySearchPageDefinition()
+  const page = createPage(definition)
+  definition.onLoad.call(page)
+  definition.onQueryInput.call(page, { detail: { value: 'Ki67' } })
+
+  assert.equal(definition.onSearch.call(page), true)
+  const first = page.data.results[0]
+  assert.equal(first.title, 'ER、PR、HER2、Ki-67 表示什么？')
+  assert.deepEqual(first.titleSegments.filter((segment) => segment.matched).map((segment) => segment.text), ['Ki-67'])
+  assert.deepEqual(first.titleSegments.filter((segment) => !segment.matched).map((segment) => segment.text).join(''), 'ER、PR、HER2、 表示什么？')
+  assert.doesNotMatch(first.titleSegments.filter((segment) => segment.matched).map((segment) => segment.text).join(''), /ER|PR|HER2|表示什么/)
+
+  assert.deepEqual(segmentMatchedText('HER2 的 IHC、ISH/FISH 结果怎样理解？', 'HER-2 2+', 'HER2 2+'), [
+    { key: '0-4', text: 'HER2', matched: true },
+    { key: '4-27', text: ' 的 IHC、ISH/FISH 结果怎样理解？', matched: false }
+  ])
+})
+
 test('malformed generated index keeps categories and exposes a working retry', () => {
   let attempt = 0
   const definition = createScienceLibrarySearchPageDefinition({
