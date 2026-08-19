@@ -184,6 +184,33 @@ test('vascular safety validator scopes observation and prohibition to the action
   }
 })
 
+test('vascular safety validator rejects negated care-team actors and competing self actors', () => {
+  const unsafeFixtures = [
+    '更换敷料不是由医护团队执行，而是由患者自行完成。',
+    '更换敷料不应由护理人员执行，应当让患者自行完成。',
+    '换药不是由护理人员完成，而是患者自己完成。'
+  ]
+
+  for (const text of unsafeFixtures) {
+    const categories = violationCategories(text)
+    assert.ok(
+      categories.includes('dressing-or-sterile-procedure'),
+      `expected dressing/procedure violation for: ${text}`
+    )
+    assert.ok(
+      categories.includes('self-treatment-or-line-manipulation'),
+      `expected self-treatment violation for: ${text}`
+    )
+  }
+})
+
+test('vascular safety validator does not propagate a disclaimer across a positive flush action', () => {
+  assert.ok(
+    violationCategories('这里不提供统一冲洗剂量却用 10 mL 生理盐水冲管。')
+      .includes('flush-lock-dose-or-concentration')
+  )
+})
+
 test('vascular safety validator permits an explicitly rejected fixed-interval example', () => {
   assert.deepEqual(
     findVascularInstructionViolations('医院没有统一时间表，请不要照搬每7天维护一次的说法。'),

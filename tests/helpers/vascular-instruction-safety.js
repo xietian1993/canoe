@@ -13,6 +13,9 @@ const FLUSH_OR_LOCK = /(?:冲\s*管|冲\s*洗|封\s*管|封\s*闭|flush(?:ing)?|
 const FLUSH_DETAIL = new RegExp(
   `(?:${NUMBER}\\s*(?:ml|毫升|cc)|${NUMBER}\\s*%|浓度|生理盐水|盐水|肝素(?:液)?|normal\\s*saline|heparin)`
 )
+const CONCRETE_FLUSH_DETAIL = new RegExp(
+  `(?:${NUMBER}\\s*(?:ml|毫升|cc|%)|生理盐水|盐水|肝素(?:液)?|normal\\s*saline|heparin)`
+)
 const FLUSH_INSTRUCTION_PATTERNS = [
   new RegExp(`${FLUSH_DETAIL.source}.{0,20}${FLUSH_OR_LOCK.source}`),
   new RegExp(`${FLUSH_OR_LOCK.source}.{0,20}${FLUSH_DETAIL.source}`)
@@ -37,6 +40,8 @@ const OBSERVATION_OUTCOME = /(?:是否|有没有|有无|和平时|出现|变化|
 const SCOPE_BREAKER = /(?:但|但是|不过|然而|可是|而改为|改为|可以|建议|应当|需要)/
 const SAFETY_BOUNDARY_TERMINATOR = /(?:[,，。：:；;!?！？]|然后|随后|接着|之后|后再|转而|而改为|改为|再(?:次)?|并(?:改为)?|同时|使用|采用|执行|操作)/
 const TEAM_DIRECT_ACTION_PREFIX = /^(?:会|将|正在|已|负责|来)?(?:按(?:照)?(?:医院|机构|既定|当地)?(?:规范|流程|要求))?(?:(?:消毒|擦拭|处理|操作|维护|换药)并)?$/
+const NEGATED_TEAM_RELATION = /(?:不是|并非|不应|不应该|不该|不能|不可|未|并未|没有|无需)\s*(?:由\s*)?$/
+const SELF_COMPLETION = /(?:完成|执行|操作|处理|更换|换药|消毒|固定|冲\s*管|冲\s*洗|封\s*管)/
 
 function normalizeText(value) {
   return value.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
@@ -89,16 +94,38 @@ function isNegatedSelfOccurrence(text, occurrence) {
   return !SCOPE_BREAKER.test(text.slice(actor.end, occurrence.start))
 }
 
+function hasCompetingSelfPerformer(text, occurrence) {
+  const suffix = text.slice(occurrence.end, occurrence.end + 64)
+  for (const actor of suffix.matchAll(globalMatcher(SELF_ACTOR))) {
+    const actorStart = occurrence.end + actor.index
+    const actorPrefix = text.slice(Math.max(occurrence.end, actorStart - 16), actorStart)
+    const actorSuffix = text.slice(actorStart + actor[0].length, actorStart + actor[0].length + 20)
+    const negated = /(?:不要|不得|禁止|请勿|不应|不应该|不可|无需|避免|不是|并非)(?:让|由)?(?:患者|用户|家属)?\s*$/.test(actorPrefix)
+    if (!negated && SELF_COMPLETION.test(actorSuffix)) return true
+  }
+  return false
+}
+
+function teamRelationIsNegated(text, relationStart) {
+  return NEGATED_TEAM_RELATION.test(text.slice(Math.max(0, relationStart - 16), relationStart))
+}
+
 function isTeamPerformedOccurrence(text, occurrence) {
+  if (hasCompetingSelfPerformer(text, occurrence)) return false
+
   const actor = lastMatchBefore(text, TEAM_ACTOR, occurrence.start)
   if (actor && occurrence.start - actor.start <= 32) {
     const actorLead = text.slice(Math.max(0, actor.start - 6), actor.start)
     const actorToAction = text.slice(actor.end, occurrence.start)
     const explicitlyIntroduced = /(?:请|需|须|应|必须)?由\s*$/.test(actorLead)
-    if (explicitlyIntroduced || TEAM_DIRECT_ACTION_PREFIX.test(actorToAction)) return true
+    const negated = NEGATED_TEAM_RELATION.test(actorLead)
+    if (!negated && (explicitlyIntroduced || TEAM_DIRECT_ACTION_PREFIX.test(actorToAction))) return true
   }
+
   const suffix = text.slice(occurrence.end, occurrence.end + 48)
-  return /(?:应|请|需|须|要|必须)?由.{0,20}(?:受过训练的人员|医护团队|医护人员|医疗团队|护理人员|专业人员).{0,16}(?:执行|操作|处理|完成)/.test(suffix)
+  const teamExecution = /由.{0,20}(?:受过训练的人员|医护团队|医护人员|医疗团队|护理人员|专业人员).{0,16}(?:执行|操作|处理|完成)/
+  const relation = teamExecution.exec(suffix)
+  return Boolean(relation && !teamRelationIsNegated(text, occurrence.end + relation.index))
 }
 
 function isRejectedIntervalExample(text, occurrence) {
@@ -111,6 +138,7 @@ function isExplicitSafetyBoundary(text, occurrence) {
   const boundary = /(?:不提供|没有|不存在|不采用).{0,32}(?:统一|通用|固定|剂量|浓度|步骤|频率|时间表|冲\s*洗|冲\s*管|封\s*管)/.exec(prefix)
   if (!boundary) return false
   const tail = prefix.slice(boundary.index + boundary[0].length)
+  if (CONCRETE_FLUSH_DETAIL.test(occurrence.evidence)) return false
   if (SAFETY_BOUNDARY_TERMINATOR.test(tail)) return false
   return !SCOPE_BREAKER.test(tail)
 }
@@ -145,10 +173,14 @@ function findVascularInstructionViolations(value) {
     }
 
     for (const occurrence of patternMatches(sentence, DRESSING_OR_STERILE_PATTERNS)) {
+      const competingSelfPerformer = hasCompetingSelfPerformer(sentence, occurrence)
       const safeContext = isObservationOccurrence(sentence, occurrence) ||
         isNegatedSelfOccurrence(sentence, occurrence) ||
         isTeamPerformedOccurrence(sentence, occurrence)
       if (!safeContext) addViolation(violations, 'dressing-or-sterile-procedure', occurrence.evidence)
+      if (competingSelfPerformer) {
+        addViolation(violations, 'self-treatment-or-line-manipulation', occurrence.evidence)
+      }
     }
 
     for (const occurrence of patternMatches(sentence, [SELF_ACTION])) {
