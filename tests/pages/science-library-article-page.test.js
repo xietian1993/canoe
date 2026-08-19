@@ -5,6 +5,7 @@ const {
   createScienceLibraryArticlePageDefinition,
   resolveScienceLibraryArticle
 } = require('../../miniprogram/subpackages/science-library/pages/article/article')
+const { createAppDefinition } = require('../../miniprogram/app')
 
 function createPage(definition, extras = {}) {
   return {
@@ -46,7 +47,10 @@ test('rejects malformed and unknown article ids without calling the accessor', (
 test('production article factory reads only the App public reduced-motion projection', async () => {
   const previousGetApp = global.getApp
   global.getApp = () => ({
-    globalData: { uiPreferences: { reducedMotion: true } }
+    globalData: {
+      uiPreferences: { reducedMotion: true },
+      uiPreferencesReady: Promise.resolve(true)
+    }
   })
   const definition = createScienceLibraryArticlePage()
   const scrolls = []
@@ -77,6 +81,67 @@ test('production article factory reads only the App public reduced-motion projec
 
   assert.equal(page.data.reducedMotion, true)
   assert.deepEqual(scrolls, [{ value: 'testing-path', reducedMotion: true }])
+})
+
+test('cold-start article waits for the production App projection before its first anchor scroll', async () => {
+  let resolveProfile
+  const app = createAppDefinition({
+    petRepository: {
+      getProfile: () => new Promise((resolve) => { resolveProfile = resolve })
+    }
+  })
+  const launch = app.onLaunch()
+  const previousGetApp = global.getApp
+  global.getApp = () => app
+  const definition = createScienceLibraryArticlePage()
+  const scrolls = []
+  const page = createPage(definition, {
+    selectComponent() {
+      return {
+        scrollToSection(sectionId) {
+          scrolls.push({ sectionId, reducedMotion: page.data.reducedMotion })
+        }
+      }
+    }
+  })
+
+  try {
+    definition.onLoad.call(page, { articleId: 'her2-ihc-ish-results', sectionId: 'testing-path' })
+    const ready = definition.onReady.call(page)
+    assert.equal(page.data.reducedMotion, false)
+    assert.deepEqual(scrolls, [])
+    resolveProfile({ ok: true, data: { nickname: '私有昵称', reducedMotion: true, createdAt: 1, updatedAt: 2 } })
+    await Promise.all([launch, ready])
+  } finally {
+    if (previousGetApp === undefined) delete global.getApp
+    else global.getApp = previousGetApp
+  }
+
+  assert.equal(page.data.reducedMotion, true)
+  assert.deepEqual(scrolls, [{ sectionId: 'testing-path', reducedMotion: true }])
+})
+
+test('unloaded article ignores a late public preference projection and never scrolls', async () => {
+  let resolveReady
+  const definition = createScienceLibraryArticlePageDefinition({
+    getApp: () => ({
+      globalData: {
+        uiPreferences: { reducedMotion: false },
+        uiPreferencesReady: new Promise((resolve) => { resolveReady = resolve })
+      }
+    })
+  })
+  const page = createPage(definition, {
+    selectComponent() { assert.fail('unloaded article must not select or scroll a reader') }
+  })
+
+  definition.onLoad.call(page, { articleId: 'her2-ihc-ish-results', sectionId: 'testing-path' })
+  const ready = definition.onReady.call(page)
+  definition.onUnload.call(page)
+  resolveReady(true)
+
+  assert.equal(await ready, false)
+  assert.equal(page.data.reducedMotion, false)
 })
 
 test('positions one validated section after ready and leaves invalid sections at article top', async () => {
@@ -125,7 +190,9 @@ test('missing public reduced-motion projection fails safe to regular motion befo
 test('invalid article ids never read a private pet profile or position a reader', async () => {
   let repositoryReads = 0
   let profileReads = 0
+  let appReads = 0
   const definition = createScienceLibraryArticlePageDefinition({
+    getApp() { appReads += 1; return null },
     getPetRepository() {
       repositoryReads += 1
       return {
@@ -146,6 +213,7 @@ test('invalid article ids never read a private pet profile or position a reader'
   assert.equal(page.data.viewState, 'not-found')
   assert.equal(repositoryReads, 0)
   assert.equal(profileReads, 0)
+  assert.equal(appReads, 0)
   assert.equal(page.data.reducedMotion, false)
 })
 

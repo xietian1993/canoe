@@ -87,6 +87,7 @@ test('saving the profile immediately updates only the App public motion projecti
 
   assert.equal(result.ok, true)
   assert.deepEqual(app.globalData.uiPreferences, { reducedMotion: true })
+  assert.equal(await app.globalData.uiPreferencesReady, true)
   assert.equal(app.globalData.privateSentinel, 'must remain unrelated')
   assert.doesNotMatch(JSON.stringify(app.globalData.uiPreferences), /阿福|nickname|createdAt|updatedAt/)
 })

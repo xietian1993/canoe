@@ -1,5 +1,8 @@
 const { withFontSizePreference } = require('../../../../services/with-font-size-preference')
-const { readPublicReducedMotion } = require('../../../../services/public-ui-preferences')
+const {
+  readPublicReducedMotion,
+  readPublicReducedMotionReadiness
+} = require('../../../../services/public-ui-preferences')
 const { getScienceLibraryArticle } = require('../../content/index')
 const { getScienceLibrarySource } = require('../../content/sources')
 
@@ -90,30 +93,45 @@ function createScienceLibraryArticlePageDefinition(dependencies = {}) {
       reducedMotion: false
     },
     onLoad(options = {}) {
+      this._loadRevision = (this._loadRevision || 0) + 1
       this._targetScrolled = false
       this._isUnloaded = false
       this._targetPositionPromise = null
       const resolved = resolveScienceLibraryArticle(options, dependencies)
+      let reducedMotion = false
+      this._publicReducedMotionReady = Promise.resolve(false)
+      if (resolved.viewState === 'ready') {
+        let app = null
+        try { app = getAppInstance() } catch (error) {}
+        const readiness = readPublicReducedMotionReadiness(app)
+        if (readiness) {
+          reducedMotion = readPublicReducedMotion(app)
+          this._publicReducedMotionReady = readiness
+        }
+      }
       this.setData({
         ...resolved,
-        reducedMotion: resolved.viewState === 'ready'
-          ? readPublicReducedMotion(getAppInstance())
-          : false
+        reducedMotion
       })
     },
     async onReady() {
       if (this._targetScrolled) return false
       if (this._targetPositionPromise) return this._targetPositionPromise
+      const revision = this._loadRevision
       const positionPromise = (async () => {
-        if (this._isUnloaded) return false
+        let reducedMotion = false
+        try { reducedMotion = (await this._publicReducedMotionReady) === true } catch (error) {}
+        if (this._isUnloaded || this._loadRevision !== revision) return false
         return new Promise((resolve) => {
-          if (this._isUnloaded || this._targetScrolled) return resolve(false)
-          this._targetScrolled = true
-          const sectionId = this.data.viewState === 'ready' ? this.data.targetSectionId : ''
-          if (!SAFE_SECTION_ID.test(sectionId) || typeof this.selectComponent !== 'function') return resolve(false)
-          const reader = this.selectComponent('.science-article-view')
-          if (!reader || typeof reader.scrollToSection !== 'function') return resolve(false)
-          resolve(reader.scrollToSection(sectionId) !== false)
+          this.setData({ reducedMotion }, () => {
+            if (this._isUnloaded || this._loadRevision !== revision || this._targetScrolled) return resolve(false)
+            this._targetScrolled = true
+            const sectionId = this.data.viewState === 'ready' ? this.data.targetSectionId : ''
+            if (!SAFE_SECTION_ID.test(sectionId) || typeof this.selectComponent !== 'function') return resolve(false)
+            const reader = this.selectComponent('.science-article-view')
+            if (!reader || typeof reader.scrollToSection !== 'function') return resolve(false)
+            resolve(reader.scrollToSection(sectionId) !== false)
+          })
         })
       })()
       this._targetPositionPromise = positionPromise
@@ -125,7 +143,9 @@ function createScienceLibraryArticlePageDefinition(dependencies = {}) {
     },
     onUnload() {
       this._isUnloaded = true
+      this._loadRevision = (this._loadRevision || 0) + 1
       this._targetPositionPromise = null
+      this._publicReducedMotionReady = null
     },
     onBack() {
       try { return navigateBack() !== false } catch (error) { return false }
